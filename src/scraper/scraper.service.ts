@@ -1,6 +1,5 @@
 import { createScraper, CompanyTypes } from 'israeli-bank-scrapers-core';
-import { createHash } from 'node:crypto';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { accounts, transactions, scrapeLogs, accountBalanceHistory } from '../db/schema.js';
 import { getCredentials } from './credential-store.js';
@@ -14,28 +13,32 @@ import type {
 } from '../shared/types.js';
 import { toIsraelDateStr, todayInIsrael } from '../shared/dates.js';
 import { getAccountType } from '../shared/types.js';
-import { enqueuePostImport, runPostImport } from '../services/post-import.js';
+import {
+  enqueuePostImport,
+  runPostImport,
+  type PostImportResult,
+} from '../services/post-import.js';
 import { waitForOtp } from './otp-bridge.js';
 import { waitForManualAction } from './manual-action-bridge.js';
 import { broadcastSseEvent } from '../api/sse.js';
 import { ensureChromium } from './chromium.js';
 import { resolveChargedCurrency } from './transaction-currency.js';
+import {
+  assignTransactionHashes,
+  computeBaseHash,
+  parseNumericIdentifier,
+} from './transaction-hash.js';
 import { oneZeroDateFieldsOverlap } from '../services/transaction-identity.js';
 
 export const MANUAL_LOGIN_COMPANIES = new Set(['isracard', 'amex']);
 
-function computeHash(accountId: number, txn: ScraperTransaction): string {
-  const raw = `${accountId}:${txn.date}:${txn.chargedAmount}:${txn.description}`;
-  return createHash('sha256').update(raw).digest('hex');
-}
-
-function mapTransaction(accountId: number, txn: ScraperTransaction): NewTransaction {
+function mapTransaction(accountId: number, txn: ScraperTransaction, hash: string): NewTransaction {
   const meta: Record<string, string> = {};
   if (txn.category) meta.bankCategory = txn.category;
 
   return {
     accountId,
-    identifier: txn.identifier != null ? Number(txn.identifier) : null,
+    identifier: parseNumericIdentifier(txn.identifier),
     date: toIsraelDateStr(txn.date),
     processedDate: toIsraelDateStr(txn.processedDate),
     originalAmount: txn.originalAmount,
@@ -49,7 +52,7 @@ function mapTransaction(accountId: number, txn: ScraperTransaction): NewTransact
     installmentNumber: txn.installments?.number ?? null,
     installmentTotal: txn.installments?.total ?? null,
     meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : null,
-    hash: computeHash(accountId, txn),
+    hash,
   };
 }
 
@@ -198,7 +201,7 @@ export interface ScrapeResult {
 export interface ScrapeAccountResult {
   results: ScrapeResult[];
   /** Background categorization promise — await before reading categories. */
-  categorizePending: Promise<void> | null;
+  categorizePending: Promise<PostImportResult | void> | null;
 }
 
 export async function scrapeAccount(
@@ -389,7 +392,34 @@ export async function scrapeAccount(
         }
 
         const txns = (scraperAccount.txns ?? []).filter((txn) => txn.status !== 'pending');
-        const mappedTxns = txns.map((txn) => mapTransaction(targetAccount.id, txn));
+        const baseHashCounts = new Map<string, number>();
+        for (const txn of txns) {
+          const baseHash = computeBaseHash(targetAccount.id, txn);
+          baseHashCounts.set(baseHash, (baseHashCounts.get(baseHash) ?? 0) + 1);
+        }
+        const collidingBaseHashes = [...baseHashCounts.entries()]
+          .filter(([, count]) => count > 1)
+          .map(([hash]) => hash);
+        const existingByBaseHash = new Map<string, { identifier: number | null }>();
+        if (collidingBaseHashes.length > 0) {
+          const existingRows = db
+            .select({ hash: transactions.hash, identifier: transactions.identifier })
+            .from(transactions)
+            .where(
+              and(
+                eq(transactions.accountId, targetAccount.id),
+                inArray(transactions.hash, collidingBaseHashes),
+              ),
+            )
+            .all();
+          for (const row of existingRows) {
+            existingByBaseHash.set(row.hash, { identifier: row.identifier });
+          }
+        }
+        const assignedHashes = assignTransactionHashes(targetAccount.id, txns, existingByBaseHash);
+        const mappedTxns = txns.map((txn, idx) =>
+          mapTransaction(targetAccount.id, txn, assignedHashes[idx]),
+        );
         const existing =
           account.companyId === 'oneZero'
             ? db

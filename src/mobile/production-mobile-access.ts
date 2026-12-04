@@ -110,6 +110,7 @@ export interface ProductionMobileAccessOptions {
   readNetWorthIls: ProductionMobileBootstrapPortOptions['readNetWorthIls'];
   readNetWorth?: MobileOverviewPortsOptions['readNetWorth'];
   readNetWorthHistory?: MobileOverviewPortsOptions['readNetWorthHistory'];
+  categorizeTransactions?: (ids: number[]) => Promise<{ categorized: number }>;
   /** Fail closed when the desktop data source is not safe to expose. */
   isMobileReadAvailable?: () => boolean;
   fallbackCurrencyCode?: string;
@@ -215,6 +216,14 @@ export function createProductionMobileAccess(
       assertMobileReadAvailable();
       return transactionPorts.update(publicId, update, context);
     },
+    ...(options.categorizeTransactions
+      ? {
+          categorize: (publicIds, context) => {
+            assertMobileReadAvailable();
+            return transactionPorts.categorize(publicIds, context, options.categorizeTransactions!);
+          },
+        }
+      : {}),
     reviewOptions: () => {
       assertMobileReadAvailable();
       return transactionPorts.reviewOptions();

@@ -42,6 +42,7 @@ export const transactions = sqliteTable(
     chargedCurrency: text('charged_currency').notNull().default('ILS'),
     description: text('description').notNull(),
     memo: text('memo'),
+    note: text('note'),
     type: text('type').notNull().default('normal'),
     status: text('status').notNull().default('completed'),
     installmentNumber: integer('installment_number'),

@@ -544,4 +544,54 @@ describe('transactions routes', () => {
     });
     expect(replay.json()).toEqual(result.json());
   });
+
+  it('saves, searches, and clears a transaction note without altering bank memo', async () => {
+    const account = insertAccount(testDb.db);
+    const row = insertTransaction(testDb.db, account.id, {
+      description: 'Bit transfer',
+      memo: 'Original bank memo',
+    });
+
+    const saved = await server.inject({
+      method: 'POST',
+      url: `/api/transactions/${row.id}/commands`,
+      headers: authHeaders(),
+      payload: {
+        commandId: randomUUID(),
+        expectedVersion: 1,
+        patch: { note: '  Birthday gift for Dana  ' },
+      },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().transaction).toMatchObject({
+      note: 'Birthday gift for Dana',
+      memo: 'Original bank memo',
+      resourceVersion: 2,
+    });
+
+    const found = await server.inject({
+      method: 'GET',
+      url: '/api/transactions?search=Birthday',
+      headers: authHeaders(),
+    });
+    expect(found.statusCode).toBe(200);
+    expect(found.json().transactions.map((item: { id: number }) => item.id)).toEqual([row.id]);
+
+    const cleared = await server.inject({
+      method: 'POST',
+      url: `/api/transactions/${row.id}/commands`,
+      headers: authHeaders(),
+      payload: {
+        commandId: randomUUID(),
+        expectedVersion: 2,
+        patch: { note: '   ' },
+      },
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json().transaction).toMatchObject({
+      note: null,
+      memo: 'Original bank memo',
+      resourceVersion: 3,
+    });
+  });
 });

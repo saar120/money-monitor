@@ -189,6 +189,8 @@ export async function scrapeRoutes(app: FastifyInstance) {
     const activeSessionsList = getActiveSessions().map((a) => ({
       ...a.session,
       revision: a.revision,
+      stage: a.stage,
+      accountStates: a.accountStates,
       logs: [],
     }));
 

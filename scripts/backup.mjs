@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, copyFileSync, chmodSync } f
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { pack } from 'tar';
+import { create } from 'tar';
 import { encryptBackup } from './backup-crypto.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,7 +35,7 @@ try {
   }
   if (!files.length) throw new Error('No standalone data found to back up');
   const tarball = join(staging, 'backup.tar.gz');
-  await pack({ cwd: staging, gzip: true, file: tarball, portable: true }, files);
+  await create({ cwd: staging, gzip: true, file: tarball, portable: true }, files);
   chmodSync(tarball, 0o600);
   mkdirSync(destination, { recursive: true, mode: 0o700 });
   archive = join(

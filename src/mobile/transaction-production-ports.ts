@@ -11,6 +11,7 @@ import {
   boundedMobileText,
   maskAccountIdentifier,
   mobileTransactionDisplayName,
+  mobileTransactionNote,
   projectMobileMoney,
   projectMobileTransactionDirection,
   projectMobileTransactionStatus,
@@ -52,6 +53,11 @@ export interface ProductionMobileTransactionPorts {
     update: MobileTransactionUpdate,
     context: Readonly<MobileTransactionReadContext>,
   ): MobileTransactionDetail | null;
+  categorize(
+    publicIds: string[],
+    context: Readonly<MobileTransactionReadContext>,
+    runCategorize: (ids: number[]) => Promise<{ categorized: number }>,
+  ): Promise<{ categorized: number; transactions: MobileTransactionItem[] }>;
   reviewOptions(): { categories: string[]; owners: string[] };
 }
 
@@ -61,6 +67,7 @@ interface ProjectableTransactionRow {
   occurredOn: string;
   reportingOn: string;
   description: string;
+  note: string | null;
   chargedAmount: number;
   chargedCurrency: string;
   transactionStatus: string;
@@ -96,7 +103,7 @@ function literalSearchExpression(query: string): string | null {
       .match(/[\p{L}\p{N}]+/gu)
       ?.slice(0, 12) ?? [];
   if (tokens.length === 0) return null;
-  return `description : (${tokens.map((token) => `"${token}"*`).join(' AND ')})`;
+  return `{description note} : (${tokens.map((token) => `"${token}"*`).join(' AND ')})`;
 }
 
 export function createProductionMobileTransactionPorts(
@@ -111,6 +118,7 @@ export function createProductionMobileTransactionPorts(
     if (row.accountId === null || row.accountName === null) {
       throw new MobileBootstrapSectionReadError('source_unavailable', false);
     }
+    const note = mobileTransactionNote(row.note);
     return {
       id: publicId('transaction', row.transactionId),
       resourceVersion: row.resourceVersion,
@@ -134,6 +142,7 @@ export function createProductionMobileTransactionPorts(
       needsReview: row.needsReview,
       excludedFromReports: row.ignored,
       effectiveOn: row.effectiveOn ? financialDate(row.effectiveOn) : null,
+      ...(note ? { note } : {}),
       owner:
         row.ownerType === 'member' && row.ownerName
           ? { kind: 'member', displayName: boundedMobileText(row.ownerName, 'Member', 80) }
@@ -176,6 +185,7 @@ export function createProductionMobileTransactionPorts(
     occurredOn: schema.transactions.date,
     reportingOn: schema.transactions.reportingDate,
     description: schema.transactions.description,
+    note: schema.transactions.note,
     chargedAmount: schema.transactions.chargedAmount,
     chargedCurrency: schema.transactions.chargedCurrency,
     transactionStatus: schema.transactions.status,
@@ -411,6 +421,7 @@ export function createProductionMobileTransactionPorts(
         }
         if (patch.included !== undefined) values.ignored = !patch.included;
         if (patch.effectiveDate !== undefined) values.effectiveDate = patch.effectiveDate;
+        if (patch.note !== undefined) values.note = patch.note || null;
         if (patch.reviewed) values.reviewed = true;
         // Restrict writes to resources the same authenticated read could expose.
         if (!detail(publicTransactionId, context))
@@ -450,6 +461,7 @@ export function createProductionMobileTransactionPorts(
           occurredOn: row.date,
           reportingOn: row.reportingDate,
           description: row.description,
+          note: row.note,
           chargedAmount: row.chargedAmount,
           chargedCurrency: row.chargedCurrency,
           transactionStatus: row.status,
@@ -469,5 +481,42 @@ export function createProductionMobileTransactionPorts(
     );
   }
 
-  return Object.freeze({ list, detail, update, reviewOptions });
+  async function categorize(
+    publicIds: string[],
+    context: Readonly<MobileTransactionReadContext>,
+    runCategorize: (ids: number[]) => Promise<{ categorized: number }>,
+  ): Promise<{ categorized: number; transactions: MobileTransactionItem[] }> {
+    const uniquePublicIds = [...new Set(publicIds)];
+    const localIds: number[] = [];
+    for (const id of uniquePublicIds) {
+      const localId = localTransactionId(id);
+      if (localId !== null) localIds.push(localId);
+    }
+    if (localIds.length === 0) return { categorized: 0, transactions: [] };
+    // Restrict categorization to transactions visible as of the current financial date.
+    const visibleIds = options.db
+      .select({ id: schema.transactions.id })
+      .from(schema.transactions)
+      .where(
+        and(
+          inArray(schema.transactions.id, localIds),
+          lte(schema.transactions.reportingDate, context.financialDate),
+        ),
+      )
+      .all()
+      .map((row) => row.id);
+    if (visibleIds.length === 0) return { categorized: 0, transactions: [] };
+    const { categorized } = await runCategorize(visibleIds);
+    const updatedRows = options.db
+      .select(selection)
+      .from(schema.transactions)
+      .leftJoin(schema.accounts, eq(schema.transactions.accountId, schema.accounts.id))
+      .leftJoin(schema.categories, eq(schema.transactions.category, schema.categories.name))
+      .leftJoin(schema.members, eq(schema.transactions.expenseOwnerMemberId, schema.members.id))
+      .where(inArray(schema.transactions.id, visibleIds))
+      .all();
+    return { categorized, transactions: updatedRows.map(projectRow) };
+  }
+
+  return Object.freeze({ list, detail, update, categorize, reviewOptions });
 }

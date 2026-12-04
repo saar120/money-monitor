@@ -5,7 +5,7 @@ import {
 } from '../ai/advisor-replies.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { chat, batchCategorize, recategorize } from '../ai/agent.js';
+import { chat, batchCategorize, recategorize, categorizeTransactionsByIds } from '../ai/agent.js';
 import { categorizeSchema, recategorizeSchema, sessionChatSchema } from './validation.js';
 import { validateBody } from './helpers.js';
 import { createSession, getSession, listSessions, deleteSession } from '../ai/sessions.js';
@@ -103,7 +103,9 @@ export async function aiRoutes(app: FastifyInstance) {
     if (!data) return;
 
     try {
-      const result = await recategorize(data.startDate, data.endDate);
+      const result = data.ids
+        ? await categorizeTransactionsByIds(data.ids)
+        : await recategorize(data.startDate, data.endDate);
       return reply.send(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Recategorization failed';

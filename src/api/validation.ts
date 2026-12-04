@@ -125,6 +125,7 @@ export const recategorizeSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  ids: z.array(z.number().int().positive()).min(1).max(200).optional(),
 });
 
 // ─── OTP ───

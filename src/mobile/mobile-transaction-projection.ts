@@ -18,6 +18,16 @@ export function mobileTransactionDisplayName(value: string): string {
   return boundedMobileText(withoutLongIdentifiers, 'Transaction', 160);
 }
 
+export function mobileTransactionNote(value: string | null): string | null {
+  if (!value) return null;
+  const masked = value.replace(/\d(?:[ -]*\d){11,}/g, (candidate) => {
+    const digits = candidate.replace(/\D/g, '');
+    return ` •••• ${digits.slice(-4)} `;
+  });
+  const trimmed = masked.replace(/ {2,}/g, ' ').trim().slice(0, 500);
+  return trimmed || null;
+}
+
 export function projectedMobileCurrencyCode(persistedCurrency: string): string {
   return LEGACY_CURRENCY_CODE_PROJECTION[persistedCurrency] ?? persistedCurrency;
 }

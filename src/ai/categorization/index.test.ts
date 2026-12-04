@@ -20,7 +20,7 @@ vi.mock('../../services/ownership.js', () => ({ applyOwnership: applyOwnershipMo
 vi.mock('./llm.js', () => ({ categorizeWithLlm: llmMock }));
 vi.mock('./typesafe.js', () => ({ categorizeWithTypeSafe: typeSafeMock }));
 
-const { batchCategorize } = await import('./index.js');
+const { batchCategorize, categorizeTransactionsByIds } = await import('./index.js');
 
 describe('categorization provider seam', () => {
   beforeEach(() => {
@@ -109,5 +109,44 @@ describe('categorization provider seam', () => {
       resourceVersion: 2,
     });
     expect(applyOwnershipMock).not.toHaveBeenCalled();
+  });
+
+  it('categorizes selected transaction IDs even when already categorized and passes user notes', async () => {
+    const account = insertAccount(testDb.db);
+    const categorized = insertTransaction(testDb.db, account.id, {
+      category: 'other',
+      note: 'Weekly groceries from corner market',
+    });
+    const uncategorized = insertTransaction(testDb.db, account.id, {
+      category: null,
+    });
+    const untouched = insertTransaction(testDb.db, account.id, {
+      category: 'other',
+    });
+    llmMock.mockResolvedValue([
+      { id: categorized.id, category: 'food', confidence: 0.95 },
+      { id: uncategorized.id, category: 'food', confidence: 0.88 },
+    ]);
+
+    const result = await categorizeTransactionsByIds([categorized.id, uncategorized.id]);
+    expect(result.categorized).toBe(2);
+    expect(result.transactions.map((row) => ({ id: row.id, category: row.category }))).toEqual(
+      expect.arrayContaining([
+        { id: categorized.id, category: 'food' },
+        { id: uncategorized.id, category: 'food' },
+      ]),
+    );
+    expect(llmMock.mock.calls[0][0].transactions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: categorized.id,
+          note: 'Weekly groceries from corner market',
+        }),
+      ]),
+    );
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, untouched.id)).get()
+        ?.category,
+    ).toBe('other');
   });
 });

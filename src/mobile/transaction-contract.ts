@@ -108,6 +108,7 @@ export const mobileTransactionItemSchema = z
     needsReview: z.boolean(),
     excludedFromReports: z.boolean(),
     effectiveOn: bootstrapFinancialDateSchema.nullable().optional(),
+    note: z.string().trim().min(1).max(500).nullable().optional(),
     owner: z.lazy(() => mobileTransactionOwnerSchema).optional(),
   })
   .strict();
@@ -140,6 +141,7 @@ export const mobileTransactionUpdateSchema = z
     owner: z.string().trim().min(1).max(80).optional(),
     included: z.boolean().optional(),
     effectiveDate: bootstrapFinancialDateSchema.nullable().optional(),
+    note: z.string().trim().max(500).nullable().optional(),
     reviewed: z.literal(true).optional(),
   })
   .strict()
@@ -217,10 +219,34 @@ export const mobileTransactionDetailEnvelopeSchema = z
   })
   .strict();
 
+export const mobileTransactionCategorizeRequestSchema = z
+  .object({
+    transactionIds: z.array(transactionIdSchema).min(1).max(50),
+  })
+  .strict();
+
+export const mobileTransactionCategorizeEnvelopeSchema = z
+  .object({
+    data: z
+      .object({
+        categorized: z.number().int().min(0),
+        transactions: z.array(mobileTransactionItemSchema).max(50),
+      })
+      .strict(),
+    meta: mobileTransactionMetaSchema,
+  })
+  .strict();
+
 export type MobileTransactionItem = z.infer<typeof mobileTransactionItemSchema>;
 export type MobileTransactionDetail = z.infer<typeof mobileTransactionDetailSchema>;
 export type MobileTransactionListEnvelope = z.infer<typeof mobileTransactionListEnvelopeSchema>;
 export type MobileTransactionDetailEnvelope = z.infer<typeof mobileTransactionDetailEnvelopeSchema>;
+export type MobileTransactionCategorizeRequest = z.infer<
+  typeof mobileTransactionCategorizeRequestSchema
+>;
+export type MobileTransactionCategorizeEnvelope = z.infer<
+  typeof mobileTransactionCategorizeEnvelopeSchema
+>;
 
 export interface MobileTransactionValidationIssue {
   code: 'redaction_violation' | 'schema_invalid';
@@ -266,4 +292,10 @@ export function validateMobileTransactionDetailEnvelope(
   input: unknown,
 ): MobileTransactionValidationResult<MobileTransactionDetailEnvelope> {
   return validateEnvelope(input, mobileTransactionDetailEnvelopeSchema);
+}
+
+export function validateMobileTransactionCategorizeEnvelope(
+  input: unknown,
+): MobileTransactionValidationResult<MobileTransactionCategorizeEnvelope> {
+  return validateEnvelope(input, mobileTransactionCategorizeEnvelopeSchema);
 }

@@ -137,7 +137,7 @@ Available: ${list}
 </categories>${ignoredSection}
 
 <categorization-guidelines>
-- When categorizing, consider the merchant name, amount, and any memo information.
+- When categorizing, consider the merchant name, amount, any user note, and any memo information.
 - If a transaction is genuinely ambiguous, pick the most likely category and explain your reasoning.
 </categorization-guidelines>
 
@@ -247,7 +247,7 @@ ${ignored.map((c) => `- ${c.name}`).join('\n')}
       : '';
 
   return `<role>
-You are a transaction categorizer for an Israeli user's bank transactions.
+You are a transaction categorizer for an Israeli user's bank transactions. When a user-note is present, treat it as direct context from the user about what the transaction was for.
 </role>
 
 <categories>

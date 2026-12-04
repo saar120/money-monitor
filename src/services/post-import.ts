@@ -11,7 +11,11 @@ import {
 import { runPostScrapeAlerts } from '../telegram/alerts.js';
 import type { ScrapeResult } from '../scraper/scraper.service.js';
 
-const active = new Map<number, Promise<void>>();
+export interface PostImportResult {
+  categorized: number;
+}
+
+const active = new Map<number, Promise<PostImportResult>>();
 export function enqueuePostImport(source: string, ids: number[], results: ScrapeResult[] = []) {
   return db
     .insert(postImportJobs)
@@ -19,13 +23,13 @@ export function enqueuePostImport(source: string, ids: number[], results: Scrape
     .returning()
     .get().id;
 }
-export function runPostImport(id: number, signal?: AbortSignal): Promise<void> {
+export function runPostImport(id: number, signal?: AbortSignal): Promise<PostImportResult> {
   const running = active.get(id);
   if (running) return running;
   const database = db;
   const job = database.select().from(postImportJobs).where(eq(postImportJobs.id, id)).get();
   if (!job || job.phase === 'finished' || job.phase === 'delivery-unknown')
-    return Promise.resolve();
+    return Promise.resolve({ categorized: 0 });
   const phase = (value: (typeof postImportJobs.$inferSelect)['phase']) =>
     database
       .update(postImportJobs)
@@ -36,12 +40,14 @@ export function runPostImport(id: number, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (db !== database) throw new Error('Retired database');
   };
-  const promise = Promise.resolve().then(async () => {
+  const promise = Promise.resolve().then(async (): Promise<PostImportResult> => {
     try {
       check();
       phase('classifying');
       const ids = JSON.parse(job.transactionIds) as number[];
-      if (ids.length) await batchCategorize(ids.length, ids);
+      const { categorized } = ids.length
+        ? await batchCategorize(ids.length, ids)
+        : { categorized: 0 };
       check();
       phase('ownership');
       if (ids.length) applyOwnership({ ids });
@@ -53,6 +59,7 @@ export function runPostImport(id: number, signal?: AbortSignal): Promise<void> {
       }
       check();
       phase('finished');
+      return { categorized };
     } catch (cause) {
       phase(
         cause instanceof TelegramDeliveryError && cause.kind === 'unknown'

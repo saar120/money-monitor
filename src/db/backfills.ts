@@ -52,8 +52,8 @@ export function runBackfills(
   const ftsFlag = db.all(sql`SELECT 1 FROM _backfill_flags WHERE key = ${ftsBackfillKey}`);
   if (ftsFlag.length === 0) {
     sqlite.exec(`
-      INSERT OR IGNORE INTO transactions_fts(rowid, description, memo)
-      SELECT id, description, COALESCE(memo, '') FROM transactions
+      INSERT OR IGNORE INTO transactions_fts(rowid, description, memo, note)
+      SELECT id, description, COALESCE(memo, ''), COALESCE(note, '') FROM transactions
     `);
     sqlite.prepare(`INSERT OR IGNORE INTO _backfill_flags (key) VALUES (?)`).run(ftsBackfillKey);
   }

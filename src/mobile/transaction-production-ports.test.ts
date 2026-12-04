@@ -416,4 +416,52 @@ describe('production mobile transaction ports', () => {
     expect(testDb.db.select().from(schema.mutationReceipts).all()).toHaveLength(1);
     expect(testDb.db.select().from(schema.transactions).get()?.resourceVersion).toBe(2);
   });
+
+  it('saves and searches user notes while keeping bank memos private, and categorizes visible selections', async () => {
+    const testDb = database();
+    const account = insertAccount(testDb.db);
+    const category = insertCategory(testDb.db, { name: 'gifts', label: 'Gifts' });
+    const visible = insertTransaction(testDb.db, account.id, {
+      date: '2026-07-15',
+      processedDate: '2026-07-15',
+      description: 'Bit transfer',
+      memo: 'PRIVATE_MEMO_SENTINEL',
+    });
+    const future = insertTransaction(testDb.db, account.id, {
+      date: '2026-08-01',
+      processedDate: '2026-08-01',
+      description: 'Future charge',
+    });
+    const adapter = ports(testDb);
+    const visibleId = project('transaction', visible.id);
+    const futureId = project('transaction', future.id);
+
+    const noted = adapter.update(
+      visibleId,
+      {
+        commandId: '11111111-1111-4111-8111-111111111199',
+        expectedVersion: 1,
+        note: 'Birthday gift 4580123456789012',
+      },
+      { ...CONTEXT, clientId: 'synthetic-phone' },
+    );
+    expect(noted?.note).toBe('Birthday gift •••• 9012');
+    expect(adapter.list(query({ q: 'Birthday' }), CONTEXT).transactions.map((t) => t.id)).toEqual([
+      visibleId,
+    ]);
+    expect(adapter.list(query({ q: 'PRIVATE_MEMO_SENTINEL' }), CONTEXT).transactions).toEqual([]);
+
+    const seenIds: number[] = [];
+    const categorized = await adapter.categorize([visibleId, futureId], CONTEXT, async (ids) => {
+      seenIds.push(...ids);
+      testDb.sqlite
+        .prepare('UPDATE transactions SET category = ? WHERE id = ?')
+        .run(category.name, ids[0]);
+      return { categorized: ids.length };
+    });
+    expect(seenIds).toEqual([visible.id]);
+    expect(categorized.categorized).toBe(1);
+    expect(categorized.transactions).toHaveLength(1);
+    expect(categorized.transactions[0]?.category?.label).toBe('Gifts');
+  });
 });
