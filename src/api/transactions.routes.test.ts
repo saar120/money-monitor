@@ -84,6 +84,7 @@ describe('transactions routes', () => {
       headers: authHeaders(),
     });
     expect(response.statusCode).toBe(200);
+    expect(response.json().contextToken).toMatch(/^db-\d+$/);
     expect(response.json().transactions).toHaveLength(1);
     expect(response.json().pagination).toMatchObject({ total: 6, hasMore: true });
     expect(response.json().totals).toEqual(

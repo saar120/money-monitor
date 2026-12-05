@@ -390,4 +390,5 @@ export {
   batchCategorize,
   recategorize,
   categorizeTransactionsByIds,
+  CategorizationContextChangedError,
 } from './categorization/index.js';

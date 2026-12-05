@@ -337,33 +337,75 @@ function toggleRowCheck(row: Transaction, event?: MouseEvent) {
   checkedIds.value = next;
   lastCheckedId.value = row.id;
 }
+const AI_CATEGORIZE_BATCH_LIMIT = 200;
+const listContextToken = ref<string | undefined>(undefined);
+const paginationStale = ref(false);
+let listScopeVersion = 0;
+
 async function categorizeSelectedWithAi() {
   const ids = [...checkedIds.value];
   if (!ids.length || bulkCategorizing.value) return;
   savePendingDetails();
   bulkCategorizing.value = true;
   bulkBanner.value = null;
+  const loadedRowCount = rows.value.length;
+  const startScopeVersion = listScopeVersion;
+  let totalCategorized = 0;
+  let contextToken = listContextToken.value;
+  const completedIds = new Set<number>();
   try {
-    const result = await aiCategorizeTransactions(ids);
-    const updatedMap = new Map(result.transactions.map((txn) => [txn.id, txn]));
-    rows.value = rows.value.map((row) => updatedMap.get(row.id) ?? row);
-    if (selectedId.value != null && updatedMap.has(selectedId.value)) {
-      const updated = updatedMap.get(selectedId.value)!;
-      intended.category = draftCategory.value = updated.category ?? '';
-      intended.owner = draftOwner.value = ownerValue(updated);
-      intended.included = draftIncluded.value = !updated.ignored;
+    for (let offset = 0; offset < ids.length; offset += AI_CATEGORIZE_BATCH_LIMIT) {
+      const batch = ids.slice(offset, offset + AI_CATEGORIZE_BATCH_LIMIT);
+      const result = await aiCategorizeTransactions(batch, contextToken);
+      if (result.contextToken) contextToken = result.contextToken;
+      totalCategorized += result.categorized;
+      for (const id of batch) completedIds.add(id);
+      if (listScopeVersion === startScopeVersion) {
+        if (result.contextToken) listContextToken.value = result.contextToken;
+        const updatedMap = new Map(result.transactions.map((txn) => [txn.id, txn]));
+        rows.value = rows.value.map((row) => updatedMap.get(row.id) ?? row);
+        if (selectedId.value != null && updatedMap.has(selectedId.value)) {
+          const updated = updatedMap.get(selectedId.value)!;
+          intended.category = draftCategory.value = updated.category ?? '';
+          intended.owner = draftOwner.value = ownerValue(updated);
+          intended.included = draftIncluded.value = !updated.ignored;
+        }
+      }
     }
-    clearChecked();
+    if (listScopeVersion === startScopeVersion) clearChecked();
     bulkBanner.value = {
       kind: 'success',
-      message: copy.value.categorizedResult(result.categorized),
+      message: copy.value.categorizedResult(totalCategorized),
     };
     void refreshReviewCount();
     await load();
   } catch (cause) {
+    const contextChanged =
+      cause instanceof ApiError && (cause.code === 'context_changed' || cause.status === 409);
+    const sameScope = listScopeVersion === startScopeVersion;
+    if (contextChanged) {
+      clearChecked();
+      rows.value = [];
+      listContextToken.value = undefined;
+      void load(false);
+    } else if (completedIds.size > 0) {
+      void refreshReviewCount();
+      if (sameScope) {
+        checkedIds.value = new Set(ids.filter((id) => !completedIds.has(id)));
+        paginationStale.value = true;
+        await load(false, { targetCount: Math.max(60, loadedRowCount), preserveChecked: true });
+      } else {
+        void load(false);
+      }
+    }
+    const reason =
+      !contextChanged && cause instanceof Error ? cause.message : copy.value.categorizeFailed;
     bulkBanner.value = {
       kind: 'error',
-      message: cause instanceof Error ? cause.message : copy.value.categorizeFailed,
+      message:
+        !contextChanged && completedIds.size > 0
+          ? `${copy.value.categorizedResult(totalCategorized)} ${reason}`
+          : reason,
     };
   } finally {
     bulkCategorizing.value = false;
@@ -485,14 +527,22 @@ function closeDetails() {
   if (id != null)
     void nextTick(() => document.getElementById(`proto-row-${id}`)?.focus({ preventScroll: true }));
 }
-async function load(append = false) {
+async function load(
+  append = false,
+  options: { targetCount?: number; preserveChecked?: boolean } = {},
+) {
   if (append && loading.value) return;
+  const pageSize = 60;
+  if (append && paginationStale.value) {
+    await load(false, { targetCount: rows.value.length + pageSize, preserveChecked: true });
+    return;
+  }
   const id = ++requestId;
   loading.value = true;
   error.value = '';
   loadFailed.value = false;
   try {
-    const filters: TransactionFilters = {
+    const baseFilters: Omit<TransactionFilters, 'limit' | 'offset'> = {
       startDate:
         startDate.value ||
         (hasDateRange.value || searching.value ? undefined : `${month.value}-01`),
@@ -519,27 +569,71 @@ async function load(append = false) {
       ownerMemberId: filterOwner.value.startsWith('member:')
         ? Number(filterOwner.value.slice(7))
         : undefined,
-      limit: 60,
-      offset: append ? rows.value.length : 0,
     };
-    const result = await getTransactions(filters);
-    if (id !== requestId) return;
-    const next = result.transactions;
+    const targetCount = append
+      ? rows.value.length + pageSize
+      : Math.max(pageSize, options.targetCount ?? pageSize);
     const seen = new Set(append ? rows.value.map((row) => row.id) : []);
-    const unique = next.filter((row) => {
-      if (seen.has(row.id)) return false;
-      seen.add(row.id);
-      return true;
-    });
-    rows.value = append ? [...rows.value, ...unique] : unique;
-    if (!append && checkedIds.value.size > 0) {
+    const collected: Transaction[] = append ? [...rows.value] : [];
+    let nextOffset = append ? rows.value.length : 0;
+    const previousContextToken = listContextToken.value;
+    let batchContextToken = append || options.preserveChecked ? previousContextToken : undefined;
+    let lastResult: Awaited<ReturnType<typeof getTransactions>> | null = null;
+    let lastAdded = 0;
+
+    while (true) {
+      const result = await getTransactions({ ...baseFilters, limit: pageSize, offset: nextOffset });
+      if (id !== requestId) return;
+      if (result.contextToken && batchContextToken && result.contextToken !== batchContextToken) {
+        rows.value = [];
+        total.value = 0;
+        ledgerTotals.value = null;
+        hasMore.value = false;
+        selectedId.value = null;
+        listContextToken.value = undefined;
+        paginationStale.value = false;
+        clearChecked();
+        loading.value = false;
+        void load(false);
+        return;
+      }
+      if (result.contextToken) batchContextToken = result.contextToken;
+      lastResult = result;
+      const unique = result.transactions.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      collected.push(...unique);
+      lastAdded = unique.length;
+      nextOffset += result.transactions.length;
+      if (
+        append ||
+        collected.length >= targetCount ||
+        !result.pagination.hasMore ||
+        result.transactions.length === 0
+      ) {
+        break;
+      }
+    }
+
+    const contextSwitched =
+      previousContextToken !== undefined &&
+      batchContextToken !== undefined &&
+      batchContextToken !== previousContextToken;
+    rows.value = collected;
+    listContextToken.value = batchContextToken;
+    paginationStale.value = false;
+    if (contextSwitched) {
+      clearChecked();
+    } else if (!append && !options.preserveChecked && checkedIds.value.size > 0) {
       const visibleIds = new Set(rows.value.map((row) => row.id));
       const nextChecked = new Set([...checkedIds.value].filter((rowId) => visibleIds.has(rowId)));
       if (nextChecked.size !== checkedIds.value.size) checkedIds.value = nextChecked;
     }
-    total.value = result.pagination.total;
-    ledgerTotals.value = result.totals ?? null;
-    hasMore.value = result.pagination.hasMore && (!append || unique.length > 0);
+    total.value = lastResult.pagination.total;
+    ledgerTotals.value = lastResult.totals ?? null;
+    hasMore.value = lastResult.pagination.hasMore && (!append || lastAdded > 0);
     if (!append && !rows.value.some((row) => row.id === selectedId.value)) {
       selectedId.value = null;
       const requested =
@@ -551,7 +645,7 @@ async function load(append = false) {
       requestedTransactionId.value = null;
     }
   } catch {
-    if (id === requestId) {
+    if (id === requestId && !options.preserveChecked) {
       loadFailed.value = true;
       error.value = t('couldNotLoad');
       // Rows from the previous month or filter must not pass as this one's.
@@ -769,6 +863,8 @@ onUnmounted(() => {
   clearTimeout(savedTimer);
 });
 watch(month, () => {
+  listScopeVersion += 1;
+  paginationStale.value = false;
   savePendingDetails();
   clearChecked();
   startDate.value = endDate.value = '';
@@ -790,6 +886,8 @@ watch(
     sortOrder,
   ],
   () => {
+    listScopeVersion += 1;
+    paginationStale.value = false;
     savePendingDetails();
     clearChecked();
     void load();
@@ -808,6 +906,8 @@ watch([draftCategory, draftOwner, draftIncluded], () => {
   void queueSave(row, patch);
 });
 watch(search, () => {
+  listScopeVersion += 1;
+  paginationStale.value = false;
   savePendingDetails();
   clearChecked();
   clearTimeout(searchTimer);

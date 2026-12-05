@@ -421,7 +421,13 @@ export function createProductionMobileTransactionPorts(
         }
         if (patch.included !== undefined) values.ignored = !patch.included;
         if (patch.effectiveDate !== undefined) values.effectiveDate = patch.effectiveDate;
-        if (patch.note !== undefined) values.note = patch.note || null;
+        if (patch.note !== undefined) {
+          const normalizedNote = patch.note || null;
+          if (normalizedNote !== null && mobileTransactionNote(normalizedNote) === null) {
+            throw new FinancialCommandError('validation_error', 400);
+          }
+          values.note = normalizedNote;
+        }
         if (patch.reviewed) values.reviewed = true;
         // Restrict writes to resources the same authenticated read could expose.
         if (!detail(publicTransactionId, context))

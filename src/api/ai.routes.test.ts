@@ -117,13 +117,29 @@ it('recategorizes specific transaction IDs when ids are supplied', async () => {
       payload: { ids: [10, 12] },
     });
     expect(response.statusCode).toBe(200);
-    expect(categorizeTransactionsByIds).toHaveBeenCalledWith([10, 12]);
+    expect(categorizeTransactionsByIds).toHaveBeenCalledWith([10, 12], undefined);
     expect(response.json()).toEqual({
       categorized: 2,
       transactions: [
         { id: 10, category: 'groceries' },
         { id: 12, category: 'dining' },
       ],
+    });
+
+    const contextError = Object.assign(new Error('Data context changed'), {
+      code: 'context_changed',
+    });
+    categorizeTransactionsByIds.mockRejectedValueOnce(contextError);
+    const conflict = await app.inject({
+      method: 'POST',
+      url: '/api/ai/recategorize',
+      payload: { ids: [10], contextToken: 'db-1' },
+    });
+    expect(conflict.statusCode).toBe(409);
+    expect(categorizeTransactionsByIds).toHaveBeenLastCalledWith([10], 'db-1');
+    expect(conflict.json()).toEqual({
+      error: 'Data context changed',
+      code: 'context_changed',
     });
   } finally {
     await app.close();

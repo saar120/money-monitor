@@ -253,9 +253,12 @@ export function getTransactions(filters: TransactionFilters = {}) {
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined && value !== '') params.set(key, String(value));
   });
-  return request<{ transactions: Transaction[]; pagination: Pagination; totals: LedgerTotal[] }>(
-    `/transactions?${params}`,
-  );
+  return request<{
+    transactions: Transaction[];
+    pagination: Pagination;
+    totals: LedgerTotal[];
+    contextToken?: string;
+  }>(`/transactions?${params}`);
 }
 
 export function getTransaction(id: number) {
@@ -1202,11 +1205,14 @@ export function aiRecategorize(startDate?: string, endDate?: string) {
   });
 }
 
-export function aiCategorizeTransactions(ids: number[]) {
-  return request<{ categorized: number; transactions: Transaction[] }>('/ai/recategorize', {
-    method: 'POST',
-    body: JSON.stringify({ ids }),
-  });
+export function aiCategorizeTransactions(ids: number[], contextToken?: string) {
+  return request<{ categorized: number; transactions: Transaction[]; contextToken?: string }>(
+    '/ai/recategorize',
+    {
+      method: 'POST',
+      body: JSON.stringify(contextToken ? { ids, contextToken } : { ids }),
+    },
+  );
 }
 
 // ─── Settings ───

@@ -26,6 +26,7 @@ export interface LiveAccountStatus {
 
 export interface LiveScrapeSession {
   sessionId: number | null;
+  clientRequestId?: number;
   trigger: string;
   accountIds: number[];
   accounts: Record<number, LiveAccountStatus>;
@@ -64,6 +65,7 @@ let sseSource: ReturnType<typeof createScrapeEventSource> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let sseGeneration = 0;
 let mountCount = 0;
+let optimisticRequestSeq = 0;
 
 const completedListeners = new Set<() => void>();
 
@@ -386,18 +388,20 @@ export function mountLiveScrape() {
   };
 }
 
-function beginOptimisticSession(trigger: string, targetAccounts: Account[]): LiveScrapeSession {
+function beginOptimisticSession(trigger: string, targetAccounts: Account[]): number {
   rememberAccounts(targetAccounts);
   const accountsMap: Record<number, LiveAccountStatus> = {};
   const ids = targetAccounts.map((a) => a.id);
   for (const id of ids) {
     accountsMap[id] = { accountId: id, status: 'queued' };
   }
+  const requestId = ++optimisticRequestSeq;
   const startedAt = Date.now();
   lastOutcome.value = null;
   errorMessage.value = null;
-  const session: LiveScrapeSession = {
+  liveSession.value = {
     sessionId: null,
+    clientRequestId: requestId,
     trigger,
     accountIds: ids,
     accounts: accountsMap,
@@ -405,19 +409,18 @@ function beginOptimisticSession(trigger: string, targetAccounts: Account[]): Liv
     stage: 'starting',
     status: 'running',
   };
-  liveSession.value = session;
   startElapsedTimer(startedAt);
-  return session;
+  return requestId;
 }
 
-function attachSessionId(session: LiveScrapeSession, sessionId: number) {
-  if (liveSession.value === session && session.sessionId === null) {
-    session.sessionId = sessionId;
+function attachSessionId(requestId: number, sessionId: number) {
+  if (liveSession.value?.clientRequestId === requestId && liveSession.value.sessionId === null) {
+    liveSession.value.sessionId = sessionId;
   }
 }
 
-function clearOptimisticSession(session: LiveScrapeSession) {
-  if (liveSession.value === session) {
+function clearOptimisticSession(requestId: number) {
+  if (liveSession.value?.clientRequestId === requestId) {
     liveSession.value = null;
     stopElapsedTimer();
   }
@@ -430,12 +433,12 @@ async function runOptimisticTrigger(
 ) {
   if (triggerLoading.value || liveSession.value) return;
   triggerLoading.value = true;
-  const session = beginOptimisticSession(trigger, targetAccounts);
+  const requestId = beginOptimisticSession(trigger, targetAccounts);
   try {
     const { sessionId } = await action();
-    attachSessionId(session, sessionId);
+    attachSessionId(requestId, sessionId);
   } catch (err) {
-    clearOptimisticSession(session);
+    clearOptimisticSession(requestId);
     errorMessage.value = err instanceof Error ? err.message : 'Failed to start scrape';
     throw err;
   } finally {

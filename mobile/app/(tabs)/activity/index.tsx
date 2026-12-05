@@ -113,22 +113,39 @@ export default function ActivityScreen() {
     void Haptics.selectionAsync().catch(() => {});
   };
 
+  const MOBILE_CATEGORIZE_BATCH_LIMIT = 50;
+
   const categorizeSelectedWithAi = async () => {
     if (!selectedIds.length || bulkBusy || !money.canMutate) return;
+    const targets = [...new Set(selectedIds)];
     setBulkBusy('ai');
     setBulkMessage(null);
+    let totalCategorized = 0;
+    const completedIds = new Set<string>();
     try {
-      const outcome = await money.categorizeTransactions(selectedIds);
+      for (let offset = 0; offset < targets.length; offset += MOBILE_CATEGORIZE_BATCH_LIMIT) {
+        const batch = targets.slice(offset, offset + MOBILE_CATEGORIZE_BATCH_LIMIT);
+        const outcome = await money.categorizeTransactions(batch);
+        totalCategorized += outcome.categorized;
+        for (const id of batch) completedIds.add(id);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       exitSelection();
       setBulkMessage({
         kind: 'success',
-        text: t('categorizedCount', { count: outcome.categorized }),
+        text: t('categorizedCount', { count: totalCategorized }),
       });
     } catch (cause) {
+      if (completedIds.size > 0) {
+        setSelectedIds(targets.filter((id) => !completedIds.has(id)));
+      }
+      const reason = cause instanceof Error ? cause.message : t('categorizationFailed');
       setBulkMessage({
         kind: 'error',
-        text: cause instanceof Error ? cause.message : t('categorizationFailed'),
+        text:
+          completedIds.size > 0
+            ? `${t('categorizedCount', { count: totalCategorized })} ${reason}`
+            : reason,
       });
     } finally {
       setBulkBusy(null);

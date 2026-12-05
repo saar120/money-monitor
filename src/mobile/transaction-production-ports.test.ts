@@ -8,7 +8,10 @@ import {
 } from '../__tests__/helpers/fixtures.js';
 import * as schema from '../db/schema.js';
 import { createMobilePublicIdProjector } from './mobile-public-id.js';
-import { mobileTransactionQuerySchema } from './transaction-contract.js';
+import {
+  mobileTransactionQuerySchema,
+  validateMobileTransactionListEnvelope,
+} from './transaction-contract.js';
 import { MobileTransactionCursorError } from './transaction-cursor.js';
 import { createProductionMobileTransactionPorts } from './transaction-production-ports.js';
 
@@ -463,5 +466,41 @@ describe('production mobile transaction ports', () => {
     expect(categorized.categorized).toBe(1);
     expect(categorized.transactions).toHaveLength(1);
     expect(categorized.transactions[0]?.category?.label).toBe('Gifts');
+
+    // Reject mobile writes whose projection would omit the note text, without mutating SQLite,
+    // while preserving read-side redaction for notes already stored by desktop.
+    const tokenLikeOrderRef = 'ORDER_'.padEnd(43, 'A');
+    expect(tokenLikeOrderRef).toHaveLength(43);
+    expect(() =>
+      adapter.update(
+        visibleId,
+        {
+          commandId: '11111111-1111-4111-8111-111111111200',
+          expectedVersion: categorized.transactions[0]!.resourceVersion,
+          note: tokenLikeOrderRef,
+        },
+        { ...CONTEXT, clientId: 'synthetic-phone' },
+      ),
+    ).toThrow(/validation_error/);
+    expect(
+      testDb.sqlite.prepare('SELECT note FROM transactions WHERE id = ?').get(visible.id),
+    ).toEqual({ note: 'Birthday gift 4580123456789012' });
+
+    testDb.sqlite
+      .prepare('UPDATE transactions SET note = ? WHERE id = ?')
+      .run(tokenLikeOrderRef, visible.id);
+    const listEnvelope = validateMobileTransactionListEnvelope({
+      data: adapter.list(query(), CONTEXT),
+      meta: {
+        apiVersion: '1',
+        generatedAt: '2026-07-16T08:00:00.000Z',
+        source: 'live',
+        server: { id: '22222222-2222-4222-8222-222222222222', protocolVersion: 1 },
+      },
+    });
+    expect(listEnvelope.success).toBe(true);
+    if (listEnvelope.success) {
+      expect(listEnvelope.data.data.transactions[0]?.note).toBeUndefined();
+    }
   });
 });

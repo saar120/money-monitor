@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { config } from '../../config.js';
 import { db } from '../../db/connection.js';
+import { getDbContextToken } from '../../db/context-token.js';
 import { categories, transactions } from '../../db/schema.js';
 import { applyOwnership } from '../../services/ownership.js';
 import type { Transaction } from '../../shared/types.js';
@@ -9,6 +10,14 @@ import { categorizeWithTypeSafe } from './typesafe.js';
 import type { CategorizationCategory, CategorizationPrediction } from './types.js';
 
 const CATEGORIZE_CHUNK_SIZE = 50;
+
+export class CategorizationContextChangedError extends Error {
+  readonly code = 'context_changed' as const;
+  constructor() {
+    super('Data context changed while categorizing transactions');
+    this.name = 'CategorizationContextChangedError';
+  }
+}
 
 function getCategories(database: typeof db): CategorizationCategory[] {
   return database
@@ -57,15 +66,22 @@ async function categorizeBatch(
     categoryRows.filter((category) => category.ignoredFromStats).map((category) => category.name),
   );
 
-  let categorized = 0;
+  const validatedChunks: Array<{
+    chunk: Transaction[];
+    predictions: CategorizationPrediction[];
+  }> = [];
   for (let offset = 0; offset < sourceTransactions.length; offset += CATEGORIZE_CHUNK_SIZE) {
     const chunk = sourceTransactions.slice(offset, offset + CATEGORIZE_CHUNK_SIZE);
     const predictions = await adapter({ transactions: chunk, categories: categoryRows });
     validatePredictions(predictions, chunk, categoryRows);
+    // A database switch retires the prediction's input identity.
+    if (database !== db) return { categorized: 0 };
+    validatedChunks.push({ chunk, predictions });
+  }
 
-    // A database switch or a human edit retires the prediction's input identity.
-    if (database !== db) return { categorized };
-    database.transaction((tx) => {
+  let categorized = 0;
+  database.transaction((tx) => {
+    for (const { chunk, predictions } of validatedChunks) {
       for (const { id, category, confidence, reviewReason } of predictions) {
         const source = chunk.find((row) => row.id === id)!;
         const needsReview = confidence !== undefined && confidence < 0.8;
@@ -89,24 +105,35 @@ async function categorizeBatch(
           categorized += 1;
         }
       }
-    });
-  }
+    }
+  });
   return { categorized };
 }
 
 export async function categorizeTransactionsByIds(
   ids: number[],
-): Promise<{ categorized: number; transactions: Transaction[] }> {
+  expectedContextToken?: string,
+): Promise<{ categorized: number; transactions: Transaction[]; contextToken: string }> {
+  const sourceDb = db;
+  const contextToken = getDbContextToken(sourceDb);
+  if (expectedContextToken !== undefined && expectedContextToken !== contextToken) {
+    throw new CategorizationContextChangedError();
+  }
   const uniqueIds = [...new Set(ids)];
-  if (uniqueIds.length === 0) return { categorized: 0, transactions: [] };
-  const sourceTransactions = db
+  if (uniqueIds.length === 0) return { categorized: 0, transactions: [], contextToken };
+  const sourceTransactions = sourceDb
     .select()
     .from(transactions)
     .where(inArray(transactions.id, uniqueIds))
     .all();
-  const { categorized } = await categorizeBatch(sourceTransactions);
-  const updated = db.select().from(transactions).where(inArray(transactions.id, uniqueIds)).all();
-  return { categorized, transactions: updated };
+  const { categorized } = await categorizeBatch(sourceTransactions, sourceDb);
+  if (sourceDb !== db) throw new CategorizationContextChangedError();
+  const updated = sourceDb
+    .select()
+    .from(transactions)
+    .where(inArray(transactions.id, uniqueIds))
+    .all();
+  return { categorized, transactions: updated, contextToken };
 }
 
 export async function batchCategorize(

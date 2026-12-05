@@ -25,8 +25,12 @@ import { ensureChromium } from './chromium.js';
 import { resolveChargedCurrency } from './transaction-currency.js';
 import {
   assignTransactionHashes,
+  billingIdentityKey,
   computeBaseHash,
+  computeDisambiguatedIdHash,
+  normalizedIdentifier,
   parseNumericIdentifier,
+  type ExistingBaseHashRecord,
 } from './transaction-hash.js';
 import { oneZeroDateFieldsOverlap } from '../services/transaction-identity.js';
 
@@ -35,10 +39,15 @@ export const MANUAL_LOGIN_COMPANIES = new Set(['isracard', 'amex']);
 function mapTransaction(accountId: number, txn: ScraperTransaction, hash: string): NewTransaction {
   const meta: Record<string, string> = {};
   if (txn.category) meta.bankCategory = txn.category;
+  const numericIdentifier = parseNumericIdentifier(txn.identifier);
+  const rawIdentifier = normalizedIdentifier(txn.identifier);
+  if (numericIdentifier === null && rawIdentifier) {
+    meta.rawIdentifier = rawIdentifier;
+  }
 
   return {
     accountId,
-    identifier: parseNumericIdentifier(txn.identifier),
+    identifier: numericIdentifier,
     date: toIsraelDateStr(txn.date),
     processedDate: toIsraelDateStr(txn.processedDate),
     originalAmount: txn.originalAmount,
@@ -54,6 +63,27 @@ function mapTransaction(accountId: number, txn: ScraperTransaction, hash: string
     meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : null,
     hash,
   };
+}
+
+function parseMetaObject(meta: string | null): Record<string, unknown> {
+  if (!meta) return {};
+  try {
+    const parsed = JSON.parse(meta);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function storedTransactionIdentifier(row: {
+  identifier: number | null;
+  meta: string | null;
+}): number | string | null {
+  if (row.identifier != null) return row.identifier;
+  const raw = parseMetaObject(row.meta).rawIdentifier;
+  return typeof raw === 'string' && raw.length > 0 ? raw : null;
 }
 
 function hasOneZeroReference(meta: string | null): boolean {
@@ -392,31 +422,102 @@ export async function scrapeAccount(
         }
 
         const txns = (scraperAccount.txns ?? []).filter((txn) => txn.status !== 'pending');
-        const baseHashCounts = new Map<string, number>();
+        const baseHashSet = new Set(txns.map((txn) => computeBaseHash(targetAccount.id, txn)));
+        const lookupHashes = [...baseHashSet];
         for (const txn of txns) {
-          const baseHash = computeBaseHash(targetAccount.id, txn);
-          baseHashCounts.set(baseHash, (baseHashCounts.get(baseHash) ?? 0) + 1);
+          const disambiguated = computeDisambiguatedIdHash(targetAccount.id, txn);
+          if (disambiguated && !baseHashSet.has(disambiguated)) lookupHashes.push(disambiguated);
         }
-        const collidingBaseHashes = [...baseHashCounts.entries()]
-          .filter(([, count]) => count > 1)
-          .map(([hash]) => hash);
-        const existingByBaseHash = new Map<string, { identifier: number | null }>();
-        if (collidingBaseHashes.length > 0) {
+        const uniqueLookupHashes = [...new Set(lookupHashes)];
+        const existingByBaseHash = new Map<
+          string,
+          ExistingBaseHashRecord & { id: number; meta: string | null }
+        >();
+        const existingDisambiguatedHashes = new Set<string>();
+        for (let offset = 0; offset < uniqueLookupHashes.length; offset += 500) {
           const existingRows = db
-            .select({ hash: transactions.hash, identifier: transactions.identifier })
+            .select({
+              id: transactions.id,
+              hash: transactions.hash,
+              identifier: transactions.identifier,
+              processedDate: transactions.processedDate,
+              installmentNumber: transactions.installmentNumber,
+              memo: transactions.memo,
+              meta: transactions.meta,
+            })
             .from(transactions)
             .where(
               and(
                 eq(transactions.accountId, targetAccount.id),
-                inArray(transactions.hash, collidingBaseHashes),
+                inArray(transactions.hash, uniqueLookupHashes.slice(offset, offset + 500)),
               ),
             )
             .all();
           for (const row of existingRows) {
-            existingByBaseHash.set(row.hash, { identifier: row.identifier });
+            if (baseHashSet.has(row.hash)) {
+              existingByBaseHash.set(row.hash, {
+                id: row.id,
+                identifier: storedTransactionIdentifier(row),
+                processedDate: row.processedDate,
+                installmentNumber: row.installmentNumber,
+                memo: row.memo,
+                meta: row.meta,
+              });
+            } else {
+              existingDisambiguatedHashes.add(row.hash);
+            }
           }
         }
-        const assignedHashes = assignTransactionHashes(targetAccount.id, txns, existingByBaseHash);
+        const assignedHashes = assignTransactionHashes(
+          targetAccount.id,
+          txns,
+          existingByBaseHash,
+          existingDisambiguatedHashes,
+        );
+
+        // Backfill rawIdentifier onto legacy rows (identifier=null, no meta.rawIdentifier) when
+        // exactly one distinct incoming charge unambiguously matches the stored billing identity.
+        const legacyCandidates = new Map<string, Map<string, ScraperTransaction>>();
+        for (let i = 0; i < txns.length; i++) {
+          const txn = txns[i];
+          const baseHash = computeBaseHash(targetAccount.id, txn);
+          if (assignedHashes[i] !== baseHash) continue;
+          const existingRow = existingByBaseHash.get(baseHash);
+          if (!existingRow || existingRow.identifier != null) continue;
+          const bill = billingIdentityKey({
+            processedDate: txn.processedDate,
+            installmentNumber: txn.installments?.number ?? null,
+            memo: txn.memo ?? null,
+          });
+          const repKey = `${normalizedIdentifier(txn.identifier) ?? ''}\0${bill}`;
+          let group = legacyCandidates.get(baseHash);
+          if (!group) {
+            group = new Map();
+            legacyCandidates.set(baseHash, group);
+          }
+          group.set(repKey, txn);
+        }
+        for (const [baseHash, repMap] of legacyCandidates) {
+          const existingRow = existingByBaseHash.get(baseHash)!;
+          const storedBill = billingIdentityKey(existingRow);
+          const matches = [...repMap.values()].filter(
+            (txn) =>
+              billingIdentityKey({
+                processedDate: txn.processedDate,
+                installmentNumber: txn.installments?.number ?? null,
+                memo: txn.memo ?? null,
+              }) === storedBill,
+          );
+          if (matches.length !== 1) continue;
+          const rawId = normalizedIdentifier(matches[0]!.identifier);
+          if (!rawId || parseNumericIdentifier(matches[0]!.identifier) !== null) continue;
+          const nextMeta = parseMetaObject(existingRow.meta);
+          nextMeta.rawIdentifier = rawId;
+          db.update(transactions)
+            .set({ meta: JSON.stringify(nextMeta) })
+            .where(eq(transactions.id, existingRow.id))
+            .run();
+        }
         const mappedTxns = txns.map((txn, idx) =>
           mapTransaction(targetAccount.id, txn, assignedHashes[idx]),
         );

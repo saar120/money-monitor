@@ -20,7 +20,8 @@ vi.mock('../../services/ownership.js', () => ({ applyOwnership: applyOwnershipMo
 vi.mock('./llm.js', () => ({ categorizeWithLlm: llmMock }));
 vi.mock('./typesafe.js', () => ({ categorizeWithTypeSafe: typeSafeMock }));
 
-const { batchCategorize, categorizeTransactionsByIds } = await import('./index.js');
+const { batchCategorize, categorizeTransactionsByIds, CategorizationContextChangedError } =
+  await import('./index.js');
 
 describe('categorization provider seam', () => {
   beforeEach(() => {
@@ -148,5 +149,78 @@ describe('categorization provider seam', () => {
       testDb.db.select().from(transactions).where(eq(transactions.id, untouched.id)).get()
         ?.category,
     ).toBe('other');
+  });
+
+  it('rejects categorizeTransactionsByIds with context_changed when the active database switches mid-flight or between batches', async () => {
+    const demoDb = testDb;
+    const realDb = createTestDb();
+    try {
+      const demoAccount = insertAccount(demoDb.db);
+      const demoRow = insertTransaction(demoDb.db, demoAccount.id, {
+        description: 'Demo Coffee',
+        note: 'Demo note',
+      });
+      const realAccount = insertAccount(realDb.db);
+      const realRow = insertTransaction(realDb.db, realAccount.id, {
+        description: 'Real Salary',
+        note: 'Private real note',
+      });
+
+      // Capture originating context token from a completed first batch in demo DB.
+      llmMock.mockResolvedValueOnce([{ id: demoRow.id, category: 'food', confidence: 0.95 }]);
+      const firstBatch = await categorizeTransactionsByIds([demoRow.id]);
+      expect(firstBatch.contextToken).toBeTruthy();
+
+      // Switch to real DB mid-flight during a batch.
+      let finish!: (value: Array<{ id: number; category: string; confidence: number }>) => void;
+      llmMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const pending = categorizeTransactionsByIds([demoRow.id], firstBatch.contextToken);
+      await Promise.resolve();
+      testDb = realDb;
+      finish([{ id: demoRow.id, category: 'other', confidence: 0.95 }]);
+      await expect(pending).rejects.toBeInstanceOf(CategorizationContextChangedError);
+
+      // A follow-up batch carrying the demo context token is rejected before touching real DB rows.
+      await expect(
+        categorizeTransactionsByIds([realRow.id], firstBatch.contextToken),
+      ).rejects.toBeInstanceOf(CategorizationContextChangedError);
+      expect(
+        realDb.db.select().from(transactions).where(eq(transactions.id, realRow.id)).get()
+          ?.category,
+      ).toBeNull();
+    } finally {
+      testDb = demoDb;
+      realDb.close();
+    }
+  });
+
+  it('does not commit earlier chunks when a later chunk fails during multi-chunk categorization', async () => {
+    const account = insertAccount(testDb.db);
+    const ids: number[] = [];
+    for (let i = 0; i < 55; i++) {
+      ids.push(insertTransaction(testDb.db, account.id, { category: null }).id);
+    }
+
+    llmMock
+      .mockResolvedValueOnce(
+        ids.slice(0, 50).map((id) => ({ id, category: 'food', confidence: 0.9 })),
+      )
+      .mockRejectedValueOnce(new Error('Provider error on second chunk'));
+
+    await expect(categorizeTransactionsByIds(ids)).rejects.toThrow(
+      'Provider error on second chunk',
+    );
+    const rows = testDb.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.accountId, account.id))
+      .all();
+    expect(rows.every((row) => row.category === null)).toBe(true);
+    expect(applyOwnershipMock).not.toHaveBeenCalled();
   });
 });

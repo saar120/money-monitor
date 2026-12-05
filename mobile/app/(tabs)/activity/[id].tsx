@@ -47,6 +47,7 @@ export default function TransactionDetailScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteDirty, setNoteDirty] = useState(false);
+  const [noteSaveFailed, setNoteSaveFailed] = useState(false);
   const [categoryVisible, setCategoryVisible] = useState(false);
   const [categories, setCategories] = useState<string[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(false);
@@ -62,6 +63,7 @@ export default function TransactionDetailScreen() {
     setCategoryVisible(false);
     setSaveError(null);
     setNoteDirty(false);
+    setNoteSaveFailed(false);
     return () => {
       scope.current++;
       operation.current = null;
@@ -127,37 +129,42 @@ export default function TransactionDetailScreen() {
     const token = Symbol();
     operation.current = token;
     const previous = edits;
-    setEdits((value) => ({
-      ...(value?.id === transactionId ? value : { id: transactionId }),
-      ...update,
-    }));
+    if (field !== 'note') {
+      setEdits((value) => ({
+        ...(value?.id === transactionId ? value : { id: transactionId }),
+        ...update,
+      }));
+    }
     setSaving(field);
     setSaveError(null);
     try {
       const accepted = await money.saveTransaction(transactionId, update, resourceVersion);
       if (scope.current !== acceptedScope) return;
       setEdits((value) => ({
-        ...value,
-        id: transactionId,
+        ...(value?.id === transactionId ? value : { id: transactionId }),
         ...(field === 'note' ? { note: accepted.note ?? null } : {}),
         resourceVersion: accepted.resourceVersion,
       }));
       if (field === 'note') {
         setNoteDraft(accepted.note ?? '');
         setNoteDirty(false);
+        setNoteSaveFailed(false);
       }
       void Haptics.selectionAsync().catch(() => {});
     } catch (cause) {
       if (scope.current !== acceptedScope) return;
       // A transport failure can follow acceptance; retain the draft for receipt replay.
-      if (cause instanceof MobileRequestError && cause.current)
-        setEdits({ ...cause.current, ...update });
-      else if (
+      if (cause instanceof MobileRequestError && cause.current) {
+        setEdits(field === 'note' ? { ...cause.current } : { ...cause.current, ...update });
+      } else if (
+        field !== 'note' &&
         cause instanceof MobileRequestError &&
         cause.kind === 'api' &&
         (cause.status ?? 500) < 500
-      )
+      ) {
         setEdits(previous);
+      }
+      if (field === 'note') setNoteSaveFailed(true);
       setSaveError(t('thisTransactionCouldNotBeSaved'));
     } finally {
       if (operation.current === token) {
@@ -342,7 +349,7 @@ export default function TransactionDetailScreen() {
                   maxFontSizeMultiplier={1.35}
                   style={[styles.noteSaveText, { color: colors.onAccent }]}
                 >
-                  {saving === 'note' ? t('saving') : t('save')}
+                  {saving === 'note' ? t('saving') : noteSaveFailed ? t('tryAgain') : t('save')}
                 </Text>
               </Pressable>
             ) : null}
@@ -355,6 +362,7 @@ export default function TransactionDetailScreen() {
             onChangeText={(value) => {
               setNoteDraft(value);
               setNoteDirty(true);
+              setNoteSaveFailed(false);
             }}
             placeholder={t('addNote')}
             placeholderTextColor={colors.tertiary}

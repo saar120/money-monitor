@@ -1,4 +1,5 @@
 import { MobileBootstrapSectionReadError, type MobileMoneyReadModel } from './bootstrap-adapter.js';
+import { findBootstrapRedactionViolations } from './bootstrap-contract.js';
 
 const ISO_CURRENCY_CODES = new Set(Intl.supportedValuesOf('currency'));
 const LEGACY_CURRENCY_CODE_PROJECTION: Readonly<Record<string, string>> = {
@@ -25,7 +26,8 @@ export function mobileTransactionNote(value: string | null): string | null {
     return ` •••• ${digits.slice(-4)} `;
   });
   const trimmed = masked.replace(/ {2,}/g, ' ').trim().slice(0, 500);
-  return trimmed || null;
+  if (!trimmed) return null;
+  return findBootstrapRedactionViolations(trimmed).length > 0 ? null : trimmed;
 }
 
 export function projectedMobileCurrencyCode(persistedCurrency: string): string {
