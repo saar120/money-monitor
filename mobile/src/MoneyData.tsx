@@ -22,6 +22,7 @@ import { activityRequestState } from './activity-request-state';
 import { getFixtureRefreshDelay, getFixtureScenario, isFixtureMode } from './fixture-selection';
 import { FIXTURE_REVIEW_CATEGORIES, type HomeData, type Transaction } from './fixtures';
 import {
+  categorizeTransactions as categorizeTransactionsApi,
   fetchCashflowMonth,
   fetchExploreMonth,
   fetchHomeData,
@@ -77,6 +78,9 @@ type MoneyDataContextValue = {
     update: TransactionUpdate,
     expectedVersion?: number,
   ) => Promise<Transaction>;
+  categorizeTransactions: (
+    ids: string[],
+  ) => Promise<{ categorized: number; transactions: Transaction[] }>;
   loadReviewOptions: () => Promise<ReviewOptions>;
   loadOverviewMonth: (month: string) => Promise<HomeData>;
   loadCashflowHistory: (endingMonth?: string) => Promise<CashflowMonth[]>;
@@ -519,6 +523,44 @@ export function MoneyDataProvider({ children }: { children: ReactNode }) {
     [canMutate, credential, fixture, fixtureTransactions, reload],
   );
 
+  const categorizeTransactions = useCallback(
+    async (ids: string[]) => {
+      const uniqueIds = [...new Set(ids)];
+      if (uniqueIds.length === 0) return { categorized: 0, transactions: [] };
+      if (fixture) {
+        const idSet = new Set(uniqueIds);
+        const updated: Transaction[] = [];
+        setFixtureTransactions((transactions) =>
+          transactions.map((transaction) => {
+            if (!idSet.has(transaction.id)) return transaction;
+            const next: Transaction = {
+              ...transaction,
+              category:
+                transaction.category === 'Uncategorized'
+                  ? fixtureCategoryName('Shopping')
+                  : transaction.category,
+              needsReview: false,
+              resourceVersion: (transaction.resourceVersion ?? 1) + 1,
+            };
+            updated.push(next);
+            return next;
+          }),
+        );
+        setRevision((value) => value + 1);
+        return { categorized: updated.length, transactions: updated };
+      }
+      if (!canMutate || !credential) throw new Error(t('pairWithYourMacToUpdateTransactions'));
+      const token = credential.token;
+      const result = await categorizeTransactionsApi(credential, uniqueIds);
+      if (activeCredential.current?.token !== token || blockedCredential.current === token)
+        throw new Error('Retired pairing');
+      setRevision((value) => value + 1);
+      void reload();
+      return result;
+    },
+    [canMutate, credential, fixture, reload],
+  );
+
   const loadReviewOptions = useCallback(() => {
     if (reviewOptionsRequest.current) return reviewOptionsRequest.current;
     let request: Promise<ReviewOptions>;
@@ -640,12 +682,14 @@ export function MoneyDataProvider({ children }: { children: ReactNode }) {
       reload,
       fixtureTransactions,
       saveTransaction,
+      categorizeTransactions,
       loadReviewOptions,
       loadOverviewMonth,
       loadCashflowHistory,
       exploreHistory,
     }),
     [
+      categorizeTransactions,
       credential,
       availability.kind,
       canMutate,

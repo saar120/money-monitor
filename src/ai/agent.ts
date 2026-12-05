@@ -386,4 +386,9 @@ export async function* chat(
   }
 }
 
-export { batchCategorize, recategorize } from './categorization/index.js';
+export {
+  batchCategorize,
+  recategorize,
+  categorizeTransactionsByIds,
+  CategorizationContextChangedError,
+} from './categorization/index.js';

@@ -157,3 +157,47 @@ it.each([false, true])(
     );
   },
 );
+
+it('broadcasts categorization stage and surfaces categorization failures on session-completed', async () => {
+  const { runScrapeSession, getActiveSessions } = await import('./session-manager.js');
+  const { scrapeAccount } = await import('./scraper.service.js');
+  const { broadcastSseEvent } = await import('../api/sse.js');
+  vi.mocked(broadcastSseEvent).mockClear();
+  testDb = createTestDb();
+  const account = insertAccount(testDb.db);
+  vi.mocked(scrapeAccount).mockResolvedValueOnce({
+    results: [
+      {
+        success: true,
+        accountId: account.id,
+        transactionsFound: 4,
+        transactionsNew: 2,
+        durationMs: 120,
+      },
+    ],
+    categorizePending: Promise.reject(new Error('OpenAI Codex token expired')),
+  });
+
+  const { session } = runScrapeSession('single', [account]);
+  await getActiveSessions().find((entry) => entry.session.id === session.id)!.promise;
+
+  expect(broadcastSseEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'session-updated',
+      sessionId: session.id,
+      stage: 'categorizing',
+      transactionsNew: 2,
+    }),
+  );
+  expect(broadcastSseEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'session-completed',
+      sessionId: session.id,
+      status: 'error',
+      transactionsFound: 4,
+      transactionsNew: 2,
+      categorizedCount: 0,
+      categorizationError: 'OpenAI Codex token expired',
+    }),
+  );
+});

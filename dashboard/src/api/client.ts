@@ -196,6 +196,7 @@ export interface Transaction {
   chargedCurrency: string;
   description: string;
   memo: string | null;
+  note: string | null;
   type: string;
   status: string;
   installmentNumber: number | null;
@@ -252,9 +253,12 @@ export function getTransactions(filters: TransactionFilters = {}) {
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== undefined && value !== '') params.set(key, String(value));
   });
-  return request<{ transactions: Transaction[]; pagination: Pagination; totals: LedgerTotal[] }>(
-    `/transactions?${params}`,
-  );
+  return request<{
+    transactions: Transaction[];
+    pagination: Pagination;
+    totals: LedgerTotal[];
+    contextToken?: string;
+  }>(`/transactions?${params}`);
 }
 
 export function getTransaction(id: number) {
@@ -271,6 +275,7 @@ export type TransactionPatch = {
   category?: string | null;
   ignored?: boolean;
   effectiveDate?: string | null;
+  note?: string | null;
   reviewed?: true;
   owner?: { type: OwnerType; memberId?: number | null };
 };
@@ -496,6 +501,17 @@ export interface ScrapeLogEntry {
   companyId: string;
 }
 
+export type ScrapeStage = 'scraping' | 'categorizing' | 'alerts' | 'cancelling';
+
+export interface LiveAccountProgress {
+  accountId: number;
+  status: 'queued' | 'scraping' | 'done' | 'error';
+  transactionsFound?: number;
+  transactionsNew?: number;
+  durationMs?: number;
+  error?: string;
+}
+
 export interface ScrapeSession {
   id: number;
   trigger: string;
@@ -505,6 +521,8 @@ export interface ScrapeSession {
   completedAt: string | null;
   logs: ScrapeLogEntry[];
   revision?: number;
+  stage?: ScrapeStage;
+  accountStates?: Record<number, LiveAccountProgress>;
 }
 
 export function getScrapeSessions(params: { limit?: number; offset?: number } = {}) {
@@ -1185,6 +1203,16 @@ export function aiRecategorize(startDate?: string, endDate?: string) {
     method: 'POST',
     body: JSON.stringify({ startDate, endDate }),
   });
+}
+
+export function aiCategorizeTransactions(ids: number[], contextToken?: string) {
+  return request<{ categorized: number; transactions: Transaction[]; contextToken?: string }>(
+    '/ai/recategorize',
+    {
+      method: 'POST',
+      body: JSON.stringify(contextToken ? { ids, contextToken } : { ids }),
+    },
+  );
 }
 
 // ─── Settings ───

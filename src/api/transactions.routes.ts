@@ -15,6 +15,8 @@ import {
   getActivitySince,
   getNeedsReviewCount,
 } from '../services/transactions.js';
+import { db } from '../db/connection.js';
+import { getDbContextToken } from '../db/context-token.js';
 import { FinancialCommandError } from '../services/financial-command.js';
 
 export async function transactionsRoutes(app: FastifyInstance) {
@@ -105,7 +107,7 @@ export async function transactionsRoutes(app: FastifyInstance) {
       },
       { offset, limit, sortBy, sortOrder },
     );
-    return reply.send(result);
+    return reply.send({ ...result, contextToken: getDbContextToken(db) });
   });
 
   app.get('/api/transactions/needs-review/count', async (_request, reply) => {

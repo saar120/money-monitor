@@ -614,6 +614,7 @@ export function getLatestScrapeTransactions(): string {
       description: transactions.description,
       category: transactions.category,
       memo: transactions.memo,
+      note: transactions.note,
       needsReview: transactions.needsReview,
       confidence: transactions.confidence,
       reviewReason: transactions.reviewReason,

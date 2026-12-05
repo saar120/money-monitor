@@ -51,6 +51,7 @@ describe('protected mobile transaction routes', () => {
       list?: MobileTransactionRouteDependencies['list'];
       detail?: MobileTransactionRouteDependencies['detail'];
       update?: MobileTransactionRouteDependencies['update'];
+      categorize?: MobileTransactionRouteDependencies['categorize'];
       reviewOptions?: MobileTransactionRouteDependencies['reviewOptions'];
     } = {},
   ) {
@@ -77,6 +78,7 @@ describe('protected mobile transaction routes', () => {
         list,
         detail,
         update: options.update,
+        categorize: options.categorize,
         reviewOptions: options.reviewOptions,
       },
       clock: () => NOW,
@@ -341,5 +343,40 @@ describe('protected mobile transaction routes', () => {
     }
     expect(list).not.toHaveBeenCalled();
     expect(detail).not.toHaveBeenCalled();
+  });
+
+  it('categorizes selected public transaction IDs when categorize dependency is wired', async () => {
+    const id = project('transaction', 1);
+    const categorize = vi.fn().mockResolvedValue({
+      categorized: 1,
+      transactions: [{ ...transaction(), id }],
+    });
+    const { app } = makeServer({ categorize });
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/mobile/v1/transactions/categorize',
+      headers: { authorization: `Bearer ${TOKEN}` },
+      payload: { transactionIds: ['not-a-public-id'] },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(categorize).not.toHaveBeenCalled();
+
+    const valid = await app.inject({
+      method: 'POST',
+      url: '/api/mobile/v1/transactions/categorize',
+      headers: { authorization: `Bearer ${TOKEN}` },
+      payload: { transactionIds: [id] },
+    });
+    expect(valid.statusCode).toBe(200);
+    expect(categorize).toHaveBeenCalledWith(
+      [id],
+      expect.objectContaining({ financialDate: '2026-07-16' }),
+      expect.any(Object),
+    );
+    expect(valid.json().data).toMatchObject({
+      categorized: 1,
+      transactions: [{ id }],
+    });
   });
 });

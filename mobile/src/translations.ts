@@ -521,6 +521,21 @@ const english = {
   rangeSummary: '%{range} summary',
   invalidDataGeneric: 'The Mac returned invalid data.',
   invalidValueGeneric: 'The Mac returned an invalid value.',
+  note: 'Note',
+  addNote: 'Add a note…',
+  save: 'Save',
+  select: 'Select',
+  selectAll: 'Select all',
+  deselectAll: 'Deselect all',
+  selectedCount: '%{count} selected',
+  categorizeWithAi: 'Categorize with AI',
+  categorizing: 'Categorizing…',
+  setCategory: 'Category',
+  categorizedCount: {
+    one: '1 transaction categorized',
+    other: '%{count} transactions categorized',
+  },
+  categorizationFailed: 'Categorization failed. Try again.',
 } as const;
 
 const hebrew = {
@@ -1023,6 +1038,18 @@ const hebrew = {
   rangeSummary: 'סיכום %{range}',
   invalidDataGeneric: 'ה-Mac החזיר נתונים לא תקינים.',
   invalidValueGeneric: 'ה-Mac החזיר ערך לא תקין.',
+  note: 'הערה',
+  addNote: 'הוספת הערה…',
+  save: 'שמירה',
+  select: 'בחירה',
+  selectAll: 'בחר הכול',
+  deselectAll: 'ביטול בחירה',
+  selectedCount: '%{count} נבחרו',
+  categorizeWithAi: 'סיווג עם AI',
+  categorizing: 'מסווג…',
+  setCategory: 'קטגוריה',
+  categorizedCount: { one: 'תנועה אחת סווגה', other: '%{count} תנועות סווגו' },
+  categorizationFailed: 'הסיווג נכשל. נסו שוב.',
 } as const;
 
 export type MessageKey = keyof typeof english;

@@ -11,6 +11,8 @@ export type SseEventType =
   | 'account-scrape-done'
   | 'account-scrape-error';
 
+export type ScrapeStage = 'scraping' | 'categorizing' | 'alerts' | 'cancelling';
+
 export interface SseEvent {
   type: SseEventType;
   sessionId?: number;
@@ -19,9 +21,12 @@ export interface SseEvent {
   accountId?: number;
   accountIds?: number[];
   trigger?: string;
+  stage?: ScrapeStage;
   message?: string;
   transactionsFound?: number;
   transactionsNew?: number;
+  categorizedCount?: number;
+  categorizationError?: string;
   durationMs?: number;
   error?: string;
   errorType?: string;

@@ -4,6 +4,7 @@ import { t, useLanguage } from '@/localization';
 import { currentLocale } from '@/locale-state';
 import { Text } from '@/LocalizedText';
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import {
 } from 'react-native';
 import { ConnectionState } from '@/ConnectionState';
 import { ActivityFiltersSheet, activityFilterCount } from '@/ActivityFiltersSheet';
+import { CategoryPickerSheet } from '@/CategoryPickerSheet';
 import { useActivityTransactions, useMoneyData, type ActivityCriteria } from '@/MoneyData';
 import { formatMoney } from '@/money';
 import type { Transaction } from '@/fixtures';
@@ -37,20 +39,32 @@ export default function ActivityScreen() {
     owners: [],
   });
   const [refreshing, setRefreshing] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState<'ai' | 'manual' | null>(null);
+  const [bulkCategoryVisible, setBulkCategoryVisible] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const searchBar = useRef<TextInput>(null);
   const money = useMoneyData();
   const result = useActivityTransactions(query, 'all', criteria, true);
   const transactions = result.transactions;
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allVisibleSelected =
+    transactions.length > 0 && transactions.every((item) => selectedSet.has(item.id));
   const advancedFilters = activityFilterCount(criteria);
   const isUnfiltered = !query.trim() && advancedFilters === 0;
   const currentDate = money.home?.currentDate ?? new Date().toISOString().slice(0, 10);
   const categories = useMemo(
     () =>
-      [
-        ...new Set([...reviewOptions.categories, ...transactions.map((item) => item.category)]),
-      ].sort(),
+      [...new Set([...reviewOptions.categories, ...transactions.map((item) => item.category)])]
+        .filter((item) => item !== 'Uncategorized')
+        .sort(),
     [reviewOptions.categories, transactions],
   );
+  const filterCategories = useMemo(() => ['Uncategorized', ...categories], [categories]);
   const accounts = useMemo(
     () =>
       [...(money.home?.accounts ?? [])].sort((left, right) =>
@@ -69,6 +83,101 @@ export default function ActivityScreen() {
       .then(setReviewOptions)
       .catch(() => undefined);
   }, [money.loadReviewOptions]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [query, criteria]);
+
+  useEffect(() => {
+    if (!money.canMutate && selecting) {
+      setSelecting(false);
+      setSelectedIds([]);
+    }
+  }, [money.canMutate, selecting]);
+
+  const exitSelection = () => {
+    setSelecting(false);
+    setSelectedIds([]);
+    setBulkCategoryVisible(false);
+  };
+
+  const toggleSelection = (id: string) => {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+    void Haptics.selectionAsync().catch(() => {});
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds(allVisibleSelected ? [] : transactions.map((item) => item.id));
+    void Haptics.selectionAsync().catch(() => {});
+  };
+
+  const MOBILE_CATEGORIZE_BATCH_LIMIT = 50;
+
+  const categorizeSelectedWithAi = async () => {
+    if (!selectedIds.length || bulkBusy || !money.canMutate) return;
+    const targets = [...new Set(selectedIds)];
+    setBulkBusy('ai');
+    setBulkMessage(null);
+    let totalCategorized = 0;
+    const completedIds = new Set<string>();
+    try {
+      for (let offset = 0; offset < targets.length; offset += MOBILE_CATEGORIZE_BATCH_LIMIT) {
+        const batch = targets.slice(offset, offset + MOBILE_CATEGORIZE_BATCH_LIMIT);
+        const outcome = await money.categorizeTransactions(batch);
+        totalCategorized += outcome.categorized;
+        for (const id of batch) completedIds.add(id);
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      exitSelection();
+      setBulkMessage({
+        kind: 'success',
+        text: t('categorizedCount', { count: totalCategorized }),
+      });
+    } catch (cause) {
+      if (completedIds.size > 0) {
+        setSelectedIds(targets.filter((id) => !completedIds.has(id)));
+      }
+      const reason = cause instanceof Error ? cause.message : t('categorizationFailed');
+      setBulkMessage({
+        kind: 'error',
+        text:
+          completedIds.size > 0
+            ? `${t('categorizedCount', { count: totalCategorized })} ${reason}`
+            : reason,
+      });
+    } finally {
+      setBulkBusy(null);
+    }
+  };
+
+  const applyBulkCategory = async (category: string) => {
+    setBulkCategoryVisible(false);
+    if (!selectedIds.length || bulkBusy || !money.canMutate) return;
+    const targets = transactions.filter((item) => selectedSet.has(item.id));
+    if (!targets.length) return;
+    setBulkBusy('manual');
+    setBulkMessage(null);
+    let updated = 0;
+    try {
+      for (const item of targets) {
+        await money.saveTransaction(item.id, { category }, item.resourceVersion);
+        updated += 1;
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      exitSelection();
+      setBulkMessage({ kind: 'success', text: t('categorizedCount', { count: updated }) });
+    } catch (cause) {
+      setBulkMessage({
+        kind: 'error',
+        text: cause instanceof Error ? cause.message : t('thisTransactionCouldNotBeSaved'),
+      });
+    } finally {
+      setBulkBusy(null);
+    }
+  };
+
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -90,7 +199,7 @@ export default function ActivityScreen() {
       <SectionList
         CellRendererComponent={ActivityCell}
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, selecting && styles.contentSelecting]}
         contentInsetAdjustmentBehavior="automatic"
         stickySectionHeadersEnabled
         keyboardDismissMode="interactive"
@@ -111,9 +220,57 @@ export default function ActivityScreen() {
         }
         ListHeaderComponent={
           <View>
-            <Text accessibilityRole="header" style={[styles.pageTitle, { color: colors.text }]}>
-              {t('activity')}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text accessibilityRole="header" style={[styles.pageTitle, { color: colors.text }]}>
+                {t('activity')}
+              </Text>
+              {money.canMutate && (transactions.length > 0 || selecting) ? (
+                <View style={styles.headerActions}>
+                  {selecting && transactions.length > 0 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={bulkBusy !== null}
+                      onPress={toggleSelectAll}
+                      style={({ pressed }) => [
+                        styles.headerActionButton,
+                        { opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1 },
+                      ]}
+                      testID="activity-select-all"
+                    >
+                      <Text
+                        maxFontSizeMultiplier={1.35}
+                        style={[styles.headerActionText, { color: colors.accent }]}
+                      >
+                        {allVisibleSelected ? t('deselectAll') : t('selectAll')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={bulkBusy !== null}
+                    onPress={() => {
+                      if (selecting) exitSelection();
+                      else {
+                        setBulkMessage(null);
+                        setSelecting(true);
+                      }
+                    }}
+                    style={({ pressed }) => [
+                      styles.headerActionButton,
+                      { opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1 },
+                    ]}
+                    testID="activity-toggle-select"
+                  >
+                    <Text
+                      maxFontSizeMultiplier={1.35}
+                      style={[styles.headerActionText, { color: colors.accent }]}
+                    >
+                      {selecting ? t('done') : t('select')}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
             <View style={styles.searchRow}>
               <View
                 style={[
@@ -198,6 +355,34 @@ export default function ActivityScreen() {
                 {t('couldnTRefreshPullToRetry')}
               </Text>
             ) : null}
+            {bulkMessage ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setBulkMessage(null)}
+                style={[
+                  styles.bulkBanner,
+                  {
+                    backgroundColor:
+                      bulkMessage.kind === 'error' ? colors.warningSoft : colors.accentSoft,
+                  },
+                ]}
+                testID="activity-bulk-message"
+              >
+                <Text
+                  style={[
+                    styles.bulkBannerText,
+                    { color: bulkMessage.kind === 'error' ? colors.danger : colors.accent },
+                  ]}
+                >
+                  {bulkMessage.text}
+                </Text>
+                <SymbolView
+                  name="xmark"
+                  size={12}
+                  tintColor={bulkMessage.kind === 'error' ? colors.danger : colors.accent}
+                />
+              </Pressable>
+            ) : null}
             {isUnfiltered ? null : (
               <Text style={[styles.summary, { color: colors.secondary }]}>
                 {t('transactionCount', { count: transactions.length })}
@@ -239,10 +424,27 @@ export default function ActivityScreen() {
           <TransactionRow
             transaction={item}
             isLast={index === section.data.length - 1}
+            selecting={selecting}
+            selected={selectedSet.has(item.id)}
             onPress={() => {
               searchBar.current?.blur();
-              router.push(`/transaction/${item.id}`);
+              if (selecting) {
+                if (!bulkBusy) toggleSelection(item.id);
+              } else {
+                router.push(`/transaction/${item.id}`);
+              }
             }}
+            onLongPress={
+              money.canMutate && !selecting
+                ? () => {
+                    searchBar.current?.blur();
+                    setBulkMessage(null);
+                    setSelecting(true);
+                    setSelectedIds([item.id]);
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  }
+                : undefined
+            }
           />
         )}
         ListEmptyComponent={
@@ -283,9 +485,73 @@ export default function ActivityScreen() {
           ) : null
         }
       />
+      {selecting ? (
+        <View
+          style={[
+            styles.selectionBar,
+            { backgroundColor: colors.surface, borderTopColor: colors.separator },
+          ]}
+          testID="activity-selection-bar"
+        >
+          <Text
+            maxFontSizeMultiplier={1.35}
+            style={[styles.selectionCount, { color: colors.secondary }]}
+          >
+            {t('selectedCount', { count: selectedIds.length })}
+          </Text>
+          <View style={styles.selectionActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!selectedIds.length || bulkBusy !== null}
+              onPress={() => setBulkCategoryVisible(true)}
+              style={({ pressed }) => [
+                styles.secondaryAction,
+                {
+                  backgroundColor: colors.surfaceSoft,
+                  borderColor: colors.separator,
+                  opacity: !selectedIds.length || bulkBusy !== null ? 0.45 : pressed ? 0.72 : 1,
+                },
+              ]}
+              testID="activity-bulk-category"
+            >
+              <Text
+                maxFontSizeMultiplier={1.35}
+                style={[styles.secondaryActionText, { color: colors.text }]}
+              >
+                {t('setCategory')}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!selectedIds.length || bulkBusy !== null}
+              onPress={() => void categorizeSelectedWithAi()}
+              style={({ pressed }) => [
+                styles.primaryAction,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: !selectedIds.length || bulkBusy !== null ? 0.45 : pressed ? 0.78 : 1,
+                },
+              ]}
+              testID="activity-bulk-categorize-ai"
+            >
+              {bulkBusy === 'ai' ? (
+                <ActivityIndicator color={colors.onAccent} size="small" />
+              ) : (
+                <SymbolView name="sparkles" size={15} tintColor={colors.onAccent} />
+              )}
+              <Text
+                maxFontSizeMultiplier={1.35}
+                style={[styles.primaryActionText, { color: colors.onAccent }]}
+              >
+                {bulkBusy === 'ai' ? t('categorizing') : t('categorizeWithAi')}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <ActivityFiltersSheet
         accounts={accounts}
-        categories={categories}
+        categories={filterCategories}
         currentDate={currentDate}
         onApply={(value) => {
           setCriteria(value);
@@ -295,6 +561,14 @@ export default function ActivityScreen() {
         owners={owners}
         value={criteria}
         visible={filtersVisible}
+      />
+      <CategoryPickerSheet
+        categories={categories}
+        onClose={() => setBulkCategoryVisible(false)}
+        onSelect={(category) => void applyBulkCategory(category)}
+        selected=""
+        title={t('changeCategory')}
+        visible={bulkCategoryVisible}
       />
     </SafeAreaView>
   );
@@ -316,36 +590,60 @@ function ActivityCell({ children, ...props }: ViewProps) {
 function TransactionRow({
   transaction,
   isLast,
+  selecting,
+  selected,
   onPress,
+  onLongPress,
 }: {
   transaction: Transaction;
   isLast: boolean;
+  selecting: boolean;
+  selected: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
 }) {
   const colors = useAppColors();
   const isDark = useColorScheme() === 'dark';
   const positive = transaction.amount > 0;
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={[
         transaction.merchant,
         formatMoney(transaction.amount, transaction.currencyCode, true),
         categoryLabel(transaction.category),
         transaction.account,
+        transaction.note ? t('note') : '',
         transaction.pending ? t('pending') : '',
         transaction.needsReview ? t('needsReview') : '',
       ]
         .filter(Boolean)
         .join(', ')}
-      accessibilityHint={t('opensTransactionDetails')}
+      accessibilityHint={selecting ? undefined : t('opensTransactionDetails')}
+      onLongPress={onLongPress}
       onPress={onPress}
       testID={`transaction-${transaction.id}`}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? colors.surfaceSoft : colors.background },
+        {
+          backgroundColor: selected
+            ? colors.accentSoft
+            : pressed
+              ? colors.surfaceSoft
+              : colors.background,
+        },
       ]}
     >
+      {selecting ? (
+        <View style={styles.checkWrap}>
+          <SymbolView
+            name={selected ? 'checkmark.circle.fill' : 'circle'}
+            size={22}
+            tintColor={selected ? colors.accent : colors.tertiary}
+          />
+        </View>
+      ) : null}
       <View
         style={[
           styles.merchantMark,
@@ -396,6 +694,9 @@ function TransactionRow({
             {categoryLabel(transaction.category)} · {transaction.account}
           </Text>
           <View style={styles.flags}>
+            {transaction.note ? (
+              <SymbolView name="note.text" size={13} tintColor={colors.secondary} />
+            ) : null}
             {transaction.pending ? (
               <Flag label={t('pending')} color={colors.warning} background={colors.warningSoft} />
             ) : null}
@@ -461,15 +762,76 @@ function merchantInitial(merchant: string) {
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 36 },
-  pageTitle: {
+  contentSelecting: { paddingBottom: 112 },
+  titleRow: {
     marginHorizontal: 20,
     marginTop: 8,
     marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  pageTitle: {
     fontSize: 28,
     lineHeight: 34,
     fontWeight: '700',
     letterSpacing: -0.7,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerActionButton: {
+    minHeight: 44,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerActionText: { fontSize: 15, fontWeight: '600' },
+  bulkBanner: {
+    minHeight: 42,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  bulkBannerText: { flex: 1, fontSize: 13.5, fontWeight: '600' },
+  checkWrap: {
+    width: 28,
+    marginEnd: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectionBar: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  selectionCount: { fontSize: 13, fontWeight: '600' },
+  selectionActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  secondaryAction: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryActionText: { fontSize: 14.5, fontWeight: '600' },
+  primaryAction: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  primaryActionText: { fontSize: 14.5, fontWeight: '700' },
   searchRow: {
     marginHorizontal: 20,
     marginBottom: 10,

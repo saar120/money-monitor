@@ -211,6 +211,13 @@
       "when": 1794096000004,
       "tag": "0029_telegram_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1794096000005,
+      "tag": "0030_transaction_note",
+      "breakpoints": true
     }
   ]
 }

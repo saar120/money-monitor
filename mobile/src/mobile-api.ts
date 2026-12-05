@@ -90,7 +90,7 @@ export type RecurringPaymentDetail = {
   }>;
 };
 export type TransactionUpdate = Partial<
-  Pick<Transaction, 'category' | 'owner' | 'included' | 'effectiveDate'>
+  Pick<Transaction, 'category' | 'owner' | 'included' | 'effectiveDate' | 'note'>
 > & { reviewed?: true; commandId?: string; expectedVersion?: number };
 
 export type AdvisorChart = {
@@ -1012,6 +1012,7 @@ function mapTransaction(value: unknown): Transaction {
     included: !boolean(item.excludedFromReports, 'inclusion state'),
     effectiveDate:
       typeof item.effectiveOn === 'string' ? date(item.effectiveOn, 'effective date') : occurredOn,
+    note: typeof item.note === 'string' && item.note.trim() ? item.note : null,
   };
 }
 
@@ -1152,6 +1153,39 @@ export async function updateTransaction(
   );
   verifyServer(root, credential);
   return mapTransaction(object(root.data, 'transaction').transaction);
+}
+
+export async function categorizeTransactions(
+  credential: PairingCredential,
+  transactionIds: string[],
+  signal?: AbortSignal,
+): Promise<{ categorized: number; transactions: Transaction[] }> {
+  const root = object(
+    await requestJson(
+      `${credential.baseURL}/api/mobile/v1/transactions/categorize`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${credential.token}`,
+          'X-Money-Monitor-Server-Id': credential.serverId,
+        },
+        body: JSON.stringify({ transactionIds }),
+      },
+      signal,
+    ),
+    'categorization result',
+  );
+  verifyServer(root, credential);
+  const data = object(root.data, 'categorization result');
+  if (typeof data.categorized !== 'number' || !Array.isArray(data.transactions)) {
+    throw new Error(t('theMacReturnedInvalidTransactions'));
+  }
+  return {
+    categorized: data.categorized,
+    transactions: data.transactions.map((item) => mapTransaction(item)),
+  };
 }
 
 function post(baseURL: string, path: string, body: JsonObject, signal?: AbortSignal) {

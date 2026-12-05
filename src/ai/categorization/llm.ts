@@ -12,7 +12,8 @@ function formatTransaction(
   const meta = parseMeta(t.meta);
   const bankCat = meta.bankCategory ? ` | bank-category: ${meta.bankCategory}` : '';
   const memo = t.memo ? ` | memo: ${t.memo}` : '';
-  return `ID:${t.id} | ${t.date} | ₪${t.chargedAmount} | ${t.description}${memo}${bankCat}`;
+  const note = t.note ? ` | user-note: ${t.note}` : '';
+  return `ID:${t.id} | ${t.date} | ₪${t.chargedAmount} | ${t.description}${memo}${note}${bankCat}`;
 }
 
 function cleanJsonResponse(text: string): string {
@@ -42,21 +43,31 @@ export const categorizeWithLlm: CategorizationAdapter = async ({ transactions, c
     },
     { ...(apiKey ? { apiKey } : {}), ...(reasoning ? { reasoning } : {}) },
   );
+  if (response.stopReason === 'error' || response.stopReason === 'aborted') {
+    const message =
+      'errorMessage' in response && response.errorMessage
+        ? String(response.errorMessage)
+        : 'Categorization request failed';
+    console.error('[AI] Categorization request failed:', message);
+    throw new Error(message);
+  }
   const text = response.content
     .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
     .map((block) => block.text)
     .join('');
 
+  let parsed: unknown;
   try {
-    const predictions = JSON.parse(cleanJsonResponse(text)) as CategorizationPrediction[];
-    return predictions.filter(
-      ({ id, category }) => validIds.has(id) && validCategories.has(category),
-    );
+    parsed = JSON.parse(cleanJsonResponse(text));
   } catch (error) {
-    console.error(
-      '[AI] Failed to process categorization results:',
-      error instanceof Error ? error.message : error,
-    );
-    return [];
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[AI] Failed to process categorization results:', message);
+    throw new Error(`Categorizer returned invalid JSON: ${message}`, { cause: error });
   }
+  if (!Array.isArray(parsed)) {
+    throw new Error('Categorizer returned a non-array JSON response');
+  }
+  return (parsed as CategorizationPrediction[]).filter(
+    ({ id, category }) => validIds.has(id) && validCategories.has(category),
+  );
 };
