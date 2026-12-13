@@ -166,10 +166,7 @@ onUnmounted(() => endScrub());
           type="button"
           :aria-pressed="range === count"
           :class="{ selected: range === count }"
-          @click="
-            range = count;
-            selectedMonth = initial;
-          "
+          @click="range = count"
         >
           {{ count === 12 ? '1Y' : `${count}M` }}
         </button>
@@ -198,7 +195,7 @@ onUnmounted(() => endScrub());
             :animate="!scrubbing" /></strong
         ><small>{{ t('postedSpending') }}</small>
       </section>
-      <div class="comparison-chart" :aria-label="t('monthlySpending')">
+      <div class="workspace-surface comparison-chart" :aria-label="t('monthlySpending')">
         <div class="comparison-axis" aria-hidden="true">
           <span v-for="tick in ticks" :key="tick">{{ formatCompactNumber(tick) }}</span>
         </div>
@@ -262,7 +259,7 @@ onUnmounted(() => endScrub());
           )
         }}</span>
       </div>
-      <TransitionGroup tag="div" name="ledger-reflow" class="ledger-list">
+      <TransitionGroup tag="div" name="ledger-reflow" class="workspace-surface ledger-list">
         <RouterLink
           v-for="item in selected.items"
           :key="item.category"

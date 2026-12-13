@@ -172,7 +172,7 @@ const largestChange = computed(() => {
         </div>
         <RouterLink
           v-if="!loading && largestChange"
-          class="explore-change"
+          class="workspace-surface explore-change"
           :to="{
             path: `/explore/category/${encodeURIComponent(largestChange.category)}`,
             query: { month },
@@ -209,7 +209,9 @@ const largestChange = computed(() => {
         </div>
       </div>
       <nav class="explore-switcher" :aria-label="t('explore')">
-        <RouterLink to="/explore" aria-current="page">{{ t('categories') }}</RouterLink>
+        <RouterLink :to="{ path: '/explore', query: { month } }" aria-current="page">{{
+          t('categories')
+        }}</RouterLink>
         <RouterLink :to="{ path: '/explore/monthly-comparison', query: { month } }">{{
           t('monthlySpending')
         }}</RouterLink>
@@ -222,7 +224,7 @@ const largestChange = computed(() => {
               >{{ t('manageCategories') }} <ArrowRight :size="15"
             /></RouterLink>
           </div>
-          <div class="ledger-list">
+          <div class="workspace-surface ledger-list">
             <RouterLink
               v-for="item in sortedCategories"
               :key="item.category"
@@ -265,7 +267,7 @@ const largestChange = computed(() => {
               >{{ t('compareMonths') }} <ArrowRight :size="15"
             /></RouterLink>
           </div>
-          <div class="ledger-list">
+          <div class="workspace-surface ledger-list">
             <RouterLink
               v-for="item in recentMonths"
               :key="item.month"

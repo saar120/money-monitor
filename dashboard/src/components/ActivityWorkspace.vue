@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createActivityAutosave } from './activity-autosave';
+import MonthControl from './MonthControl.vue';
 import InlineCategory from './InlineCategory.vue';
 import MerchantMark from './MerchantMark.vue';
 import { Switch } from '@/components/ui/switch';
@@ -9,16 +10,7 @@ import { onClickOutside } from '@vueuse/core';
 import { Button } from '@/components/ui/button';
 import { useReviewCount } from '@/composables/useReviewCount';
 import { useRoute } from 'vue-router';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  StickyNote,
-  X,
-} from 'lucide-vue-next';
+import { Loader2, Search, SlidersHorizontal, Sparkles, StickyNote, X } from 'lucide-vue-next';
 import {
   aiCategorizeTransactions,
   getAccounts,
@@ -458,15 +450,12 @@ function categoryLabel(value: string | null) {
   const label = categoryMap.value.get(value) ?? value;
   return language.value === 'he' ? (hebrewDemoCategories[label] ?? label) : label;
 }
-const monthLabel = computed(() =>
-  new Date(`${month.value}-01T12:00:00`).toLocaleDateString(
-    language.value === 'he' ? 'he-IL' : 'en-US',
-    {
-      month: 'long',
-      year: 'numeric',
-    },
-  ),
-);
+const inspectorBody = ref<HTMLElement | null>(null);
+const searchInput = ref<globalThis.HTMLInputElement | null>(null);
+function clearSearch() {
+  search.value = '';
+  searchInput.value?.focus();
+}
 const hasDateRange = computed(() => !!startDate.value || !!endDate.value);
 const searching = computed(() => search.value.trim().length > 0);
 const scopeLabel = computed(() => {
@@ -474,15 +463,11 @@ const scopeLabel = computed(() => {
     return [startDate.value, endDate.value]
       .map((value) => (value ? dateLabel(value) : '…'))
       .join(' – ');
-  return searching.value ? t('allDates') : monthLabel.value;
+  return t('allDates');
 });
 function monthEnd(value: string) {
   const [year, number] = value.split('-').map(Number) as [number, number];
   return `${value}-${new Date(Date.UTC(year, number, 0)).getUTCDate()}`;
-}
-function shiftMonth(delta: number) {
-  const [year, number] = month.value.split('-').map(Number) as [number, number];
-  month.value = new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7);
 }
 function dateLabel(value: string, compact = false) {
   const date = new Date(`${value.slice(0, 10)}T12:00:00`);
@@ -511,6 +496,7 @@ function selectRow(row: Transaction) {
   // Leaving a row keeps a pending date or note rather than discarding it.
   savePendingDetails();
   selectedId.value = row.id;
+  inspectorBody.value?.scrollTo(0, 0);
   // A queued or failed edit stays on screen so Retry and later edits agree with it.
   const failed = displayPatch(autosave.draft(row.id));
   intended.category = draftCategory.value = failed.category ?? row.category ?? '';
@@ -781,6 +767,9 @@ function showSaved() {
 function closeFilters(event: KeyboardEvent) {
   if (filterElement.value?.querySelector('[role="combobox"][aria-expanded="true"]')) return;
   event.stopPropagation();
+  dismissFilters();
+}
+function dismissFilters() {
   filterOpen.value = false;
   filterElement.value?.querySelector('button')?.focus();
 }
@@ -792,7 +781,23 @@ function onKeys(event: KeyboardEvent) {
     document.querySelector('[role="combobox"][aria-expanded="true"]')
   )
     return;
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    event.key === 'f' &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !document.querySelector('[role="dialog"], [role="alertdialog"]')
+  ) {
+    event.preventDefault();
+    filterOpen.value = false;
+    searchInput.value?.select();
+    return;
+  }
   if (event.key === 'Escape') {
+    if (event.target === searchInput.value && search.value) {
+      clearSearch();
+      return;
+    }
     if (filterOpen.value) {
       filterOpen.value = false;
       return;
@@ -911,7 +916,8 @@ watch(search, () => {
   savePendingDetails();
   clearChecked();
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => void load(), 250);
+  if (searching.value) searchTimer = setTimeout(() => void load(), 250);
+  else void load();
 });
 </script>
 
@@ -920,23 +926,16 @@ watch(search, () => {
     <section class="proto-workspace">
       <Teleport defer to="#toolbar-actions"
         ><div class="toolbar-controls">
-          <div class="proto-month">
+          <MonthControl v-if="!searching && !hasDateRange" v-model="month" />
+          <div v-else class="activity-scope">
+            {{ scopeLabel }}
             <button
+              v-if="hasDateRange"
               type="button"
-              :aria-label="t('previous')"
-              :disabled="searching && !hasDateRange"
-              @click="shiftMonth(-1)"
+              :aria-label="language === 'he' ? 'ניקוי טווח התאריכים' : 'Clear date range'"
+              @click="startDate = endDate = ''"
             >
-              <ChevronRight v-if="language === 'he'" :size="17" /><ChevronLeft v-else :size="17" />
-            </button>
-            <span>{{ scopeLabel }}</span>
-            <button
-              type="button"
-              :aria-label="t('next')"
-              :disabled="searching && !hasDateRange"
-              @click="shiftMonth(1)"
-            >
-              <ChevronLeft v-if="language === 'he'" :size="17" /><ChevronRight v-else :size="17" />
+              <X :size="15" />
             </button>
           </div>
           <SelectField
@@ -951,6 +950,38 @@ watch(search, () => {
             ]"
           /></div
       ></Teleport>
+      <section
+        v-if="!loadFailed"
+        class="activity-totals"
+        :aria-label="language === 'he' ? 'סכומים בדוחות לפי מטבע' : 'Included totals by currency'"
+      >
+        <div
+          v-for="entry in ledgerTotals?.length ? ledgerTotals : [null]"
+          :key="entry?.currency ?? 'unknown'"
+          class="activity-total-currency"
+        >
+          <div>
+            <span>{{ copy.income }}</span
+            ><strong dir="ltr">{{
+              entry && !loading ? formatAmount(entry.income, entry.currency) : '—'
+            }}</strong>
+          </div>
+          <div>
+            <span>{{ copy.spending }}</span
+            ><strong dir="ltr">{{
+              entry && !loading ? formatAmount(entry.expense, entry.currency) : '—'
+            }}</strong>
+          </div>
+          <div>
+            <span>{{ t('netCashFlow') }}</span
+            ><strong dir="ltr">{{
+              entry
+                ? `${entry.income - entry.expense < 0 ? '−' : ''}${formatAmount(entry.income - entry.expense, entry.currency)}`
+                : '—'
+            }}</strong>
+          </div>
+        </div>
+      </section>
       <div class="proto-toolbar">
         <div ref="filterElement" class="proto-filter-wrap" @keydown.esc="closeFilters">
           <button
@@ -968,7 +999,7 @@ watch(search, () => {
             <div v-if="filterOpen" class="proto-filter-popover" :style="filterPosition">
               <div class="proto-popover-head">
                 <strong>{{ copy.filter }}</strong
-                ><button type="button" :aria-label="t('cancel')" @click="filterOpen = false">
+                ><button type="button" :aria-label="t('cancel')" @click="dismissFilters">
                   <X :size="16" />
                 </button>
               </div>
@@ -1095,46 +1126,25 @@ watch(search, () => {
         >
           <span class="pending-review-dot" />{{ reviewCount }} {{ t('toReview') }}
         </button>
-        <label class="proto-search"
-          ><Search :size="18" /><input
+        <div class="proto-search">
+          <Search :size="17" />
+          <input
+            ref="searchInput"
             v-model="search"
             :placeholder="t('searchActivity')"
             :aria-label="t('searchActivity')"
-        /></label>
+          />
+          <button
+            v-if="search"
+            type="button"
+            :aria-label="language === 'he' ? 'ניקוי החיפוש' : 'Clear search'"
+            @click="clearSearch"
+          >
+            <X :size="15" />
+          </button>
+        </div>
       </div>
 
-      <section
-        v-if="!loadFailed"
-        class="activity-totals"
-        :aria-label="language === 'he' ? 'סכומים בדוחות לפי מטבע' : 'Included totals by currency'"
-      >
-        <div
-          v-for="entry in ledgerTotals?.length ? ledgerTotals : [null]"
-          :key="entry?.currency ?? 'unknown'"
-          class="activity-total-currency"
-        >
-          <div>
-            <span>{{ copy.income }}</span
-            ><strong dir="ltr">{{
-              entry && !loading ? formatAmount(entry.income, entry.currency) : '—'
-            }}</strong>
-          </div>
-          <div>
-            <span>{{ copy.spending }}</span
-            ><strong dir="ltr">{{
-              entry && !loading ? formatAmount(entry.expense, entry.currency) : '—'
-            }}</strong>
-          </div>
-          <div>
-            <span>{{ t('netCashFlow') }}</span
-            ><strong dir="ltr">{{
-              entry
-                ? `${entry.income - entry.expense < 0 ? '−' : ''}${formatAmount(entry.income - entry.expense, entry.currency)}`
-                : '—'
-            }}</strong>
-          </div>
-        </div>
-      </section>
       <div class="proto-content">
         <div class="proto-ledger-column">
           <div v-if="loadFailed" class="proto-error" role="alert">
@@ -1165,53 +1175,6 @@ watch(search, () => {
             >
               <X :size="15" />
             </button>
-          </div>
-          <div
-            v-if="checkedCount > 0"
-            class="activity-selection-bar"
-            role="region"
-            :aria-label="copy.selectedCount(checkedCount)"
-          >
-            <div class="activity-selection-summary">
-              <strong>{{ copy.selectedCount(checkedCount) }}</strong>
-              <button
-                v-if="!allVisibleChecked && rows.length > 0"
-                type="button"
-                class="activity-selection-link"
-                @click="toggleAllVisible"
-              >
-                {{ copy.selectAll }}
-              </button>
-            </div>
-            <div class="activity-selection-actions">
-              <Button
-                variant="filled"
-                size="sm"
-                :disabled="bulkCategorizing"
-                @click="categorizeSelectedWithAi"
-              >
-                <Loader2 v-if="bulkCategorizing" :size="15" class="animate-spin" />
-                <Sparkles v-else :size="15" />
-                {{ bulkCategorizing ? copy.categorizing : copy.categorizeWithAi }}
-              </Button>
-              <SelectField
-                :model-value="bulkManualCategory"
-                class="activity-bulk-category"
-                :aria-label="copy.setCategory"
-                :disabled="bulkCategorizing"
-                :options="bulkCategoryOptions"
-                @update:model-value="applyBulkCategory"
-              />
-              <button
-                type="button"
-                class="activity-selection-clear"
-                :aria-label="copy.clearSelection"
-                :disabled="bulkCategorizing"
-                @click="clearChecked"
-              >
-                <X :size="16" />
-              </button>
-            </div>
           </div>
           <div class="proto-table-scroll" tabindex="0" :aria-label="t('activity')">
             <table v-if="rows.length || !loadFailed" class="proto-table">
@@ -1370,10 +1333,13 @@ watch(search, () => {
             <div v-else-if="!loading && !loadFailed && !rows.length" class="proto-empty">
               {{ t('noTransactionsFound') }}
               <button
-                v-if="activeFilterCount"
+                v-if="activeFilterCount || searching"
                 type="button"
                 class="proto-clear"
-                @click="clearFilters"
+                @click="
+                  clearFilters();
+                  clearSearch();
+                "
               >
                 {{ t('clear') }}
               </button>
@@ -1389,6 +1355,54 @@ watch(search, () => {
             </button>
             <div v-if="!loadFailed" class="activity-table-footer">
               {{ rows.length }} {{ t('of') }} {{ total }} {{ t('transactions') }}
+            </div>
+          </div>
+          <div
+            v-if="checkedCount > 0"
+            class="activity-selection-bar"
+            role="region"
+            :aria-label="copy.selectedCount(checkedCount)"
+          >
+            <div class="activity-selection-summary">
+              <strong>{{ copy.selectedCount(checkedCount) }}</strong>
+              <button
+                v-if="!allVisibleChecked && rows.length > 0"
+                :disabled="bulkCategorizing"
+                type="button"
+                class="activity-selection-link"
+                @click="toggleAllVisible"
+              >
+                {{ copy.selectAll }}
+              </button>
+            </div>
+            <div class="activity-selection-actions">
+              <Button
+                variant="filled"
+                size="sm"
+                :disabled="bulkCategorizing"
+                @click="categorizeSelectedWithAi"
+              >
+                <Loader2 v-if="bulkCategorizing" :size="15" class="animate-spin" />
+                <Sparkles v-else :size="15" />
+                {{ bulkCategorizing ? copy.categorizing : copy.categorizeWithAi }}
+              </Button>
+              <SelectField
+                :model-value="bulkManualCategory"
+                class="activity-bulk-category"
+                :aria-label="copy.setCategory"
+                :disabled="bulkCategorizing"
+                :options="bulkCategoryOptions"
+                @update:model-value="applyBulkCategory"
+              />
+              <button
+                type="button"
+                class="activity-selection-clear"
+                :aria-label="copy.clearSelection"
+                :disabled="bulkCategorizing"
+                @click="clearChecked"
+              >
+                <X :size="16" />
+              </button>
             </div>
           </div>
         </div>
@@ -1414,7 +1428,7 @@ watch(search, () => {
                 <X :size="18" />
               </button>
             </div>
-            <div class="proto-inspector-content">
+            <div ref="inspectorBody" class="proto-inspector-content">
               <h3>
                 <MerchantMark :description="selected.description" /><bdi dir="auto">{{
                   normalizeMerchant(selected.description)
@@ -1599,24 +1613,32 @@ watch(search, () => {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 24px 24px 0;
+  padding: var(--panel-gap) var(--content-gutter);
   flex-shrink: 0;
 }
-/* Matches the shared MonthControl used by Home, Explore and Budgets. */
-.proto-month {
+.activity-scope {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--control-radius);
-  background: var(--bg-secondary);
+  gap: 6px;
+  padding-inline: 10px;
+  color: var(--text-secondary);
   font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
 }
-.proto-month button,
+.activity-scope button,
+.proto-search button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: -8px;
+  border-radius: 6px;
+}
+.activity-scope button:hover,
+.proto-search button:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
 .proto-popover-head button,
 .proto-inspector-head button {
   display: grid;
@@ -1628,12 +1650,9 @@ watch(search, () => {
   color: var(--text-secondary);
   background: transparent;
 }
-.proto-month button:hover,
+.proto-popover-head button:hover,
 .proto-inspector-head button:hover {
   background: var(--row-hover);
-}
-.proto-month button:disabled {
-  opacity: 0.35;
 }
 .proto-search {
   order: -3;
@@ -1645,7 +1664,7 @@ watch(search, () => {
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--separator);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface-muted);
   color: var(--text-secondary);
 }
@@ -1674,10 +1693,13 @@ watch(search, () => {
   gap: 8px;
   min-height: 36px;
   padding: 0 13px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--selection);
   color: var(--accent);
   font-size: 13px;
+}
+.activity-review-filter:hover {
+  background: var(--accent-15);
 }
 .activity-review-filter[aria-pressed='true'] {
   outline: 1px solid var(--accent);
@@ -1693,11 +1715,16 @@ watch(search, () => {
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--separator);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface-muted);
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 400;
+}
+.proto-filter-button:hover,
+.proto-filter-button[aria-expanded='true'] {
+  background: var(--surface);
+  border-color: var(--text-tertiary);
 }
 .proto-filter-count {
   font-size: 11px;
@@ -1739,7 +1766,7 @@ watch(search, () => {
   min-width: 0;
   padding: 6px 10px;
   border: 1px solid var(--separator);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface-muted);
   color: var(--text-primary);
   font-size: 13px;
@@ -1755,7 +1782,9 @@ watch(search, () => {
   font-size: 13px;
 }
 .activity-totals {
-  padding: 24px 28px;
+  max-height: 25vh;
+  overflow-y: auto;
+  padding: var(--panel-padding) var(--content-gutter) 0;
   flex-shrink: 0;
 }
 .activity-total-currency {
@@ -1768,8 +1797,9 @@ watch(search, () => {
 }
 .activity-total-currency > div {
   display: flex;
-  align-items: baseline;
-  gap: 14px;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
   padding-inline-end: 16px;
   border-inline-end: 1px solid var(--separator);
 }
@@ -1782,8 +1812,8 @@ watch(search, () => {
 }
 .activity-total-currency strong {
   white-space: nowrap;
-  font-size: 24px;
-  font-weight: 580;
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 600;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
@@ -1794,7 +1824,7 @@ watch(search, () => {
   align-items: flex-start;
   position: relative;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 0 var(--content-gutter) 20px;
 }
 .proto-ledger-column {
   display: flex;
@@ -1808,7 +1838,7 @@ watch(search, () => {
   margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid var(--separator);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--destructive);
   font-size: 13px;
@@ -1822,7 +1852,7 @@ watch(search, () => {
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--separator);
-  border-radius: 10px;
+  border-radius: var(--panel-radius);
   background: var(--surface);
   scroll-padding-block: 44px;
 }
@@ -1840,8 +1870,8 @@ watch(search, () => {
   text-align: center !important;
 }
 .proto-row-checkbox {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   accent-color: var(--accent);
   cursor: pointer;
   vertical-align: middle;
@@ -1862,7 +1892,7 @@ watch(search, () => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-top: 10px;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--separator));
   border-radius: 10px;
@@ -1917,7 +1947,7 @@ watch(search, () => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-top: 10px;
   padding: 8px 12px;
   border: 1px solid var(--separator);
   border-radius: 10px;
@@ -1964,14 +1994,15 @@ watch(search, () => {
   text-align: end;
 }
 .proto-table td {
-  height: 38px;
+  height: 44px;
   padding: 0 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--separator) 55%, transparent);
   color: var(--text-primary);
   font-size: 14px;
 }
-.proto-table tr {
-  transition: none;
+.proto-table tbody tr {
+  cursor: pointer;
+  transition: background-color 110ms ease-out;
 }
 .proto-table tr:hover {
   background: var(--row-hover);
@@ -2053,12 +2084,13 @@ watch(search, () => {
   background: var(--surface-muted);
 }
 .proto-inspector {
+  position: relative;
   display: flex;
   flex: 0 0 344px;
   flex-direction: column;
   min-width: 0;
   max-height: 100%;
-  overflow: auto;
+  overflow: hidden;
 }
 .proto-inspector-head {
   display: flex;
@@ -2073,8 +2105,11 @@ watch(search, () => {
   color: var(--text-secondary);
 }
 .proto-inspector-content {
-  padding: 0 20px 20px;
+  padding: var(--panel-padding);
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
 }
 .proto-inspector-content h3 {
   display: flex;
@@ -2158,7 +2193,7 @@ watch(search, () => {
   height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--separator);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface-muted);
   color: var(--text-primary);
   font: inherit;
@@ -2204,12 +2239,14 @@ watch(search, () => {
   font-size: 12px;
 }
 .proto-inspector-actions {
-  padding: 0 20px 20px;
+  flex: none;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--separator);
 }
 .proto-save {
   min-height: 36px;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--accent);
   color: var(--primary-foreground);
   font-size: 13px;
@@ -2221,10 +2258,6 @@ watch(search, () => {
   display: none;
 }
 @media (max-width: 1250px) {
-  .activity-total-currency > div {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
   .activity-total-currency strong {
     font-size: 21px;
   }
@@ -2252,7 +2285,7 @@ watch(search, () => {
 }
 @media (max-width: 640px) {
   .proto-toolbar {
-    padding: 16px 16px 0;
+    padding: 16px;
     gap: 8px;
   }
   .proto-search {
@@ -2266,7 +2299,7 @@ watch(search, () => {
     padding: 0 16px 16px;
   }
   .activity-totals {
-    padding: 18px 16px;
+    padding: 18px 16px 0;
   }
   .activity-total-currency {
     gap: 8px;
@@ -2275,6 +2308,8 @@ watch(search, () => {
     font-size: 11px;
   }
   .activity-total-currency strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: 18px;
   }
   .proto-inspector {
@@ -2284,22 +2319,18 @@ watch(search, () => {
   }
 }
 
-.proto-inspector {
-  position: relative;
-}
 .proto-inspector-head {
   position: absolute;
   inset-block-start: 8px;
   inset-inline-end: 10px;
+  background: var(--surface);
+  border-radius: var(--control-radius);
   z-index: 1;
   padding: 0;
   min-height: 0;
 }
 .proto-inspector-head h2 {
   margin: 0;
-}
-.proto-inspector-content {
-  padding: 20px;
 }
 .proto-inspector-content h3 {
   padding-inline-end: 28px;
@@ -2348,11 +2379,6 @@ watch(search, () => {
 }
 .proto-fields small {
   grid-column: 1/-1;
-}
-@media (max-width: 1120px) {
-  .proto-inspector {
-    position: absolute;
-  }
 }
 
 .activity-table-footer {

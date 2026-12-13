@@ -73,17 +73,17 @@ const otpFlow = useOtpFlow({
   onError: (msg) => {
     errorMessage.value = msg;
   },
-  onOtpComplete: () => {
-    if (!liveSession.value) return;
-    for (const entry of Object.values(liveSession.value.accounts)) {
-      if (entry.status === 'waiting-otp') entry.status = 'scraping';
-    }
+  onOtpComplete: (id, sessionId) => {
+    const session = liveSession.value;
+    if (!session || (sessionId != null && session.sessionId !== sessionId)) return;
+    const entry = session.accounts[id];
+    if (entry?.status === 'waiting-otp') entry.status = 'scraping';
   },
-  onManualLoginComplete: () => {
-    if (!liveSession.value) return;
-    for (const entry of Object.values(liveSession.value.accounts)) {
-      if (entry.status === 'waiting-login') entry.status = 'scraping';
-    }
+  onManualLoginComplete: (id, sessionId) => {
+    const session = liveSession.value;
+    if (!session || (sessionId != null && session.sessionId !== sessionId)) return;
+    const entry = session.accounts[id];
+    if (entry?.status === 'waiting-login') entry.status = 'scraping';
   },
 });
 
@@ -143,9 +143,12 @@ function toLiveAccountsMap(
 }
 
 async function hydrateActiveSession() {
+  const attempt = sseGeneration;
+  const previous = liveSession.value;
   await ensureAccountNames();
   try {
     const { activeSessions } = await getScrapeSessions({ limit: 1 });
+    if (attempt !== sseGeneration || previous !== liveSession.value) return;
     const active = activeSessions[0];
     if (active) {
       const parsedIds: number[] = JSON.parse(active.accountIds);
@@ -172,7 +175,10 @@ async function hydrateActiveSession() {
 function handleSseEvent(data: Record<string, unknown>) {
   const type = data.type;
   if (type === 'connected') {
-    void hydrateActiveSession().then(() => otpFlow.rehydrate(getAccountName));
+    const attempt = sseGeneration;
+    void hydrateActiveSession().then(() => {
+      if (attempt === sseGeneration) void otpFlow.rehydrate(getAccountName);
+    });
     return;
   }
 
@@ -383,6 +389,7 @@ export function mountLiveScrape() {
     mountCount = Math.max(0, mountCount - 1);
     if (mountCount === 0) {
       disconnectSse();
+      otpFlow.dismissAll();
       stopElapsedTimer();
     }
   };

@@ -9,7 +9,16 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
-import { AlertCircle, ArrowRight, CheckCircle2, Receipt, RefreshCw } from 'lucide-vue-next';
+import {
+  AlertCircle,
+  ArrowDownLeft,
+  ArrowLeftRight,
+  Landmark,
+  ChevronRight,
+  ArrowRight,
+  Receipt,
+  RefreshCw,
+} from 'lucide-vue-next';
 import {
   getAccounts,
   getActivitySince,
@@ -311,7 +320,7 @@ const chartOption = computed(() => {
         fontSize: 12,
         formatter: (amount: number) => formatCompactCurrency(amount),
       },
-      splitLine: { lineStyle: { color: separator.value } },
+      splitLine: { lineStyle: { color: separator.value, type: 'dashed' as const } },
     },
     series: [
       {
@@ -320,17 +329,18 @@ const chartOption = computed(() => {
         type: 'line' as const,
         data: days,
         smooth: false,
-        showSymbol: false,
-        symbolSize: 12,
+        showSymbol: end === 1,
+        symbolSize: 8,
+        areaStyle: { color: chartPrimary.value, opacity: 0.07 },
         itemStyle: { color: chartPrimary.value },
-        lineStyle: { color: chartPrimary.value, width: 3 },
+        lineStyle: { color: chartPrimary.value, width: 2.5 },
       },
       {
         id: 'previous-spending',
         name: t('previousMonth'),
         type: 'line' as const,
         data: previousSpending.value.length ? previousDays : [],
-        showSymbol: false,
+        showSymbol: end === 1,
         itemStyle: { color: chartComparison.value },
         lineStyle: { color: chartComparison.value, width: 2, type: 'dashed' as const },
       },
@@ -456,57 +466,30 @@ function categoryLink(category: string) {
       >
     </section>
     <template v-if="!noAccounts">
-      <section class="home-summary">
-        <div class="home-summary-item">
-          <div class="home-hero-top">
-            <h2>{{ t('totalSpending') }}</h2>
-          </div>
-          <RouterLink
-            :to="activityLink(undefined, true, undefined, 'expense')"
-            class="home-summary-value"
-            ><span
-              v-if="loading"
-              class="home-total home-amount-loading skeleton-shimmer"
-              aria-hidden="true" /><span v-else-if="spendingFailed" class="home-total">—</span
-            ><span v-else class="home-total" dir="ltr"
-              ><AnimatedAmount :value="totalSpent" :animate="false" /></span
-          ></RouterLink>
-          <p v-if="!loading && !spendingFailed" class="home-comparison">
-            {{
-              spendingDelta === 0
-                ? t('sameAsLastMonth')
-                : `${formatCurrency(Math.abs(spendingDelta))} ${spendingDelta > 0 ? t('more') : t('less')} ${selectedMonth === today.slice(0, 7) ? t('samePointLastMonth') : t('thanLastMonth')}`
-            }}
-          </p>
-        </div>
-        <div class="home-summary-item">
-          <h2>{{ t('postedIncome') }}</h2>
-          <RouterLink
-            :to="activityLink(undefined, true, undefined, 'income')"
-            class="home-summary-value"
-            ><strong dir="ltr">{{
-              loading || spendingFailed ? '—' : formatCurrency(income)
-            }}</strong></RouterLink
-          ><span v-if="!loading && !spendingFailed" class="home-cashflow"
-            >{{ t('netCashFlow') }}
-            <bdi dir="ltr"
-              >{{ netCashflow < 0 ? '−' : '' }}{{ formatCurrency(netCashflow) }}</bdi
-            ></span
-          >
-        </div>
-        <div class="home-summary-item">
-          <h2>{{ copy.householdNetWorth }}</h2>
-          <RouterLink to="/net-worth" class="home-summary-value"
-            ><strong dir="ltr">{{
-              loading || netWorth == null
-                ? '—'
-                : `${netWorth < 0 ? '−' : ''}${formatCurrency(netWorth)}`
-            }}</strong></RouterLink
-          >
-        </div>
-      </section>
       <div class="home-top-grid">
         <section class="workspace-surface home-chart-panel">
+          <div class="home-summary-item">
+            <div class="home-hero-top">
+              <h2>{{ t('totalSpending') }}</h2>
+            </div>
+            <RouterLink
+              :to="activityLink(undefined, true, undefined, 'expense')"
+              class="home-summary-value"
+              ><span
+                v-if="loading"
+                class="home-total home-amount-loading skeleton-shimmer"
+                aria-hidden="true" /><span v-else-if="spendingFailed" class="home-total">—</span
+              ><span v-else class="home-total" dir="ltr"
+                ><AnimatedAmount :value="totalSpent" :animate="false" /></span
+            ></RouterLink>
+            <p v-if="!loading && !spendingFailed" class="home-comparison">
+              {{
+                spendingDelta === 0
+                  ? t('sameAsLastMonth')
+                  : `${formatCurrency(Math.abs(spendingDelta))} ${spendingDelta > 0 ? t('more') : t('less')} ${selectedMonth === today.slice(0, 7) ? t('samePointLastMonth') : t('thanLastMonth')}`
+              }}
+            </p>
+          </div>
           <div class="home-chart-heading">
             <h2 class="home-chart-title">{{ scrubDate }}</h2>
             <div class="home-chart-readout">
@@ -559,62 +542,102 @@ function categoryLink(category: string) {
           </div>
           <p id="home-chart-hint" class="sr-only">{{ t('chartKeyboardHint') }}</p>
         </section>
-        <section class="workspace-surface home-attention">
-          <h2>{{ reviewCount ? `${reviewCount} ${t('toReview')}` : t('needsAttention') }}</h2>
-          <div class="attention-list">
-            <RouterLink
-              v-for="item in recentTransactions.filter((row) => row.needsReview).slice(0, 3)"
-              :key="item.id"
-              :to="{ path: '/insights', query: { transactionId: item.id } }"
-              class="attention-row"
-              ><MerchantMark :description="item.description" /><span
-                ><strong
-                  ><bdi dir="auto">{{ normalizeMerchant(item.description) }}</bdi></strong
-                ><small>{{
-                  item.reviewReason ?? item.ownerReviewReason ?? t('needsReview')
-                }}</small></span
-              ><ArrowRight :size="15"
-            /></RouterLink>
-            <RouterLink v-if="sinceLastVisit?.transactions" to="/transactions" class="attention-row"
-              ><RefreshCw :size="17" /><span
-                ><strong>{{ t('sinceLastVisit') }}</strong
-                ><small
-                  >{{ sinceLastVisit.transactions }} {{ t('newTransactions') }} ·
-                  {{ formatCurrency(sinceLastVisit.spent) }} {{ t('spent') }}</small
-                ></span
-              ><ArrowRight :size="15"
-            /></RouterLink>
-            <RouterLink
-              v-if="budgetsNeedingAttention.length"
-              :to="{ path: '/budgets', query: { month: selectedMonth } }"
-              class="attention-row"
-              ><AlertCircle :size="17" /><span
-                ><strong>{{ t('budgetNeedsAttention') }}</strong
-                ><small>{{
-                  budgetsNeedingAttention.map((item) => item.budget.name).join(', ')
-                }}</small></span
-              ><ArrowRight :size="15"
-            /></RouterLink>
-            <RouterLink v-if="staleAccounts.length" to="/accounts" class="attention-row"
-              ><AlertCircle :size="17" /><span
-                ><strong>{{ staleAccounts.length }} {{ t('accountsNeedAttention') }}</strong></span
-              ><ArrowRight :size="15"
-            /></RouterLink>
-            <div
-              v-if="!loading && !attentionFailed && !budgetsFailed && !hasAttentionItems"
-              class="attention-row all-clear"
+        <section class="workspace-surface home-summary">
+          <RouterLink
+            :to="activityLink(undefined, true, undefined, 'income')"
+            class="metric income"
+          >
+            <ArrowDownLeft class="metric-icon" />
+            <span
+              >{{ t('postedIncome')
+              }}<strong dir="ltr">{{
+                loading || spendingFailed ? '—' : formatCurrency(income)
+              }}</strong></span
             >
-              <CheckCircle2 :size="22" /><strong>{{ t('everythingCurrent') }}</strong>
-            </div>
-            <p v-if="!loading && attentionFailed" class="home-unavailable">
-              {{ t('couldNotLoad') }}
-            </p>
-          </div>
-          <Button v-if="reviewCount" variant="filled" as-child class="home-review-action"
-            ><RouterLink to="/insights">{{ copy.review }}<ArrowRight :size="16" /></RouterLink
-          ></Button>
+            <ChevronRight :size="17" />
+          </RouterLink>
+          <RouterLink
+            :to="
+              selectedOwner === 'all'
+                ? { path: '/cash-flow', query: { month: selectedMonth } }
+                : activityLink()
+            "
+            class="metric"
+          >
+            <ArrowLeftRight class="metric-icon" />
+            <span
+              >{{ t('netCashFlow')
+              }}<strong dir="ltr">{{
+                loading || spendingFailed
+                  ? '—'
+                  : (netCashflow < 0 ? '−' : '') + formatCurrency(netCashflow)
+              }}</strong></span
+            >
+            <ChevronRight :size="17" />
+          </RouterLink>
+          <RouterLink to="/net-worth" class="metric wealth">
+            <Landmark class="metric-icon" />
+            <span
+              >{{ copy.householdNetWorth
+              }}<strong dir="ltr">{{
+                loading || netWorth == null
+                  ? '—'
+                  : (netWorth < 0 ? '−' : '') + formatCurrency(netWorth)
+              }}</strong></span
+            >
+            <ChevronRight :size="17" />
+          </RouterLink>
         </section>
       </div>
+      <section v-if="hasAttentionItems || attentionFailed" class="workspace-surface home-attention">
+        <h2>{{ reviewCount ? `${reviewCount} ${t('toReview')}` : t('needsAttention') }}</h2>
+        <div class="attention-list">
+          <RouterLink
+            v-for="item in recentTransactions.filter((row) => row.needsReview).slice(0, 3)"
+            :key="item.id"
+            :to="{ path: '/insights', query: { transactionId: item.id } }"
+            class="attention-row"
+            ><MerchantMark :description="item.description" /><span
+              ><strong
+                ><bdi dir="auto">{{ normalizeMerchant(item.description) }}</bdi></strong
+              ><small>{{
+                item.reviewReason ?? item.ownerReviewReason ?? t('needsReview')
+              }}</small></span
+            ><ArrowRight :size="15"
+          /></RouterLink>
+          <RouterLink v-if="sinceLastVisit?.transactions" to="/transactions" class="attention-row"
+            ><RefreshCw :size="17" /><span
+              ><strong>{{ t('sinceLastVisit') }}</strong
+              ><small
+                >{{ sinceLastVisit.transactions }} {{ t('newTransactions') }} ·
+                {{ formatCurrency(sinceLastVisit.spent) }} {{ t('spent') }}</small
+              ></span
+            ><ArrowRight :size="15"
+          /></RouterLink>
+          <RouterLink
+            v-if="budgetsNeedingAttention.length"
+            :to="{ path: '/budgets', query: { month: selectedMonth } }"
+            class="attention-row"
+            ><AlertCircle :size="17" /><span
+              ><strong>{{ t('budgetNeedsAttention') }}</strong
+              ><small>{{
+                budgetsNeedingAttention.map((item) => item.budget.name).join(', ')
+              }}</small></span
+            ><ArrowRight :size="15"
+          /></RouterLink>
+          <RouterLink v-if="staleAccounts.length" to="/accounts" class="attention-row"
+            ><AlertCircle :size="17" /><span
+              ><strong>{{ staleAccounts.length }} {{ t('accountsNeedAttention') }}</strong></span
+            ><ArrowRight :size="15"
+          /></RouterLink>
+          <p v-if="!loading && attentionFailed" class="home-unavailable">
+            {{ t('couldNotLoad') }}
+          </p>
+        </div>
+        <Button v-if="reviewCount" variant="filled" as-child class="home-review-action"
+          ><RouterLink to="/insights">{{ copy.review }}<ArrowRight :size="16" /></RouterLink
+        ></Button>
+      </section>
       <div class="home-bottom-grid">
         <section class="workspace-surface home-categories">
           <div class="ledger-section-heading">
@@ -637,6 +660,7 @@ function categoryLink(category: string) {
                 ><span class="category-track"
                   ><span
                     :style="{
+                      backgroundColor: categoryMap.get(item.category ?? '')?.color ?? undefined,
                       width: `${Math.min(100, (Math.abs(item.totalAmount) / Math.max(totalSpent, 1)) * 100)}%`,
                     }" /></span></span
               ><strong dir="ltr">{{ formatCurrency(Math.abs(item.totalAmount)) }}</strong
@@ -719,122 +743,164 @@ function categoryLink(category: string) {
 </template>
 
 <style scoped>
-.home-summary {
+.home-top-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-  padding: 6px 0 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
+  gap: var(--panel-gap);
 }
-.home-summary-item {
-  min-width: 0;
+.home-chart-panel {
+  padding: var(--panel-padding);
+  padding-bottom: 16px;
 }
-.home-summary-item h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 400;
+.home-hero-top h2,
+.metric {
+  font-size: 14px;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .home-summary-value {
   display: inline-block;
+  border-radius: var(--control-radius);
   color: var(--text-primary);
-  text-decoration: none;
-  border-radius: 4px;
 }
-.home-summary-value:hover {
+.home-summary-value:hover,
+.metric:hover strong {
   color: var(--accent);
 }
-.home-total,
-.home-summary-value > strong {
-  font-size: 30px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  margin: 0;
+.home-total {
+  display: block;
+  font-size: clamp(34px, 3.2vw, 44px);
+  letter-spacing: -0.045em;
+  font-weight: 650;
+  line-height: 1.2;
+  margin: 4px 0;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .home-amount-loading {
-  display: block;
-  height: 39px;
-  width: 200px;
+  width: 180px;
+  height: 1.2em;
 }
-.home-comparison,
-.home-cashflow {
-  display: block;
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+.home-comparison {
+  margin: 0;
+  font-size: 13px;
   color: var(--text-secondary);
 }
-.home-top-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 344px;
-  gap: 20px;
-  margin-bottom: 22px;
-  align-items: stretch;
-}
-.home-chart-panel {
-  padding: 18px 20px 14px;
-  min-width: 0;
-}
 .home-chart-heading {
-  margin: 0 0 12px;
-  gap: 12px;
+  margin: 20px 0 10px;
+  gap: 8px;
 }
 .home-chart-title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: -0.015em;
 }
 .home-chart {
-  height: 240px;
+  height: clamp(175px, 22vh, 230px);
   margin: 0;
 }
 .home-chart-legend {
-  font-size: 11px;
-  gap: 14px;
+  font-size: 12px;
+  gap: 12px;
 }
-.home-chart-heading strong {
-  font-size: 13px;
+.home-summary {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  padding: 6px;
+  min-width: 0;
+}
+.metric {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px calc(var(--panel-padding) - 6px);
+  border-radius: calc(var(--panel-radius) - 6px);
+}
+.metric:hover {
+  background: var(--row-hover);
+}
+.metric + .metric::before {
+  content: '';
+  position: absolute;
+  inset: 0 16px auto;
+  height: 1px;
+  background: var(--separator);
+}
+.metric-icon {
+  color: var(--accent);
+  background: var(--selection);
+  padding: 10px;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  flex: none;
+}
+.income .metric-icon {
+  color: var(--success);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.wealth .metric-icon {
+  color: color-mix(in srgb, var(--accent), #b350ce);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.metric > span {
+  flex: 1;
+  min-width: 0;
+}
+.metric strong {
+  display: block;
+  text-align: inherit;
+  margin-top: 4px;
+  font-size: clamp(23px, 2vw, 30px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.metric:dir(rtl) strong {
+  text-align: right;
+}
+.metric:dir(rtl) svg:last-child {
+  transform: scaleX(-1);
 }
 .home-attention {
-  padding: 20px !important;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  background: var(--surface);
-  border-radius: 10px;
+  align-items: center;
+  gap: 18px;
+  padding: 14px var(--panel-padding);
+  margin-block: var(--panel-gap);
 }
 .home-attention h2 {
-  margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .attention-list {
   display: grid;
-  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(182px, 100%), 1fr));
+  gap: 4px;
 }
 .home-attention .attention-row {
-  padding: 6px 0;
-  border: 0;
-  gap: 9px;
+  padding: 8px;
+  min-height: 50px;
+  gap: 10px;
   min-width: 0;
+  border: 0;
+  border-radius: var(--control-radius);
+}
+.home-attention .attention-row strong,
+.home-attention .attention-row small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .home-attention .attention-row strong {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
 }
-.home-attention .attention-row small {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.home-attention .attention-row > span {
-  min-width: 0;
-}
-.home-review-action {
-  margin-top: auto;
-  width: 100%;
-}
+.home-attention .attention-row small,
 .home-unavailable {
   font-size: 12px;
   color: var(--text-secondary);
@@ -842,7 +908,8 @@ function categoryLink(category: string) {
 .home-bottom-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 20px;
+  gap: var(--panel-gap);
+  margin-top: var(--panel-gap);
   align-items: start;
 }
 .home-categories,
@@ -850,7 +917,7 @@ function categoryLink(category: string) {
   min-width: 0;
 }
 .ledger-section-heading {
-  padding: 18px 20px 14px;
+  padding: var(--panel-padding) var(--panel-padding) 12px;
   margin: 0;
   gap: 12px;
 }
@@ -864,10 +931,12 @@ function categoryLink(category: string) {
   white-space: nowrap;
 }
 .ledger-list {
-  padding: 0 20px;
+  margin: 0;
+  padding: 0 var(--panel-padding);
 }
 .category-ledger-row {
-  padding: 16px 0;
+  padding: 12px 0;
+  min-height: 50px;
   border-bottom: 1px solid color-mix(in srgb, var(--separator) 55%, transparent);
   gap: 12px;
 }
@@ -908,7 +977,7 @@ function categoryLink(category: string) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 17px 20px;
+  padding: 17px var(--panel-padding);
   color: var(--text-primary);
   font-size: 12px;
 }
@@ -917,7 +986,7 @@ function categoryLink(category: string) {
   font-variant-numeric: tabular-nums;
 }
 .recent-activity-list {
-  padding: 0 12px 10px;
+  padding: 0 calc(var(--panel-padding) - 8px) 10px;
 }
 .recent-activity-row {
   display: flex;
@@ -934,7 +1003,7 @@ function categoryLink(category: string) {
 }
 .recent-activity-row:hover {
   background: var(--row-hover);
-  border-radius: 5px;
+  border-radius: var(--control-radius);
 }
 .recent-merchant {
   min-width: 0;
@@ -987,53 +1056,53 @@ function categoryLink(category: string) {
   height: 100%;
   background: var(--accent);
 }
-@media (max-width: 1200px) {
-  .home-summary-value > strong,
-  .home-total {
-    font-size: 27px;
-  }
-  .home-bottom-grid {
+@media (max-width: 1120px) {
+  .home-chart-heading {
     grid-template-columns: 1fr;
   }
-  .home-chart-panel {
-    padding-inline: 16px;
-  }
-  .home-top-grid {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-  .home-chart-legend {
-    gap: 8px;
+  .home-chart-readout {
+    justify-items: start;
   }
 }
-@media (max-width: 1050px) {
-  .home-top-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 960px) {
+  .home-top-grid,
+  .home-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
   .home-summary {
-    gap: 18px;
+    grid-template-rows: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .home-summary-value > strong,
-  .home-total {
-    font-size: 25px;
+  .metric {
+    padding: 12px;
+    gap: 8px;
   }
-  .home-attention {
-    min-height: 200px;
+  .metric-icon {
+    display: none;
   }
-  .home-chart {
-    height: 240px;
+  .metric + .metric::before {
+    inset: auto;
+    inset-block: 10px;
+    inset-inline-start: 0;
+    width: 1px;
+    height: auto;
   }
 }
 @media (max-width: 640px) {
+  .home-attention {
+    display: grid;
+    gap: 8px;
+  }
   .home-summary {
-    grid-template-columns: 1fr 1fr;
-    gap: 22px 16px;
+    grid-template-columns: 1fr;
   }
-  .home-summary-item:last-child {
-    grid-column: 1/-1;
+  .metric-icon {
+    display: block;
   }
-  .home-summary-value > strong,
-  .home-total {
-    font-size: 24px;
+  .metric + .metric::before {
+    inset: 0 12px auto;
+    width: auto;
+    height: 1px;
   }
   .home-chart-heading {
     grid-template-columns: 1fr;

@@ -228,12 +228,46 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       let advisorSessionCounter = 0;
       let advisorSends = 0;
       let advisorFailure = false;
+      let unavailable = '';
+      const subscriptionCommands = [];
+      let holdAccountSave = false;
+      let releaseAccountSave;
+      const accountSave = new Promise((resolve) => {
+        releaseAccountSave = resolve;
+      });
       let failReview = false;
       const reviewCommands = [];
       await page.setRequestInterception(true);
       page.on('request', async (request) => {
         const url = new URL(request.url());
         if (!url.pathname.startsWith('/api/')) return request.continue();
+        if (url.pathname === '/api/recurring-payments/decision') {
+          const command = JSON.parse(request.postData());
+          subscriptionCommands.push(command);
+          return request.respond({
+            status: subscriptionCommands.length === 1 ? 503 : 200,
+            contentType: 'application/json',
+            body: JSON.stringify(
+              subscriptionCommands.length === 1
+                ? { error: 'Unavailable' }
+                : { receipt: { commandId: command.commandId, resourceVersion: 2 }, result: null },
+            ),
+          });
+        }
+        if (unavailable && url.pathname.startsWith(unavailable)) {
+          return request.respond({
+            status: 503,
+            contentType: 'application/json',
+            body: '{"error":"Unavailable"}',
+          });
+        }
+        if (
+          holdAccountSave &&
+          request.method() === 'PUT' &&
+          url.pathname.startsWith('/api/accounts/')
+        ) {
+          await accountSave;
+        }
         if (
           ['POST', 'PATCH'].includes(request.method()) &&
           /\/api\/transactions\/\d+\/(commands|review)$/.test(url.pathname)
@@ -262,7 +296,10 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
               ? `data: ${JSON.stringify({ type: fixtureEvent, accountId: 1, sessionId: 1, challengeId: '11111111-1111-4111-8111-111111111112', message: 'Synthetic sign-in prompt' })}\n\n`
               : ': synthetic QA\n\n',
           });
-        if (url.pathname === '/api/scrape/otp' || url.pathname === '/api/scrape/manual-action')
+        if (
+          url.pathname === '/api/scrape/otp' ||
+          url.pathname.startsWith('/api/scrape/manual-confirm/')
+        )
           return request.respond({
             status: 200,
             contentType: 'application/json',
@@ -479,6 +516,11 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       };
       const checkDialog = async () => {
         await page.waitForSelector('[role="dialog"]');
+        assert.equal(
+          await page.$$eval('[role="dialog"]', (dialogs) => dialogs.length),
+          1,
+          'Only one dialog opens per action',
+        );
         const unnamed = await page.$$eval(
           '[role="dialog"] input:not([type="hidden"]):not([type="checkbox"]), [role="dialog"] textarea, [role="dialog"] [role="combobox"]',
           (fields) =>
@@ -746,6 +788,76 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       assert.equal(reviewed.needsReview, false);
       assert.equal(reviewed.date, baseline.date);
 
+      await visit('/recurring-payments');
+      const exclude = '.subscriptions-page tbody button.ui-button';
+      await page.click(exclude);
+      await page.waitForSelector('.subscriptions-page [role="alert"] button');
+      const refresh = page.waitForResponse((r) => r.url().endsWith('/api/recurring-payments'));
+      await page.click('.subscriptions-page [role="alert"] button');
+      assert((await refresh).ok());
+      await page.waitForSelector(exclude + ':enabled');
+      assert.equal(subscriptionCommands.length, 2);
+      assert.deepEqual(
+        subscriptionCommands[0],
+        subscriptionCommands[1],
+        'Retry preserves the original decision and command ID',
+      );
+
+      await visit('/budgets');
+      await page.click('.budget-ledger-row button[aria-label]');
+      const amount = '#budgets-page-field-2';
+      const saveBudget = '[role="dialog"] .ui-button.bg-primary';
+      await page.waitForSelector(amount);
+      const setAmount = (value) =>
+        page.$eval(
+          amount,
+          (el, value) => {
+            el.value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+          },
+          value,
+        );
+      await setAmount('-1');
+      assert(await page.$eval(saveBudget, (el) => el.disabled), 'Reject negative budget amounts');
+      await setAmount('2200');
+      unavailable = '/api/budgets/';
+      await page.click(saveBudget);
+      await page.waitForSelector('[role="dialog"] [role="alert"]');
+      assert.equal(
+        await page.$eval(amount, (el) => el.value),
+        '2200',
+        'Failed save keeps the draft in the dialog',
+      );
+      unavailable = '';
+      await page.click(saveBudget);
+      await page.waitForSelector('[role="dialog"]', { hidden: true });
+
+      unavailable = '/api/alerts/settings';
+      await visit('/alerts');
+      await page.waitForSelector('.alerts-page [role="alert"] button');
+      assert.equal(
+        await page.$('#toolbar-actions .ui-button'),
+        null,
+        'Cannot write defaults after an alert settings load failure',
+      );
+      await page.click('.alerts-page [role="alert"] button');
+      await page.waitForSelector('.alerts-page [role="alert"] button');
+      unavailable = '';
+      await page.click('.alerts-page [role="alert"] button');
+      await page.waitForSelector('.alerts-page input');
+
+      unavailable = '/api/settings';
+      await page.click('.app-sidebar a[href="/settings"]');
+      await page.waitForSelector('.settings-page [role="alert"] button');
+      assert.equal(
+        await page.$('.settings-index'),
+        null,
+        'A failed settings load does not imply standalone mode',
+      );
+      unavailable = '';
+      await page.click('.settings-page [role="alert"] button');
+      await page.waitForSelector('.settings-index');
+
       await visit('/chat');
       assert.equal(await page.$eval('.advisor-send', (el) => el.disabled), true);
       await page.type('.advisor-input', 'Review spending');
@@ -753,7 +865,17 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.keyboard.press('Enter');
       await page.keyboard.up('Shift');
       assert.equal(advisorSends, 0, 'Shift+Enter adds a line without sending');
+      unavailable = '/api/ai/sessions';
       await page.keyboard.press('Enter');
+      await page.waitForSelector('.advisor-send-error button');
+      assert.equal(
+        await page.$eval('.advisor-input', (el) => el.value),
+        'Review spending',
+        'Failed session creation restores the first question',
+      );
+      assert.equal(advisorSends, 0);
+      unavailable = '';
+      await page.click('.advisor-send-error button');
       await page.waitForSelector('.advisor-waiting');
       assert(
         await page.$eval('.history-actions button', (el) => el.disabled),
@@ -765,8 +887,14 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.waitForFunction(
         () => document.querySelector('.history-title')?.textContent === 'Spending review',
       );
+      await page.type('.advisor-input', 'Draft follow-up');
       await page.click('.history-actions button');
       await page.waitForSelector('.advisor-welcome');
+      assert.equal(
+        await page.$eval('.advisor-input', (input) => input.value),
+        '',
+        'New chats have an empty composer',
+      );
       await page.$$eval('.history-select', (els) =>
         els.find((el) => el.textContent.includes('Spending review')).click(),
       );
@@ -775,8 +903,22 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
         await page.$('.advisor-message-answer table'),
         'Saved replies retain formatted tables and charts',
       );
+      assert.equal(
+        await page.$eval('.advisor-input', (input) => input.value),
+        'Draft follow-up',
+        'Returning to a conversation restores its draft',
+      );
       await page.hover('.history-row-active');
       await page.click('.history-row-active .history-delete');
+      await page.waitForSelector('[role="alertdialog"]');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[role="alertdialog"]', { hidden: true });
+      assert(await page.$('.advisor-chart'), 'Cancelling deletion keeps the active conversation');
+      await page.hover('.history-row-active');
+      await page.click('.history-row-active .history-delete');
+      await page.waitForSelector('[role="alertdialog"]');
+      await page.click('[role="alertdialog"] button.bg-destructive');
+      await page.waitForSelector('[role="alertdialog"]', { hidden: true });
       await page.waitForSelector('.advisor-welcome');
       const createdBefore = advisorSessionCounter;
       await page.type('.advisor-input', 'Start again');
@@ -828,6 +970,23 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       );
 
       await visit('/accounts');
+      holdAccountSave = true;
+      await page.click('.category-save');
+      await page.waitForSelector('.category-inspector-body[inert]');
+      await page.click('.category-inspector-head button');
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' && response.url().includes('/api/accounts/'),
+      );
+      releaseAccountSave();
+      assert((await saved).ok());
+      await page.waitForFunction(() => !document.querySelector('.account-list-row:disabled'));
+      assert.equal(
+        await page.$('.category-inspector'),
+        null,
+        'Save completion respects a closed inspector',
+      );
+      await page.click('.account-list-row');
       await clickText(language === 'he' ? 'עדכון פרטי כניסה' : 'Update sign-in details');
       await checkDialog();
       for (const legacy of ['transactions', 'accounts', 'categories', 'insights']) {
@@ -1260,6 +1419,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.waitForFunction(
         () =>
           document.querySelector('.month-stepper input').value === '2024-03' &&
+          !document.querySelector('.home-amount-loading') &&
           document.activeElement?.matches('.month-stepper-current') &&
           document.querySelector('.month-stepper input').getAttribute('aria-hidden') === 'true',
       );
@@ -1269,7 +1429,18 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
         for (const event of ['otp-required', 'manual-action-required']) {
           fixtureEvent = event;
           await visit(route);
-          await checkDialog();
+          if (route === '/accounts') {
+            const isOtp = event === 'otp-required';
+            const submit = '[role="dialog"] .ui-button.bg-primary';
+            await page.waitForSelector(submit);
+            if (isOtp) await page.type('[autocomplete="one-time-code"]', '123456');
+            unavailable = isOtp ? '/api/scrape/otp' : '/api/scrape/manual-confirm/';
+            await page.click(submit);
+            await page.waitForSelector('[role="dialog"] [role="alert"]');
+            unavailable = '';
+            await page.click(submit);
+            await page.waitForSelector('[role="dialog"]', { hidden: true });
+          } else await checkDialog();
         }
       }
       fixtureEvent = '';

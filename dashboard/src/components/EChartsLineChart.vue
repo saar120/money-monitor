@@ -103,7 +103,7 @@ const option = computed(() => ({
     symbol: 'circle',
     symbolSize: 6,
     emphasis: { scale: 1.3 },
-    showSymbol: false,
+    showSymbol: ds.data.length === 1,
     lineStyle: { width: 2.5, cap: 'round' as const, join: 'round' as const, color: ds.color },
     itemStyle: { color: ds.color },
     areaStyle: ds.areaColor ? { color: ds.areaColor } : undefined,

@@ -432,7 +432,7 @@ const latestSession = computed(() => sessions.value[0]);
       <p v-else-if="!loadFailed && !activeAccounts.length" class="sync-empty-inline">
         {{ copy.noAccounts }}
       </p>
-      <div v-else class="sync-account-list">
+      <div v-else class="workspace-surface sync-account-list">
         <div v-for="account in activeAccounts" :key="account.id" class="sync-account-row">
           <div class="sync-account-identity">
             <span class="sync-account-icon">
@@ -480,7 +480,7 @@ const latestSession = computed(() => sessions.value[0]);
         <h3>{{ copy.noHistory }}</h3>
         <p>{{ copy.noHistoryHint }}</p>
       </div>
-      <div v-else class="sync-session-list">
+      <div v-else class="workspace-surface sync-session-list">
         <div v-for="session in visibleSessions" :key="session.id" class="sync-session">
           <button
             type="button"

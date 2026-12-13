@@ -811,7 +811,10 @@ const chartDatasets = computed(() =>
 
     <!-- Add Coin Dialog -->
     <Dialog v-model:open="showHoldingDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Add Coin</DialogTitle>
         </DialogHeader>
@@ -907,7 +910,10 @@ const chartDatasets = computed(() =>
 
     <!-- Buy / Sell Movement Dialog -->
     <Dialog v-model:open="showMovementDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Record Buy / Sell</DialogTitle>
         </DialogHeader>

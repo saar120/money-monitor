@@ -171,8 +171,8 @@ async function finish(destination: string) {
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   border: 1px solid var(--separator);
-  border-radius: 12px;
-  background: var(--bg-primary);
+  border-radius: 16px;
+  background: var(--surface);
 }
 .setup-header {
   display: flex;
@@ -211,7 +211,11 @@ async function finish(destination: string) {
   border-radius: 50%;
   font-variant-numeric: tabular-nums;
 }
-.current .setup-step-number,
+.current .setup-step-number {
+  background: var(--accent);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
 .complete .setup-step-number {
   border-color: transparent;
   background: var(--accent-15);

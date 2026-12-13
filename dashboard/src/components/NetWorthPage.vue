@@ -649,7 +649,10 @@ const fullLiabilityMap = computed(() => {
 
     <!-- Charts Row -->
     <div id="networth-charts" class="networth-charts grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <section id="chart-networth-allocation" class="finance-section finance-ledger">
+      <section
+        id="chart-networth-allocation"
+        class="workspace-surface finance-section finance-ledger"
+      >
         <header class="finance-section-heading">
           <h2 class="text-[16px]">{{ t('allocationByType') }}</h2>
         </header>
@@ -686,7 +689,7 @@ const fullLiabilityMap = computed(() => {
         </div>
       </section>
 
-      <section id="chart-networth-trend" class="finance-section finance-ledger">
+      <section id="chart-networth-trend" class="workspace-surface finance-section finance-ledger">
         <header
           class="finance-section-heading flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-2"
         >
@@ -719,7 +722,7 @@ const fullLiabilityMap = computed(() => {
           </div>
         </header>
         <div class="finance-section-content">
-          <div v-if="trendDatasets" class="h-64">
+          <div v-if="trendDatasets" class="min-h-64 flex-1">
             <EChartsLineChart
               :labels="trendLabels"
               :datasets="trendDatasets"
@@ -744,7 +747,7 @@ const fullLiabilityMap = computed(() => {
       <div class="space-y-4 animate-fade-in-up stagger-3">
         <h2 class="text-[16px] font-semibold">{{ t('assets') }}</h2>
 
-        <section v-if="assets.length > 0" class="finance-section finance-ledger">
+        <section v-if="assets.length > 0" class="workspace-surface finance-section finance-ledger">
           <div
             v-for="(asset, idx) in assets"
             :key="asset.id"
@@ -831,7 +834,7 @@ const fullLiabilityMap = computed(() => {
       <div v-if="banks.length > 0" class="space-y-4 animate-fade-in-up stagger-4">
         <h2 class="text-[16px] font-semibold">{{ t('bankBalances') }}</h2>
         <div class="networth-banks grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-          <section v-for="bank in banks" :key="bank.id" class="finance-section finance-ledger">
+          <section v-for="bank in banks" :key="bank.id" class="finance-section">
             <header class="finance-section-heading pb-1">
               <h2 class="text-[14px] font-medium truncate">{{ bank.name }}</h2>
             </header>
@@ -848,7 +851,10 @@ const fullLiabilityMap = computed(() => {
       <div class="space-y-4 animate-fade-in-up stagger-5">
         <h2 class="text-[16px] font-semibold">{{ t('liabilities') }}</h2>
 
-        <section v-if="liabilities.length > 0" class="finance-section finance-ledger">
+        <section
+          v-if="liabilities.length > 0"
+          class="workspace-surface finance-section finance-ledger"
+        >
           <template v-for="(liab, idx) in liabilities" :key="liab.id">
             <div
               :class="[
@@ -950,7 +956,10 @@ const fullLiabilityMap = computed(() => {
 
     <!-- ─── Asset Dialog ─── -->
     <Dialog v-model:open="showAssetDialog">
-      <DialogContent class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{{ editingAsset ? 'Edit Asset' : 'Add Asset' }}</DialogTitle>
         </DialogHeader>
@@ -1081,7 +1090,10 @@ const fullLiabilityMap = computed(() => {
 
     <!-- ─── Liability Dialog ─── -->
     <Dialog v-model:open="showLiabilityDialog">
-      <DialogContent class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{{ editingLiability ? 'Edit Liability' : 'Add Liability' }}</DialogTitle>
         </DialogHeader>
@@ -1256,18 +1268,17 @@ const fullLiabilityMap = computed(() => {
 
 <style scoped>
 .networth-hero {
-  padding: 24px 0;
+  padding: 4px 0;
 }
 .finance-section {
   min-width: 0;
 }
-/* Flat sections share the page column instead of insetting like cards. */
 .finance-section-heading {
-  padding: 24px 0 16px;
+  padding: 0 0 16px;
 }
 .finance-section-content {
   min-width: 0;
-  padding: 0 0 24px;
+  padding: 0;
 }
 .networth-hero > .finance-section-content {
   padding: 0;
@@ -1276,11 +1287,19 @@ const fullLiabilityMap = computed(() => {
   font-weight: 600;
   line-height: 1.3;
 }
+#chart-networth-trend,
+#chart-networth-trend .finance-section-content {
+  display: flex;
+  flex-direction: column;
+}
+#chart-networth-trend .finance-section-content {
+  flex: 1;
+}
 .networth-charts {
-  gap: 24px;
+  gap: var(--panel-gap);
 }
 .finance-ledger {
-  border-block: 1px solid var(--separator);
+  padding: var(--panel-padding);
 }
 .networth-banks {
   gap: 24px;
@@ -1301,8 +1320,7 @@ const fullLiabilityMap = computed(() => {
   .networth-hero {
     padding: 24px 16px;
   }
-  .finance-section-heading,
-  .finance-section-content {
+  .finance-ledger {
     padding-inline: 16px;
   }
 }

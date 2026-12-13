@@ -9,7 +9,7 @@ import {
 } from '@/api/client';
 import { formatCurrency } from '@/lib/format';
 import { language } from '@/lib/language';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 type BrowserFile = InstanceType<typeof globalThis.File>;
 type BrowserInput = InstanceType<typeof globalThis.HTMLInputElement>;
@@ -254,10 +254,10 @@ function statusLabel(status: OneZeroImportPreview['rows'][number]['status']) {
     <DialogContent class="import-dialog">
       <div class="import-dialog-header">
         <DialogTitle class="import-title">{{ copy.title }}</DialogTitle>
-        <p>
+        <DialogDescription>
           {{ copy.intro }}
           <strong class="import-account-name" dir="auto">{{ account?.displayName }}</strong>
-        </p>
+        </DialogDescription>
       </div>
 
       <div class="import-dialog-body">

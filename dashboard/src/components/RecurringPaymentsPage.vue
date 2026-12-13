@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import {
   ApiError,
   getRecurringPaymentDetail,
@@ -34,12 +34,12 @@ let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let requestVersion = 0;
 let disposed = false;
 let pollFailures = 0;
-let pendingDecision: {
+const pendingDecision = shallowRef<{
   key: string;
-  decision: string;
+  decision: 'include' | 'exclude' | 'auto';
   commandId: string;
   payment: RecurringPayment;
-} | null = null;
+} | null>(null);
 
 function scheduleRefresh(delay = 5000) {
   clearTimeout(refreshTimer);
@@ -65,6 +65,7 @@ function scheduleRefresh(delay = 5000) {
 }
 
 async function load() {
+  if (saving.value || pendingDecision.value) return;
   const version = ++requestVersion;
   clearTimeout(refreshTimer);
   loading.value = true;
@@ -84,37 +85,54 @@ async function load() {
 async function decide(payment: RecurringPayment, decision: 'include' | 'exclude' | 'auto') {
   if (saving.value) return;
   const key = `${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`;
-  if (pendingDecision && (pendingDecision.key !== key || pendingDecision.decision !== decision)) {
-    error.value = 'Retry the previous choice to reconcile it first.';
+  if (
+    pendingDecision.value &&
+    (pendingDecision.value.key !== key || pendingDecision.value.decision !== decision)
+  ) {
+    error.value =
+      language.value === 'he'
+        ? 'יש לנסות שוב את הבחירה הקודמת.'
+        : 'Retry the previous choice first.';
     return;
   }
-  pendingDecision ??= { key, decision, commandId: crypto.randomUUID(), payment: { ...payment } };
+  pendingDecision.value ??= {
+    key,
+    decision,
+    commandId: crypto.randomUUID(),
+    payment: { ...payment },
+  };
   const version = ++requestVersion;
   clearTimeout(refreshTimer);
   saving.value = `${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`;
   error.value = '';
   try {
     const saved = await saveRecurringPaymentDecision(
-      pendingDecision.payment,
+      pendingDecision.value.payment,
       decision,
-      pendingDecision.commandId,
+      pendingDecision.value.commandId,
     );
     if (disposed || version !== requestVersion) return;
-    pendingDecision = null;
+    pendingDecision.value = null;
     if (saved.result) {
       result.value = saved.result;
       scheduleRefresh();
-    } else void load();
+    } else {
+      saving.value = '';
+      await load();
+    }
   } catch (cause) {
     if (cause instanceof ApiError && cause.status < 500) {
-      pendingDecision = null;
+      pendingDecision.value = null;
       if (cause.code === 'mutation_conflict') {
         const current = await getRecurringPayments().catch(() => null);
         if (current && !disposed && version === requestVersion) result.value = current;
       }
     }
     if (!disposed && version === requestVersion)
-      error.value = 'Could not save your choice. Try again.';
+      error.value =
+        language.value === 'he'
+          ? 'לא ניתן לשמור את הבחירה. נסו שוב.'
+          : 'Could not save your choice. Try again.';
   } finally {
     if (!disposed && version === requestVersion) saving.value = '';
   }
@@ -172,7 +190,16 @@ onUnmounted(() => {
       <Button class="mt-4" variant="secondary" @click="load">{{ t('tryAgain') }}</Button>
     </div>
     <template v-else-if="result">
-      <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+      <p v-if="error" role="alert" class="text-sm text-destructive">
+        {{ error }}
+        <Button
+          v-if="pendingDecision"
+          variant="secondary"
+          size="sm"
+          @click="decide(pendingDecision.payment, pendingDecision.decision)"
+          >{{ t('retry') }}</Button
+        >
+      </p>
       <div
         v-if="result.classificationStatus === 'unavailable'"
         role="status"
@@ -183,7 +210,13 @@ onUnmounted(() => {
             ? 'הסיווג האוטומטי אינו זמין כרגע.'
             : 'Automatic classification is currently unavailable.'
         }}
-        <Button variant="secondary" size="sm" @click="load">{{ t('retry') }}</Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          :disabled="!!saving || !!pendingDecision"
+          @click="load"
+          >{{ t('retry') }}</Button
+        >
       </div>
       <div v-if="result.totals.length" class="subscription-totals">
         <div v-for="total in result.totals" :key="total.currencyCode" class="subscription-total">
@@ -212,7 +245,7 @@ onUnmounted(() => {
         v-else-if="result.payments.length"
         tabindex="0"
         :aria-label="t('subscriptions')"
-        class="subscriptions-ledger overflow-x-auto border-y border-separator/60"
+        class="workspace-surface subscriptions-ledger overflow-x-auto"
       >
         <table class="w-full min-w-[760px] text-start text-[14px]">
           <thead class="text-[12px] text-text-secondary">
@@ -272,7 +305,7 @@ onUnmounted(() => {
       </div>
       <section v-if="result.suggestions.length" :aria-label="t('reviewRecurring')">
         <h2 class="mb-2 text-lg font-semibold text-text-primary">{{ t('reviewRecurring') }}</h2>
-        <div class="divide-y divide-separator/60 border-y border-separator/60">
+        <div class="workspace-surface divide-y divide-separator/60 px-4">
           <div
             v-for="payment in result.suggestions"
             :key="`${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`"
@@ -310,7 +343,7 @@ onUnmounted(() => {
       </section>
       <section v-if="result.excluded.length" :aria-label="t('excluded')">
         <h2 class="mb-2 text-sm font-medium text-text-secondary">{{ t('excluded') }}</h2>
-        <div class="divide-y divide-separator/60 border-y border-separator/60">
+        <div class="workspace-surface divide-y divide-separator/60 px-4">
           <div
             v-for="payment in result.excluded"
             :key="`${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`"
@@ -336,7 +369,7 @@ onUnmounted(() => {
       </section>
     </template>
     <Dialog v-model:open="detailOpen">
-      <DialogContent class="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent :aria-describedby="undefined" class="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle dir="auto">{{ detail?.payment.name ?? t('paymentDetails') }}</DialogTitle>
         </DialogHeader>
@@ -376,7 +409,7 @@ onUnmounted(() => {
             <h3 class="mb-2 text-sm font-semibold text-text-primary">
               {{ t('chargesInPattern') }}
             </h3>
-            <div class="divide-y divide-separator/60 border-y border-separator/60">
+            <div class="workspace-surface divide-y divide-separator/60 px-4">
               <RouterLink
                 v-for="row in matchedCharges"
                 :key="row.id"
@@ -430,7 +463,7 @@ onUnmounted(() => {
   line-height: 1.3;
 }
 .subscription-totals {
-  padding: 0 16px 24px;
+  padding: 0 0 24px;
   gap: 32px;
   border-bottom: 1px solid var(--separator);
 }

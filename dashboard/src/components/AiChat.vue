@@ -12,16 +12,28 @@ import {
 } from '../api/client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowUp, ArrowRight, LoaderCircle, PanelLeftClose, PanelLeft } from 'lucide-vue-next';
+import {
+  ChartPie,
+  Utensils,
+  PiggyBank,
+  Repeat2,
+  Tags,
+  ArrowUp,
+  ArrowRight,
+  LoaderCircle,
+  PanelLeftClose,
+  PanelLeft,
+} from 'lucide-vue-next';
 import MarkdownContent from './MarkdownContent.vue';
 import ChatSidebar from './ChatSidebar.vue';
 import AdvisorChartView from './AdvisorChartView.vue';
-import { language, t, type LanguageLabel } from '@/lib/language';
+import { language, t } from '@/lib/language';
 
 const messages = ref<ChatMessage[]>([]);
 const input = ref('');
+const drafts = new Map<string | null, string>();
 type ConversationOperation =
-  | { kind: 'ready' | 'session-failed' | 'failed-known' }
+  | { kind: 'ready' | 'failed-known' }
   | { kind: 'loading-session'; sessionId: string }
   | {
       kind: 'submitting' | 'receiving' | 'reconciling' | 'outcome-unknown';
@@ -37,7 +49,7 @@ const loading = computed(
     operation.value.kind === 'reconciling',
 );
 const sessionLoading = computed(() => operation.value.kind === 'loading-session');
-const sessionLoadFailed = computed(() => operation.value.kind === 'session-failed');
+const sessionLoadFailed = ref(false);
 const sendFailed = computed(() => operation.value.kind === 'failed-known');
 const replyUnknown = computed(() => operation.value.kind === 'outcome-unknown');
 const historyPending = ref(false);
@@ -52,6 +64,7 @@ const busy = computed(() => loading.value || sessionLoading.value || historyPend
 const status = ref('');
 const chatContainer = ref<HTMLElement | null>(null);
 const activeSession = ref<SessionMeta | null>(null);
+const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 const compact = useMediaQuery('(max-width: 700px)');
 const sidebarOpen = ref(!compact.value);
 const historyLabel = computed(() =>
@@ -66,20 +79,20 @@ const isWaiting = computed(() => {
   return !last || last.role !== 'assistant' || !last.content;
 });
 
-const suggestionKeys: LanguageLabel[] = [
-  'askTopCategories',
-  'askFoodComparison',
-  'askSavings',
-  'askSubscriptions',
-  'askCategorize',
-];
+const suggestions = [
+  { key: 'askTopCategories', icon: ChartPie },
+  { key: 'askFoodComparison', icon: Utensils },
+  { key: 'askSavings', icon: PiggyBank },
+  { key: 'askSubscriptions', icon: Repeat2 },
+  { key: 'askCategorize', icon: Tags },
+] as const;
 
 async function scrollToBottom(instant = false) {
   await nextTick();
   requestAnimationFrame(() => {
     chatContainer.value?.scrollTo({
       top: chatContainer.value.scrollHeight,
-      behavior: instant ? 'instant' : 'smooth',
+      behavior: instant || reducedMotion.value ? 'instant' : 'smooth',
     });
   });
 }
@@ -93,14 +106,24 @@ function focusComposer() {
   field.focus({ preventScroll: true });
 }
 
+function switchConversation(session: SessionMeta) {
+  const previous = activeSession.value;
+  if (previous?.id === session.id) return;
+  if (input.value) drafts.set(previous?.id ?? null, input.value);
+  input.value = drafts.get(session.id) ?? '';
+  drafts.delete(session.id);
+  activeSession.value = session;
+}
 async function selectSession(session: SessionMeta) {
   if (busy.value) return;
   const attempt = ++generation;
+  const previous = operation.value;
+  sessionLoadFailed.value = false;
   operation.value = { kind: 'loading-session', sessionId: session.id };
   try {
     const { session: data } = await getChatSession(session.id);
     if (attempt !== generation) return;
-    activeSession.value = session;
+    switchConversation(session);
     messages.value = data.messages.map((message) => ({ ...message }));
     if (compact.value) sidebarOpen.value = false;
     const pending = data.replies
@@ -117,25 +140,34 @@ async function selectSession(session: SessionMeta) {
       : { kind: 'ready' };
     await scrollToBottom(true);
   } catch {
-    if (attempt === generation) operation.value = { kind: 'session-failed' };
+    if (attempt === generation) {
+      operation.value = previous;
+      sessionLoadFailed.value = true;
+    }
   }
 }
 function handleNewChat(session: SessionMeta) {
   generation++;
   observation?.abort();
+  sessionLoadFailed.value = false;
   operation.value = { kind: 'ready' };
   if (compact.value) sidebarOpen.value = false;
-  activeSession.value = session;
+  switchConversation(session);
+  input.value = drafts.get(null) ?? '';
+  drafts.delete(null);
   messages.value = [];
 }
 function handleDeletedSession(id: string) {
+  drafts.delete(id);
   if (activeSession.value?.id !== id) return;
   generation++;
   observation?.abort();
+  sessionLoadFailed.value = false;
   operation.value = { kind: 'ready' };
   activeSession.value = null;
   messages.value = [];
-  input.value = '';
+  input.value = drafts.get(null) ?? '';
+  drafts.delete(null);
 }
 async function reconcile(
   pending: Extract<ConversationOperation, { replyId: string }>,
@@ -172,6 +204,7 @@ async function sendMessage(text?: string) {
   const sessionId = activeSession.value?.id ?? crypto.randomUUID();
   const replyId = crypto.randomUUID();
   const pending = { kind: 'submitting' as const, sessionId, replyId, question };
+  sessionLoadFailed.value = false;
   operation.value = pending;
   input.value = '';
   status.value = '';
@@ -219,7 +252,14 @@ async function sendMessage(text?: string) {
     await reconcile(pending, attempt);
     if (attempt === generation) void sidebarRef.value?.loadSessions();
   } catch {
-    if (attempt === generation) await reconcile(pending, attempt);
+    if (attempt !== generation) return;
+    if (activeSession.value) await reconcile(pending, attempt);
+    else {
+      // Session creation failed before the question could be submitted.
+      messages.value = messages.value.filter((message) => message.id !== `${replyId}:user`);
+      input.value = question;
+      operation.value = { kind: 'failed-known' };
+    }
   } finally {
     if (observation === controller) observation = null;
     if (attempt === generation) {
@@ -310,16 +350,21 @@ function handleKeydown(e: KeyboardEvent) {
           <div ref="chatContainer" class="chat-messages flex-1 overflow-y-auto">
             <section v-if="messages.length === 0" class="advisor-welcome">
               <h2>{{ t('askAboutFinances') }}</h2>
-              <div class="advisor-suggestions">
+              <div class="advisor-suggestions workspace-surface">
                 <button
-                  v-for="key in suggestionKeys"
+                  v-for="{ key, icon } in suggestions"
                   :key="key"
                   type="button"
                   class="advisor-suggestion"
-                  :disabled="busy"
+                  :disabled="busy || replyUnknown"
                   @click="sendMessage(t(key))"
                 >
-                  <span>{{ t(key) }}</span>
+                  <component
+                    :is="icon"
+                    :size="19"
+                    class="shrink-0 text-[var(--accent)]"
+                    aria-hidden="true"
+                  /><span class="flex-1">{{ t(key) }}</span>
                   <ArrowRight
                     class="advisor-suggestion-arrow h-4 w-4 shrink-0"
                     aria-hidden="true"
@@ -382,14 +427,15 @@ function handleKeydown(e: KeyboardEvent) {
                     language === 'he' ? 'שאלו על הכספים שלכם…' : 'Ask about your finances…'
                   "
                   class="advisor-input"
-                  rows="2"
-                  :disabled="busy"
+                  rows="1"
+                  :disabled="busy || replyUnknown"
                   @keydown="handleKeydown"
                 />
                 <Button
+                  variant="filled"
                   size="icon"
                   :aria-label="language === 'he' ? 'שליחת הודעה' : 'Send message'"
-                  :disabled="busy || !input.trim()"
+                  :disabled="busy || replyUnknown || !input.trim()"
                   class="advisor-send"
                   @click="sendMessage()"
                 >
@@ -463,19 +509,21 @@ function handleKeydown(e: KeyboardEvent) {
 }
 .advisor-suggestions {
   margin-top: 24px;
+  overflow: hidden;
+}
+.advisor-suggestion + .advisor-suggestion {
   border-top: 1px solid var(--separator);
 }
 .advisor-suggestion {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--separator);
-  color: var(--text-secondary);
-  font-size: 13px;
+  min-height: 56px;
+  padding: 14px 18px;
+  color: var(--text-primary);
+  font-size: 14px;
   line-height: 1.5;
   text-align: start;
   transition:
@@ -483,12 +531,12 @@ function handleKeydown(e: KeyboardEvent) {
     background 150ms;
 }
 .advisor-suggestion:hover {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+  background: var(--row-hover);
+  color: var(--accent);
 }
 .advisor-suggestion:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .advisor-suggestion-arrow {
   color: var(--text-tertiary);
@@ -501,7 +549,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 .advisor-message-user {
   padding: 16px 20px;
-  border-radius: 8px;
+  border-radius: var(--panel-radius);
   background: var(--bg-secondary);
 }
 .advisor-message-answer {
@@ -545,7 +593,7 @@ function handleKeydown(e: KeyboardEvent) {
 }
 .advisor-composer {
   flex-shrink: 0;
-  padding: 16px 32px 14px;
+  padding: 12px 32px 24px;
   background: var(--bg-primary);
 }
 .advisor-send-error {
@@ -561,9 +609,11 @@ function handleKeydown(e: KeyboardEvent) {
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--separator);
-  border-radius: 10px;
-  background: var(--bg-primary);
-  transition: border-color 150ms;
+  border-radius: var(--overlay-radius);
+  background: var(--surface);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
 }
 .advisor-input-wrap:focus-within {
   border-color: var(--accent);
@@ -571,12 +621,13 @@ function handleKeydown(e: KeyboardEvent) {
 }
 .advisor-input {
   min-width: 0;
-  min-height: 48px;
+  field-sizing: content;
+  min-height: 36px;
   max-height: 160px;
   resize: none;
   border: 0;
   border-radius: 0;
-  padding: 2px 4px;
+  padding: 7px 4px;
   background: transparent;
   font-size: 14px;
   line-height: 1.6;

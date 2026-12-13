@@ -217,7 +217,7 @@ async function save() {
     const index = categories.value.findIndex((value) => value.id === item.id);
     if (index < 0) categories.value.push(item);
     else categories.value[index] = item;
-    select(item);
+    if (selectedId.value === target) select(item);
   } else if (outcome.status === 'failed')
     error.value = outcome.error instanceof Error ? outcome.error.message : copy.value.saveError;
 }
@@ -314,7 +314,7 @@ onMounted(load);
             <X :size="18" />
           </button>
         </div>
-        <div class="category-inspector-body">
+        <div class="category-inspector-body" :inert="saving">
           <label
             ><span>{{ copy.label }}</span
             ><input v-model="label" type="text"

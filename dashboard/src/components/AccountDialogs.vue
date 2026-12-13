@@ -3,8 +3,6 @@ import { computed, ref, watch, onMounted, onScopeDispose } from 'vue';
 import { createAccount, updateAccount, getMembers, type Account, type Member } from '@/api/client';
 import { PROVIDERS } from '@/lib/providers';
 import { language, t } from '@/lib/language';
-import { useOtpFlow } from '@/composables/useOtpFlow';
-import { useSseConnection } from '@/composables/useSseConnection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -153,59 +151,7 @@ async function handleUpdateCreds() {
     updateCredsSaving.value = false;
   }
 }
-const {
-  otpLabel: otpMessage,
-  otpCode,
-  otpSubmitting,
-  otpDialogOpen: otpOpen,
-  showOtpDialog,
-  dismissAll,
-  rehydrate,
-  dismissOtpDialog: handleOtpCancel,
-  handleOtpSubmit,
-  showManualLoginDialog,
-  manualLoginLabel: manualLoginMessage,
-  manualLoginSubmitting,
-  manualLoginDialogOpen: manualLoginOpen,
-  dismissManualLoginDialog: handleManualLoginCancel,
-  handleManualLoginConfirm,
-  dismissByAccountId,
-} = useOtpFlow();
-
-const { connect } = useSseConnection({
-  connected: () => {
-    void rehydrate((id) => `${t('account')} ${id}`);
-  },
-  'session-completed': dismissAll,
-  'otp-required': (data) => {
-    if (data.accountId != null)
-      showOtpDialog(
-        data.accountId as number,
-        (data.message as string) ?? '',
-        data.challengeId as string,
-        data.sessionId as number,
-      );
-  },
-  'manual-action-required': (data) => {
-    if (data.accountId != null)
-      showManualLoginDialog(
-        data.accountId as number,
-        (data.message as string) ?? '',
-        data.challengeId as string,
-        data.sessionId as number,
-      );
-  },
-  'account-scrape-done': (data) => {
-    if (data.accountId != null) dismissByAccountId(data.accountId as number);
-    emit('changed');
-  },
-  'account-scrape-error': (data) => {
-    if (data.accountId != null) dismissByAccountId(data.accountId as number);
-    emit('changed');
-  },
-});
 onMounted(async () => {
-  connect();
   try {
     const result = await getMembers();
     if (!alive) return;
@@ -367,97 +313,12 @@ defineExpose({ openAdd, openUpdateCreds });
     </DialogContent>
   </Dialog>
 
-  <!-- OTP Dialog -->
-  <Dialog
-    :open="otpOpen"
-    @update:open="
-      (v) => {
-        if (!v) handleOtpCancel();
-      }
-    "
-  >
-    <DialogContent class="sm:max-w-sm">
-      <DialogHeader>
-        <DialogTitle>{{
-          language === 'he' ? 'אימות דו־שלבי' : 'Two-factor authentication'
-        }}</DialogTitle>
-      </DialogHeader>
-
-      <div class="space-y-4 py-2">
-        <p class="text-[14px] text-text-secondary">{{ otpMessage }}</p>
-        <Input
-          v-model="otpCode"
-          :aria-label="language === 'he' ? 'קוד אימות' : 'Verification code'"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          :placeholder="language === 'he' ? 'קוד אימות' : 'Verification code'"
-          class="text-center text-lg tracking-widest font-mono"
-          @keyup.enter="handleOtpSubmit"
-        />
-      </div>
-
-      <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-      <DialogFooter>
-        <Button variant="secondary" @click="handleOtpCancel">{{ t('cancel') }}</Button>
-        <Button
-          variant="filled"
-          :disabled="!otpCode.trim() || otpSubmitting"
-          @click="handleOtpSubmit"
-        >
-          <Loader2 v-if="otpSubmitting" class="h-4 w-4 mr-2 animate-spin" />
-          {{ otpSubmitting ? t('saving') : language === 'he' ? 'אימות' : 'Verify' }}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
-  <!-- Manual Login Dialog -->
-  <Dialog
-    :open="manualLoginOpen"
-    @update:open="
-      (v) => {
-        if (!v) handleManualLoginCancel();
-      }
-    "
-  >
-    <DialogContent class="sm:max-w-sm">
-      <DialogHeader>
-        <DialogTitle>{{
-          language === 'he' ? 'נדרשת כניסה ידנית' : 'Sign in to your bank'
-        }}</DialogTitle>
-      </DialogHeader>
-
-      <div class="space-y-4 py-2">
-        <p class="text-[14px] text-text-secondary">{{ manualLoginMessage }}</p>
-        <p class="text-[14px] text-text-secondary">
-          {{
-            language === 'he'
-              ? 'לאחר הכניסה לבנק, המשיכו מכאן כדי לסנכרן את החשבון.'
-              : 'Once you have signed in to your bank, continue here to sync the account.'
-          }}
-        </p>
-      </div>
-
-      <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-      <DialogFooter>
-        <Button variant="secondary" @click="handleManualLoginCancel">{{ t('cancel') }}</Button>
-        <Button
-          variant="filled"
-          :disabled="manualLoginSubmitting"
-          @click="handleManualLoginConfirm"
-        >
-          <Loader2 v-if="manualLoginSubmitting" class="h-4 w-4 mr-2 animate-spin" />
-          {{
-            manualLoginSubmitting ? t('saving') : language === 'he' ? 'התחברתי' : 'I’ve signed in'
-          }}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
   <!-- {{ language === 'he' ? 'עדכון פרטי כניסה' : 'Update credentials' }} Dialog -->
   <Dialog v-model:open="showUpdateCredsDialog">
-    <DialogContent class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
+    >
       <DialogHeader>
         <DialogTitle>{{
           language === 'he' ? 'עדכון פרטי כניסה' : 'Update credentials'

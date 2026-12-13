@@ -168,11 +168,14 @@ function select(account: Account) {
   error.value = '';
   message.value = '';
 }
+let loadVersion = 0;
 async function load(createdAccountId?: number) {
+  const version = ++loadVersion;
   loading.value = true;
   error.value = '';
   try {
     const [accountResult, memberResult] = await Promise.all([getAccounts(), getMembers()]);
+    if (version !== loadVersion) return;
     accounts.value = accountResult.accounts;
     rememberAccounts(accountResult.accounts);
     members.value = memberResult.members.filter((member) => member.isActive);
@@ -181,9 +184,9 @@ async function load(createdAccountId?: number) {
     else if (window.innerWidth > 1120 && selectedId.value == null && accounts.value[0])
       select(accounts.value[0]);
   } catch {
-    error.value = copy.value.loadError;
+    if (version === loadVersion) error.value = copy.value.loadError;
   } finally {
-    loading.value = false;
+    if (version === loadVersion) loading.value = false;
   }
 }
 async function save() {
@@ -207,7 +210,7 @@ async function save() {
   if (outcome.status === 'accepted') {
     const index = accounts.value.findIndex((item) => item.id === account.id);
     if (index !== -1) accounts.value[index] = outcome.result.account;
-    select(outcome.result.account);
+    if (selectedId.value === account.id) select(outcome.result.account);
   } else if (outcome.status === 'failed')
     error.value = outcome.error instanceof Error ? outcome.error.message : copy.value.saveError;
 }
@@ -240,16 +243,17 @@ async function removeAccount() {
 }
 let unsubscribeCompleted: (() => void) | null = null;
 onMounted(async () => {
-  await load();
   unsubscribeCompleted = onScrapeCompleted(() => {
     void load();
   });
+  await load();
   if (route.query.add === '1') {
     await nextTick();
     dialogs.value?.openAdd();
   }
 });
 onUnmounted(() => {
+  loadVersion++;
   unsubscribeCompleted?.();
   unsubscribeCompleted = null;
 });
@@ -279,6 +283,7 @@ onUnmounted(() => {
             :key="account.id"
             type="button"
             class="category-list-row account-list-row"
+            :disabled="saving || deleting || syncing"
             :class="{ selected: selectedId === account.id, muted: !account.isActive }"
             :aria-current="selectedId === account.id ? 'true' : undefined"
             @click="select(account)"
@@ -326,7 +331,7 @@ onUnmounted(() => {
             <X :size="18" />
           </button>
         </div>
-        <div class="category-inspector-body">
+        <div class="category-inspector-body" :inert="saving || deleting">
           <p v-if="error" class="ledger-notice" role="alert">{{ error }}</p>
           <p v-if="!selected.lastScrapedAt" class="text-sm text-text-secondary" role="status">
             {{
@@ -409,13 +414,14 @@ onUnmounted(() => {
             variant="ghost"
             size="icon"
             :aria-label="language === 'he' ? 'מחיקה' : 'Delete'"
+            :disabled="saving || deleting || syncing"
             @click="deleteOpen = true"
             ><Trash2 :size="16"
           /></Button>
           <button
             type="button"
             class="account-sync-button"
-            :disabled="syncing || !active"
+            :disabled="saving || deleting || syncing || !active"
             @click="sync"
           >
             <RefreshCw :size="15" />{{ syncing ? copy.syncing : copy.sync }}
@@ -423,7 +429,7 @@ onUnmounted(() => {
           <button
             type="button"
             class="category-save"
-            :disabled="saving || !name.trim()"
+            :disabled="saving || deleting || !name.trim()"
             @click="save"
           >
             {{ saving ? copy.saving : copy.save }}
@@ -491,8 +497,11 @@ onUnmounted(() => {
   font-size: 12px;
 }
 .account-list-icon {
-  background: transparent;
-  border-radius: 0;
+  background: var(--selection);
+  border-radius: var(--control-radius);
+  width: 38px;
+  height: 38px;
+  flex-basis: 38px;
 }
 .category-inspector-head {
   padding: 16px 24px;

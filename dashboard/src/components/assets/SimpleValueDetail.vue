@@ -321,7 +321,10 @@ function formatMovementDate(iso: string) {
 
     <!-- Update Value Dialog -->
     <Dialog v-model:open="showUpdateDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Update Value</DialogTitle>
         </DialogHeader>

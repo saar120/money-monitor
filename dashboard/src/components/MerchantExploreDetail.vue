@@ -147,7 +147,7 @@ const activityLink = (transaction: Transaction) => ({
       <div class="ledger-section-heading explore-subheading">
         <h2>{{ t('transactionsHeading') }}</h2>
       </div>
-      <div class="ledger-list merchant-transactions">
+      <div class="workspace-surface ledger-list merchant-transactions">
         <RouterLink
           v-for="item in currentRows"
           :key="item.id"
