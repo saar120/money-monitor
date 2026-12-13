@@ -70,9 +70,6 @@ let optimisticRequestSeq = 0;
 const completedListeners = new Set<() => void>();
 
 const otpFlow = useOtpFlow({
-  onError: (msg) => {
-    errorMessage.value = msg;
-  },
   onOtpComplete: (id, sessionId) => {
     const session = liveSession.value;
     if (!session || (sessionId != null && session.sessionId !== sessionId)) return;

@@ -153,8 +153,6 @@ function handleNewChat(session: SessionMeta) {
   operation.value = { kind: 'ready' };
   if (compact.value) sidebarOpen.value = false;
   switchConversation(session);
-  input.value = drafts.get(null) ?? '';
-  drafts.delete(null);
   messages.value = [];
 }
 function handleDeletedSession(id: string) {

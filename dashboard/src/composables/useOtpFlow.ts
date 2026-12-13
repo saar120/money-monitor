@@ -1,12 +1,12 @@
 import { computed, ref } from 'vue';
 import { submitOtp, confirmManualLogin, getScrapeSessions } from '../api/client';
 export interface OtpFlowOptions {
-  onError?: (message: string) => void;
   onOtpComplete?: (accountId: number, sessionId?: number) => void;
   onManualLoginComplete?: (accountId: number, sessionId?: number) => void;
 }
 type Challenge = {
   kind: 'input' | 'submitting';
+  error?: string;
   accountId: number;
   label: string;
   challengeId: string;
@@ -51,6 +51,7 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     const challenge = otp.value;
     if (!challenge || challenge.kind === 'submitting' || !otpCode.value.trim()) return;
     challenge.kind = 'submitting';
+    challenge.error = undefined;
     try {
       await submitOtp(challenge.accountId, otpCode.value.trim(), challenge.challengeId);
       if (otp.value !== challenge) return;
@@ -59,7 +60,7 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     } catch (cause) {
       if (otp.value === challenge) {
         challenge.kind = 'input';
-        options.onError?.(cause instanceof Error ? cause.message : 'OTP failed');
+        challenge.error = cause instanceof Error ? cause.message : 'OTP failed';
       }
     }
   }
@@ -67,6 +68,7 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     const challenge = manual.value;
     if (!challenge || challenge.kind === 'submitting') return;
     challenge.kind = 'submitting';
+    challenge.error = undefined;
     try {
       await confirmManualLogin(challenge.accountId, challenge.challengeId);
       if (manual.value !== challenge) return;
@@ -75,7 +77,7 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     } catch (cause) {
       if (manual.value === challenge) {
         challenge.kind = 'input';
-        options.onError?.(cause instanceof Error ? cause.message : 'Confirmation failed');
+        challenge.error = cause instanceof Error ? cause.message : 'Confirmation failed';
       }
     }
   }
@@ -114,6 +116,8 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
   return {
     rehydrate,
     otpCode,
+    otpError: computed(() => otp.value?.error),
+    manualLoginError: computed(() => manual.value?.error),
     otpAccountId: computed(() => otp.value?.accountId ?? null),
     otpLabel: computed(() => otp.value?.label ?? ''),
     otpSubmitting: computed(() => otp.value?.kind === 'submitting'),

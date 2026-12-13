@@ -183,6 +183,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
             ],
           };
           window.electronAPI = {
+            platform: lang === 'en' ? 'darwin' : 'win32',
             getAuthToken: () => '',
             getAppVersion: () => '0.6.0-qa',
             onOpenSettings: () => () => {},
@@ -230,11 +231,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       let advisorFailure = false;
       let unavailable = '';
       const subscriptionCommands = [];
-      let holdAccountSave = false;
-      let releaseAccountSave;
-      const accountSave = new Promise((resolve) => {
-        releaseAccountSave = resolve;
-      });
+      let pendingWrite;
       let failReview = false;
       const reviewCommands = [];
       await page.setRequestInterception(true);
@@ -254,19 +251,20 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
             ),
           });
         }
+        if (
+          pendingWrite &&
+          request.method() !== 'GET' &&
+          /^\/api\/(?:(accounts|categories|budgets)\/\d+|alerts\/settings\/reset)$/.test(
+            url.pathname,
+          )
+        )
+          await pendingWrite.promise;
         if (unavailable && url.pathname.startsWith(unavailable)) {
           return request.respond({
             status: 503,
             contentType: 'application/json',
             body: '{"error":"Unavailable"}',
           });
-        }
-        if (
-          holdAccountSave &&
-          request.method() === 'PUT' &&
-          url.pathname.startsWith('/api/accounts/')
-        ) {
-          await accountSave;
         }
         if (
           ['POST', 'PATCH'].includes(request.method()) &&
@@ -582,6 +580,11 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
         }
         await page.setViewport({ width: 1280, height: 800 });
         if (route === '/') {
+          assert(
+            (await page.$eval('.primary-nav kbd', (el) => el.textContent.trim())).startsWith(
+              language === 'en' ? '⌘' : 'Ctrl+',
+            ),
+          );
           await page.waitForSelector('.home-chart canvas');
           const geometry = () =>
             ['.home-chart', '.home-summary', '.home-bottom-grid'].map((selector) => {
@@ -820,6 +823,19 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await setAmount('-1');
       assert(await page.$eval(saveBudget, (el) => el.disabled), 'Reject negative budget amounts');
       await setAmount('2200');
+      const threshold = '[role="dialog"] input[max="100"]';
+      const toggleAlerts = '[role="dialog"] [role="switch"]';
+      if (await page.$eval(threshold, (el) => el.disabled)) await page.click(toggleAlerts);
+      await page.$eval(threshold, (el) => {
+        el.value = '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      assert(await page.$eval(saveBudget, (el) => el.disabled));
+      await page.click(toggleAlerts);
+      assert(
+        await page.$eval(saveBudget, (el) => !el.disabled),
+        'Disabled alerts do not block saving',
+      );
       unavailable = '/api/budgets/';
       await page.click(saveBudget);
       await page.waitForSelector('[role="dialog"] [role="alert"]');
@@ -829,7 +845,13 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
         'Failed save keeps the draft in the dialog',
       );
       unavailable = '';
+      pendingWrite = Promise.withResolvers();
       await page.click(saveBudget);
+      await page.waitForSelector('[role="dialog"] [inert]');
+      await page.keyboard.press('Escape');
+      assert(await page.$('[role="dialog"] [inert]'), 'Pending budget stays open');
+      pendingWrite.resolve();
+      pendingWrite = null;
       await page.waitForSelector('[role="dialog"]', { hidden: true });
 
       unavailable = '/api/alerts/settings';
@@ -845,6 +867,17 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       unavailable = '';
       await page.click('.alerts-page [role="alert"] button');
       await page.waitForSelector('.alerts-page input');
+      const alertActions = '#toolbar-actions .ui-button';
+      const actionLabels = () =>
+        page.$$eval(alertActions, (buttons) => buttons.map((button) => button.textContent.trim()));
+      const labels = await actionLabels();
+      pendingWrite = Promise.withResolvers();
+      await page.click(alertActions);
+      await page.waitForSelector(alertActions + ':disabled');
+      assert.deepEqual(await actionLabels(), labels, 'Reset does not show a pending save');
+      pendingWrite.resolve();
+      pendingWrite = null;
+      await page.waitForSelector(alertActions + ':enabled');
 
       unavailable = '/api/settings';
       await page.click('.app-sidebar a[href="/settings"]');
@@ -887,6 +920,10 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.waitForFunction(
         () => document.querySelector('.history-title')?.textContent === 'Spending review',
       );
+      await visit('/chat');
+      await page.type('.advisor-input', 'Welcome draft');
+      await page.click('.history-select');
+      await page.waitForSelector('.advisor-chart');
       await page.type('.advisor-input', 'Draft follow-up');
       await page.click('.history-actions button');
       await page.waitForSelector('.advisor-welcome');
@@ -920,6 +957,9 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.click('[role="alertdialog"] button.bg-destructive');
       await page.waitForSelector('[role="alertdialog"]', { hidden: true });
       await page.waitForSelector('.advisor-welcome');
+      assert.equal(await page.$eval('.advisor-input', (el) => el.value), 'Welcome draft');
+      await page.$eval('.advisor-input', (el) => el.select());
+      await page.keyboard.press('Backspace');
       const createdBefore = advisorSessionCounter;
       await page.type('.advisor-input', 'Start again');
       await page.keyboard.press('Enter');
@@ -970,7 +1010,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       );
 
       await visit('/accounts');
-      holdAccountSave = true;
+      pendingWrite = Promise.withResolvers();
       await page.click('.category-save');
       await page.waitForSelector('.category-inspector-body[inert]');
       await page.click('.category-inspector-head button');
@@ -978,7 +1018,8 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
         (response) =>
           response.request().method() === 'PUT' && response.url().includes('/api/accounts/'),
       );
-      releaseAccountSave();
+      pendingWrite.resolve();
+      pendingWrite = null;
       assert((await saved).ok());
       await page.waitForFunction(() => !document.querySelector('.account-list-row:disabled'));
       assert.equal(
@@ -989,6 +1030,40 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await page.click('.account-list-row');
       await clickText(language === 'he' ? 'עדכון פרטי כניסה' : 'Update sign-in details');
       await checkDialog();
+      await page.setViewport({ width: 1024, height: 800 });
+      for (const route of ['/accounts', '/categories']) {
+        await visit(route);
+        await page.click('.category-list-row');
+        const field = '.category-inspector-body input[type=text]';
+        await page.waitForSelector(field);
+        await page.type(field, ' QA');
+        const draft = await page.$eval(field, (el) => el.value);
+        pendingWrite = Promise.withResolvers();
+        unavailable = '/api' + route + '/';
+        await page.click('.category-save');
+        await page.waitForSelector('.category-inspector-body[inert]');
+        await page.focus('.category-inspector-head button');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('Tab');
+        await page.keyboard.up('Shift');
+        assert(
+          await page.evaluate(() =>
+            document.activeElement.matches('.category-inspector-head button'),
+          ),
+          'Tab skips inert fields',
+        );
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.category-inspector', { hidden: true });
+        pendingWrite.resolve();
+        pendingWrite = null;
+        await page.waitForSelector('.ledger-notice button');
+        unavailable = '';
+        await page.click('.ledger-notice button');
+        await page.waitForSelector(field);
+        assert.equal(await page.$eval(field, (el) => el.value), draft, 'Resume the failed edit');
+        await page.keyboard.press('Escape');
+      }
+      await page.setViewport({ width: 1280, height: 800 });
       for (const legacy of ['transactions', 'accounts', 'categories', 'insights']) {
         await visit(`/${legacy}/advanced?month=${month}`);
         assert.equal(
@@ -1440,6 +1515,18 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
             unavailable = '';
             await page.click(submit);
             await page.waitForSelector('[role="dialog"]', { hidden: true });
+            if (isOtp) {
+              fixtureEvent = 'manual-action-required';
+              await page.waitForSelector(submit, { timeout: 8500 });
+              assert.equal(
+                await page.$('[role="dialog"] [role="alert"]'),
+                null,
+                'A new challenge starts without the previous error',
+              );
+              fixtureEvent = '';
+              await page.keyboard.press('Escape');
+              await page.waitForSelector('[role="dialog"]', { hidden: true });
+            }
           } else await checkDialog();
         }
       }

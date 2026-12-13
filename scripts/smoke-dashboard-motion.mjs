@@ -231,6 +231,23 @@ try {
       await page.keyboard.press('f');
       await page.keyboard.up('Control');
       assert(await page.evaluate(() => document.activeElement.matches('.proto-search input')));
+      for (const key of ['כ', 'F']) {
+        assert(
+          await page.evaluate((key) => {
+            document.activeElement.blur();
+            window.dispatchEvent(
+              new KeyboardEvent('keydown', {
+                key,
+                code: key === 'כ' ? 'KeyF' : '',
+                ctrlKey: true,
+                cancelable: true,
+              }),
+            );
+            return document.activeElement.matches('.proto-search input');
+          }, key),
+          'Search works across keyboard layouts and Caps Lock',
+        );
+      }
       await page.keyboard.type('bakery');
       await page.waitForSelector('.activity-scope');
       await page.keyboard.press('Escape');

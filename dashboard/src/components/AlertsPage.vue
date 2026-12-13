@@ -66,10 +66,8 @@ const operation = useFormOperation();
 const saving = operation.pending;
 const error = ref('');
 const success = ref('');
-const testSending = computed(
-  () =>
-    operation.state.value.phase === 'submitting' &&
-    operation.state.value.operation.target === 'test',
+const pendingAction = computed(() =>
+  operation.state.value.phase === 'submitting' ? operation.state.value.operation.target : null,
 );
 let successTimer: ReturnType<typeof setTimeout> | undefined;
 let alive = true;
@@ -178,10 +176,10 @@ async function testAlert() {
         </Button>
         <Button variant="secondary" size="sm" :disabled="saving" @click="testAlert">
           <SendHorizonal class="h-3 w-3 mr-1.5" />
-          {{ testSending ? copy.sending : copy.test }}
+          {{ pendingAction === 'test' ? copy.sending : copy.test }}
         </Button>
         <Button variant="filled" size="sm" :disabled="saving" @click="save">
-          {{ saving && !testSending ? copy.saving : copy.save }}
+          {{ pendingAction === 'save' ? copy.saving : copy.save }}
         </Button>
       </div>
     </Teleport>

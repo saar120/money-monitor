@@ -77,7 +77,7 @@ export function useDrawerFocus(selectedId: Ref<unknown>) {
     }
     if (event.key !== 'Tab') return;
     const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-      (el) => el.getClientRects().length > 0,
+      (el) => el.getClientRects().length > 0 && !el.closest('[inert]'),
     );
     if (!focusable.length) return;
     const first = focusable[0]!;

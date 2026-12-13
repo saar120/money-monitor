@@ -65,6 +65,7 @@ const loading = ref(true);
 const formOperation = useFormOperation();
 const saving = formOperation.pending;
 const error = ref('');
+const failedSaveTarget = ref<number | 'new' | null>(null);
 const selectedId = ref<number | 'new' | null>(null);
 const drawerOpen = useDrawerFocus(selectedId);
 const selected = computed(
@@ -147,6 +148,8 @@ function ownerLabel(value: string) {
 function select(item: Category) {
   if (saving.value) return;
   selectedId.value = item.id;
+  if (failedSaveTarget.value === item.id) return;
+  failedSaveTarget.value = null;
   label.value = item.label;
   slug.value = item.name;
   color.value = item.color ?? DEFAULT_CATEGORY_COLOR;
@@ -158,6 +161,8 @@ function select(item: Category) {
 function create() {
   if (saving.value) return;
   selectedId.value = 'new';
+  if (failedSaveTarget.value === 'new') return;
+  failedSaveTarget.value = null;
   label.value = '';
   slug.value = '';
   color.value = DEFAULT_CATEGORY_COLOR;
@@ -213,17 +218,21 @@ async function save() {
       : updateCategory(target, value),
   );
   if (outcome.status === 'accepted') {
+    failedSaveTarget.value = null;
     const item = outcome.result.category;
     const index = categories.value.findIndex((value) => value.id === item.id);
     if (index < 0) categories.value.push(item);
     else categories.value[index] = item;
     if (selectedId.value === target) select(item);
-  } else if (outcome.status === 'failed')
+  } else if (outcome.status === 'failed') {
+    failedSaveTarget.value = target;
     error.value = outcome.error instanceof Error ? outcome.error.message : copy.value.saveError;
+  }
 }
 async function remove() {
   const item = selected.value;
   if (!item || saving.value) return;
+  failedSaveTarget.value = null;
   error.value = '';
   const outcome = await formOperation.run(item.id, null, () => deleteCategory(item.id));
   if (outcome.status === 'accepted') {
@@ -253,8 +262,16 @@ onMounted(load);
         ><strong>{{ categories.length }}</strong> {{ copy.count }}</span
       >
     </div>
-    <p v-if="error" class="ledger-notice" role="alert">
-      {{ error }} <button @click="load">{{ t('retry') }}</button>
+    <p
+      v-if="error && (selectedId == null || failedSaveTarget == null)"
+      class="ledger-notice"
+      role="alert"
+    >
+      {{ error }}
+      <button v-if="failedSaveTarget != null" @click="selectedId = failedSaveTarget">
+        {{ language === 'he' ? 'המשך עריכה' : 'Resume editing' }}
+      </button>
+      <button v-else @click="load()">{{ t('retry') }}</button>
     </p>
     <div class="category-workspace">
       <section class="category-workspace-list" :aria-label="t('categories')">
@@ -315,6 +332,9 @@ onMounted(load);
           </button>
         </div>
         <div class="category-inspector-body" :inert="saving">
+          <p v-if="error && failedSaveTarget != null" class="ledger-notice" role="alert">
+            {{ error }}
+          </p>
           <label
             ><span>{{ copy.label }}</span
             ><input v-model="label" type="text"

@@ -47,6 +47,7 @@ const manualLogin = ref(false);
 const stalenessDays = ref('');
 const accounts = ref<Account[]>([]);
 const members = ref<Member[]>([]);
+const failedSaveTarget = ref<number | null>(null);
 const selectedId = ref<number | null>(null);
 const drawerOpen = useDrawerFocus(selectedId);
 const selected = computed(
@@ -158,6 +159,8 @@ function accountValue(account: Account) {
 function select(account: Account) {
   if (saving.value || deleting.value || syncing.value) return;
   selectedId.value = account.id;
+  if (failedSaveTarget.value === account.id) return;
+  failedSaveTarget.value = null;
   name.value = account.displayName;
   memberId.value = account.memberId == null ? '' : String(account.memberId);
   active.value = account.isActive;
@@ -172,7 +175,7 @@ let loadVersion = 0;
 async function load(createdAccountId?: number) {
   const version = ++loadVersion;
   loading.value = true;
-  error.value = '';
+  if (failedSaveTarget.value == null) error.value = '';
   try {
     const [accountResult, memberResult] = await Promise.all([getAccounts(), getMembers()]);
     if (version !== loadVersion) return;
@@ -181,7 +184,12 @@ async function load(createdAccountId?: number) {
     members.value = memberResult.members.filter((member) => member.isActive);
     const created = accounts.value.find((account) => account.id === createdAccountId);
     if (created) select(created);
-    else if (window.innerWidth > 1120 && selectedId.value == null && accounts.value[0])
+    else if (
+      window.innerWidth > 1120 &&
+      selectedId.value == null &&
+      failedSaveTarget.value == null &&
+      accounts.value[0]
+    )
       select(accounts.value[0]);
   } catch {
     if (version === loadVersion) error.value = copy.value.loadError;
@@ -208,16 +216,20 @@ async function save() {
     (draft) => updateAccount(account.id, draft),
   );
   if (outcome.status === 'accepted') {
+    failedSaveTarget.value = null;
     const index = accounts.value.findIndex((item) => item.id === account.id);
     if (index !== -1) accounts.value[index] = outcome.result.account;
     if (selectedId.value === account.id) select(outcome.result.account);
-  } else if (outcome.status === 'failed')
+  } else if (outcome.status === 'failed') {
+    failedSaveTarget.value = account.id;
     error.value = outcome.error instanceof Error ? outcome.error.message : copy.value.saveError;
+  }
 }
 
 async function sync() {
   const account = selected.value;
   if (!account || syncing.value || saving.value || deleting.value) return;
+  failedSaveTarget.value = null;
   error.value = '';
   message.value = '';
   try {
@@ -229,6 +241,7 @@ async function sync() {
 async function removeAccount() {
   if (!selected.value || deleting.value || saving.value || syncing.value) return;
   deleting.value = true;
+  failedSaveTarget.value = null;
   error.value = '';
   try {
     await deleteAccount(selected.value.id, true);
@@ -272,7 +285,11 @@ onUnmounted(() => {
       >
     </div>
     <p v-if="error && !selected" class="ledger-notice" role="alert">
-      {{ error }} <button @click="load()">{{ t('retry') }}</button>
+      {{ error }}
+      <button v-if="failedSaveTarget != null" @click="selectedId = failedSaveTarget">
+        {{ language === 'he' ? 'המשך עריכה' : 'Resume editing' }}
+      </button>
+      <button v-else @click="load()">{{ t('retry') }}</button>
     </p>
     <div class="category-workspace">
       <section class="category-workspace-list" :aria-label="t('accounts')">

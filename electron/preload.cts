@@ -49,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  platform: process.platform,
   getAppVersion: () => bootstrap?.version ?? 'unknown',
   getAuthToken: () => (isTrustedDocument() ? (bootstrap?.token ?? '') : ''),
   getDataPath: () => (isTrustedDocument() ? (bootstrap?.dataPath ?? '') : ''),

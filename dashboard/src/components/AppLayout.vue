@@ -35,10 +35,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const isElectron = !!(window as unknown as Record<string, unknown>).electronAPI;
-const shortcutModifier = document.documentElement.classList.contains('platform-darwin')
-  ? '⌘'
-  : 'Ctrl+';
+const desktop = (window as typeof window & { electronAPI?: { platform?: string } }).electronAPI;
+const isElectron = !!desktop;
+const shortcutModifier = desktop?.platform === 'darwin' ? '⌘' : 'Ctrl+';
 const route = useRoute();
 const router = useRouter();
 const mainEl = ref<HTMLElement | null>(null);
@@ -48,7 +47,6 @@ const {
   lastOutcome,
   elapsedSeconds,
   otpFlow,
-  errorMessage: syncError,
   getAccountName,
   cancelLiveSession,
   dismissOutcome,
@@ -56,6 +54,8 @@ const {
 const {
   otpLabel: otpAccountName,
   otpCode,
+  otpError,
+  manualLoginError,
   otpSubmitting,
   otpDialogOpen: otpDialog,
   handleOtpSubmit,
@@ -414,7 +414,7 @@ async function exitDemo() {
             @keyup.enter="handleOtpSubmit"
           />
         </div>
-        <p v-if="syncError" class="text-sm text-destructive" role="alert">{{ syncError }}</p>
+        <p v-if="otpError" class="text-sm text-destructive" role="alert">{{ otpError }}</p>
         <DialogFooter>
           <Button
             variant="filled"
@@ -448,7 +448,9 @@ async function exitDemo() {
             }}
           </DialogDescription>
         </div>
-        <p v-if="syncError" class="text-sm text-destructive" role="alert">{{ syncError }}</p>
+        <p v-if="manualLoginError" class="text-sm text-destructive" role="alert">
+          {{ manualLoginError }}
+        </p>
         <DialogFooter>
           <Button
             variant="filled"

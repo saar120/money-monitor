@@ -783,13 +783,14 @@ function onKeys(event: KeyboardEvent) {
     return;
   if (
     (event.metaKey || event.ctrlKey) &&
-    event.key === 'f' &&
+    (event.key.toLowerCase() === 'f' || event.code === 'KeyF') &&
     !event.altKey &&
     !event.shiftKey &&
     !document.querySelector('[role="dialog"], [role="alertdialog"]')
   ) {
     event.preventDefault();
     filterOpen.value = false;
+    searchInput.value?.focus();
     searchInput.value?.select();
     return;
   }
@@ -975,7 +976,7 @@ watch(search, () => {
           <div>
             <span>{{ t('netCashFlow') }}</span
             ><strong dir="ltr">{{
-              entry
+              entry && !loading
                 ? `${entry.income - entry.expense < 0 ? '−' : ''}${formatAmount(entry.income - entry.expense, entry.currency)}`
                 : '—'
             }}</strong>
@@ -1892,7 +1893,7 @@ watch(search, () => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 10px;
+  margin-bottom: 10px;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--separator));
   border-radius: 10px;

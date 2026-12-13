@@ -957,7 +957,7 @@ html[dir='rtl'] .lucide-arrow-left {
 }
 .attention-row > svg:last-child {
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--text-tertiary);
 }
 .attention-row > span {

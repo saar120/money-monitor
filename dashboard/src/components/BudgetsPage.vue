@@ -183,9 +183,10 @@ const canSave = computed(
     Number.isFinite(Number(formAmount.value)) &&
     Number(formAmount.value) > 0 &&
     formCategoryNames.value.length > 0 &&
-    Number.isInteger(formAlertThreshold.value) &&
-    formAlertThreshold.value >= 0 &&
-    formAlertThreshold.value <= 100,
+    (!formAlertEnabled.value ||
+      (Number.isInteger(formAlertThreshold.value) &&
+        formAlertThreshold.value >= 0 &&
+        formAlertThreshold.value <= 100)),
 );
 function openCreate() {
   if (saving.value || deleting.value) return;
@@ -238,7 +239,9 @@ async function saveBudget() {
       amount,
       period: formPeriod.value,
       categoryNames: [...formCategoryNames.value],
-      alertThreshold: formAlertThreshold.value,
+      alertThreshold: formAlertEnabled.value
+        ? formAlertThreshold.value
+        : (editingBudget.value?.alertThreshold ?? 80),
       alertEnabled: formAlertEnabled.value,
       color: formColor.value,
     },
