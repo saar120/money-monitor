@@ -174,7 +174,23 @@ const alertCount = computed(
 
 // ── Dialog ──
 
+const formError = ref('');
+const canSave = computed(
+  () =>
+    !saving.value &&
+    !!formName.value.trim() &&
+    formName.value.trim().length <= 100 &&
+    Number.isFinite(Number(formAmount.value)) &&
+    Number(formAmount.value) > 0 &&
+    formCategoryNames.value.length > 0 &&
+    (!formAlertEnabled.value ||
+      (Number.isInteger(formAlertThreshold.value) &&
+        formAlertThreshold.value >= 0 &&
+        formAlertThreshold.value <= 100)),
+);
 function openCreate() {
+  if (saving.value || deleting.value) return;
+  formError.value = '';
   editingBudget.value = null;
   formName.value = '';
   formAmount.value = '';
@@ -189,6 +205,7 @@ function openCreate() {
 
 function openEdit(budget: Budget) {
   if (saving.value || deleting.value) return;
+  formError.value = '';
   editingBudget.value = budget;
   formName.value = budget.name;
   formAmount.value = budget.amount;
@@ -212,16 +229,19 @@ function toggleCategory(name: string) {
 
 async function saveBudget() {
   const amount = Number(formAmount.value);
-  if (saving.value || !formName.value || !amount || formCategoryNames.value.length === 0) return;
+  if (!canSave.value) return;
+  formError.value = '';
   const target = editingBudget.value?.id;
   const outcome = await budgetOperation.run(
     target ?? 'new',
     {
-      name: formName.value,
+      name: formName.value.trim(),
       amount,
       period: formPeriod.value,
       categoryNames: [...formCategoryNames.value],
-      alertThreshold: formAlertThreshold.value,
+      alertThreshold: formAlertEnabled.value
+        ? formAlertThreshold.value
+        : (editingBudget.value?.alertThreshold ?? 80),
       alertEnabled: formAlertEnabled.value,
       color: formColor.value,
     },
@@ -231,7 +251,10 @@ async function saveBudget() {
     showDialog.value = false;
     void loadData();
   } else if (outcome.status === 'failed')
-    error.value = outcome.error instanceof Error ? outcome.error.message : 'Failed to save budget';
+    formError.value =
+      language.value === 'he'
+        ? 'לא ניתן לשמור את התקציב. נסו שוב.'
+        : 'Could not save the budget. Try again.';
 }
 
 const deleteOpen = ref(false);
@@ -372,7 +395,7 @@ function progressColor(percentage: number, neutral = false): string {
           </div>
           <div class="h-1 rounded-full bg-separator/30 overflow-hidden mt-2">
             <div
-              class="h-full rounded-full transition-all duration-500"
+              class="h-full rounded-full transition-[width,background-color] duration-300"
               :style="{
                 width: `${Math.min(activePct, 100)}%`,
                 backgroundColor: progressColor(activePct),
@@ -400,8 +423,8 @@ function progressColor(percentage: number, neutral = false): string {
       </div>
 
       <!-- Budget list -->
-      <section class="budget-list">
-        <div class="divide-y divide-separator/40">
+      <section class="workspace-surface budget-list">
+        <div class="budget-rows">
           <div v-for="p in activeBudgets" :key="p.budget.id" class="budget-ledger-row group">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-2.5 min-w-0">
               <div class="flex items-center gap-2.5 min-w-0">
@@ -453,9 +476,9 @@ function progressColor(percentage: number, neutral = false): string {
               </div>
             </div>
             <div class="flex items-center gap-3 mb-2">
-              <div class="flex-1 h-1.5 rounded-full bg-separator/25 overflow-hidden">
+              <div class="flex-1 h-1.5 rounded-full bg-bg-tertiary overflow-hidden">
                 <div
-                  class="h-full rounded-full transition-all duration-500"
+                  class="h-full rounded-full transition-[width,background-color] duration-300"
                   :style="{
                     width: `${Math.min(p.percentage, 100)}%`,
                     backgroundColor: progressColor(p.percentage),
@@ -507,13 +530,16 @@ function progressColor(percentage: number, neutral = false): string {
     </div>
 
     <!-- Create/Edit Dialog -->
-    <Dialog v-model:open="showDialog">
-      <DialogContent class="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <Dialog :open="showDialog" @update:open="if (!saving) showDialog = $event;">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{{ editingBudget ? t('editBudget') : t('newBudget') }}</DialogTitle>
         </DialogHeader>
 
-        <div class="space-y-5">
+        <div class="space-y-5" :inert="saving">
           <!-- Name + Color row -->
           <div class="flex flex-wrap gap-3 items-end">
             <div class="flex-1 min-w-0">
@@ -666,13 +692,12 @@ function progressColor(percentage: number, neutral = false): string {
           </div>
         </div>
 
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <DialogFooter>
-          <Button variant="secondary" @click="showDialog = false">{{ t('cancel') }}</Button>
-          <Button
-            variant="filled"
-            :disabled="saving || !formName || !Number(formAmount) || formCategoryNames.length === 0"
-            @click="saveBudget"
-          >
+          <Button variant="secondary" :disabled="saving" @click="showDialog = false">{{
+            t('cancel')
+          }}</Button>
+          <Button variant="filled" :disabled="!canSave" @click="saveBudget">
             {{ saving ? t('saving') : editingBudget ? t('saveChanges') : t('createBudget') }}
           </Button>
         </DialogFooter>
@@ -704,10 +729,10 @@ function progressColor(percentage: number, neutral = false): string {
   padding-inline-end: 24px;
   border: 0;
 }
-.budget-list {
-  border-bottom: 1px solid var(--separator);
-}
 .budget-ledger-row {
-  padding: 20px 0;
+  padding: 16px 20px 20px;
+}
+.budget-ledger-row + .budget-ledger-row {
+  border-top: 1px solid var(--separator);
 }
 </style>

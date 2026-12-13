@@ -768,7 +768,7 @@ onUnmounted(() => {
   text-align: end;
 }
 .review-list td {
-  height: 38px;
+  height: 44px;
   padding: 0 16px;
   border-bottom: 1px solid color-mix(in srgb, var(--separator) 55%, transparent);
   font-size: 13px;
@@ -778,10 +778,11 @@ onUnmounted(() => {
 .review-list tr:last-child td {
   border: 0;
 }
-.review-list tr {
+.review-list tbody tr {
   cursor: pointer;
+  transition: background-color 110ms ease-out;
 }
-.review-list tr:hover {
+.review-list tbody tr:hover {
   background: var(--row-hover);
 }
 .review-list tr.selected,
@@ -865,6 +866,11 @@ onUnmounted(() => {
   opacity: 0.4;
 }
 .review-inspector {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - var(--banner-height) - 136px);
+  display: flex;
+  flex-direction: column;
   flex: 0 0 344px;
   min-width: 0;
   overflow: hidden;
@@ -873,7 +879,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 14px 14px 20px;
+  padding: 16px var(--panel-padding);
 }
 .review-inspector-head h3 {
   font-size: 13px;
@@ -906,7 +912,10 @@ onUnmounted(() => {
   color: var(--text-secondary);
 }
 .review-inspector-body {
-  padding: 0 20px 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--panel-padding) var(--panel-padding);
 }
 .review-inspector-body h4 {
   display: flex;
@@ -1025,7 +1034,8 @@ onUnmounted(() => {
 .review-inspector-footer {
   display: flex;
   gap: 10px;
-  padding: 6px 20px 20px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--separator);
 }
 .review-inspector-footer .review-confirm {
   flex: 1;
@@ -1043,7 +1053,7 @@ onUnmounted(() => {
     inset-block: 88px 24px;
     inset-inline-end: 24px;
     width: 344px;
-    overflow: auto;
+    max-height: none;
     box-shadow: var(--shadow-lg);
   }
   .review-backdrop {

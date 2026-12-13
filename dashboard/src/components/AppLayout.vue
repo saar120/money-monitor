@@ -29,12 +29,15 @@ import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const isElectron = !!(window as unknown as Record<string, unknown>).electronAPI;
+const desktop = (window as typeof window & { electronAPI?: { platform?: string } }).electronAPI;
+const isElectron = !!desktop;
+const shortcutModifier = desktop?.platform === 'darwin' ? '⌘' : 'Ctrl+';
 const route = useRoute();
 const router = useRouter();
 const mainEl = ref<HTMLElement | null>(null);
@@ -51,6 +54,8 @@ const {
 const {
   otpLabel: otpAccountName,
   otpCode,
+  otpError,
+  manualLoginError,
   otpSubmitting,
   otpDialogOpen: otpDialog,
   handleOtpSubmit,
@@ -188,12 +193,18 @@ const pageTitle = computed(() => {
 });
 const activityWorkspace = computed(() => route.path === '/transactions');
 function isActive(path: string) {
+  if (path === '/explore' && route.path === '/cash-flow') return true;
   return path === '/'
     ? route.path === '/'
     : route.path === path || route.path.startsWith(`${path}/`);
 }
 function onShortcut(event: KeyboardEvent) {
-  if (!isElectron) return;
+  if (
+    !isElectron ||
+    event.defaultPrevented ||
+    document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]')
+  )
+    return;
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
   if (
     event.target instanceof HTMLElement &&
@@ -205,7 +216,9 @@ function onShortcut(event: KeyboardEvent) {
   event.preventDefault();
   router.push(target.path);
 }
-const removeAfterEach = router.afterEach(() => mainEl.value?.scrollTo(0, 0));
+const removeAfterEach = router.afterEach((to, from, failure) => {
+  if (!failure && to.path !== from.path) mainEl.value?.scrollTo(0, 0);
+});
 onUnmounted(() => {
   removeAfterEach();
   window.removeEventListener('keydown', onShortcut);
@@ -256,7 +269,9 @@ async function exitDemo() {
           >
             <component :is="item.icon" :size="17" :stroke-width="1.65" />
             <span>{{ t(item.label) }}</span
-            ><kbd>{{ item.shortcut }}</kbd>
+            ><kbd v-if="isElectron" aria-hidden="true"
+              >{{ shortcutModifier }}{{ item.shortcut }}</kbd
+            >
           </RouterLink>
         </div>
         <div class="nav-group secondary-nav" role="group" :aria-label="t('planning')">
@@ -378,19 +393,20 @@ async function exitDemo() {
     </div>
 
     <Dialog v-model:open="otpDialog">
-      <DialogContent>
+      <DialogContent :aria-describedby="undefined">
         <DialogHeader>
           <DialogTitle>
             {{
               language === 'he'
                 ? `קוד אימות — ${otpAccountName}`
-                : `OTP Required — ${otpAccountName}`
+                : `Verification code — ${otpAccountName}`
             }}
           </DialogTitle>
         </DialogHeader>
         <div class="space-y-4 py-2">
           <Input
             v-model="otpCode"
+            :disabled="otpSubmitting"
             :aria-label="language === 'he' ? 'קוד אימות' : 'Verification code'"
             inputmode="numeric"
             autocomplete="one-time-code"
@@ -398,8 +414,13 @@ async function exitDemo() {
             @keyup.enter="handleOtpSubmit"
           />
         </div>
+        <p v-if="otpError" class="text-sm text-destructive" role="alert">{{ otpError }}</p>
         <DialogFooter>
-          <Button variant="filled" :disabled="otpSubmitting || !otpCode" @click="handleOtpSubmit">
+          <Button
+            variant="filled"
+            :disabled="otpSubmitting || !otpCode.trim()"
+            @click="handleOtpSubmit"
+          >
             <Loader2 v-if="otpSubmitting" class="mr-2 h-4 w-4 animate-spin" />
             {{ language === 'he' ? 'אישור' : 'Submit' }}
           </Button>
@@ -414,19 +435,22 @@ async function exitDemo() {
             {{
               language === 'he'
                 ? `כניסה ידנית — ${manualLoginAccountName}`
-                : `Manual Login — ${manualLoginAccountName}`
+                : `Sign in — ${manualLoginAccountName}`
             }}
           </DialogTitle>
         </DialogHeader>
         <div class="py-2">
-          <p class="text-[14px] text-text-secondary">
+          <DialogDescription class="text-[14px] text-text-secondary">
             {{
               language === 'he'
                 ? 'השלימו את ההתחברות בחלון הדפדפן שנפתח ולחצו על סיום.'
                 : 'Complete sign-in in the open browser window, then click Done.'
             }}
-          </p>
+          </DialogDescription>
         </div>
+        <p v-if="manualLoginError" class="text-sm text-destructive" role="alert">
+          {{ manualLoginError }}
+        </p>
         <DialogFooter>
           <Button
             variant="filled"

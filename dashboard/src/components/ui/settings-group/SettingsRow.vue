@@ -19,7 +19,7 @@ provide(settingsFieldKey, { labelId, descriptionId });
   <div
     :class="
       cn(
-        'py-5 flex gap-6',
+        'py-4 flex gap-3 sm:gap-6',
         vertical
           ? 'flex-col'
           : 'flex-col items-start sm:flex-row sm:items-center sm:justify-between',

@@ -1074,7 +1074,10 @@ async function confirmDeleteMovement() {
 
     <!-- Holding Dialog -->
     <Dialog v-model:open="showHoldingDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{{ editingHolding ? 'Edit Holding' : 'Add Holding' }}</DialogTitle>
         </DialogHeader>
@@ -1183,7 +1186,10 @@ async function confirmDeleteMovement() {
 
     <!-- Movement Dialog -->
     <Dialog v-model:open="showMovementDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Record Movement</DialogTitle>
         </DialogHeader>

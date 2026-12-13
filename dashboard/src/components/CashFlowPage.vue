@@ -118,7 +118,8 @@ const totals = computed(() => {
 });
 function chooseRange(count: 3 | 6 | 12) {
   range.value = count;
-  selectedMonth.value = initial.value;
+  if (!series.value.some((row) => row.month === selectedMonth.value))
+    selectedMonth.value = initial.value;
 }
 </script>
 
@@ -149,7 +150,7 @@ function chooseRange(count: 3 | 6 | 12) {
         <div class="cashflow-trend-summary">
           <span>{{ monthLabel(selected.month) }}</span>
           <strong :class="net >= 0 ? 'is-positive' : 'is-warning'"
-            >{{ net < 0 ? '−' : '+' }}{{ formatCurrency(net) }}</strong
+            ><bdi dir="ltr">{{ net < 0 ? '−' : '+' }}{{ formatCurrency(net) }}</bdi></strong
           >
           <small v-if="delta !== null"
             >{{ formatCurrency(delta) }} {{ delta >= 0 ? t('better') : t('worse') }}
@@ -161,42 +162,44 @@ function chooseRange(count: 3 | 6 | 12) {
           >
           <small v-else>{{ t('postedIncomeMinusSpending') }}</small>
         </div>
-        <p v-if="loading" class="cashflow-loading">{{ t('loadingCashFlow') }}</p>
-        <div v-else class="cashflow-pairs">
-          <button
-            v-for="row in series"
-            :key="row.month"
-            type="button"
-            class="cashflow-pair-group"
-            :class="{ selected: selected.month === row.month }"
-            :aria-pressed="selected.month === row.month"
-            :aria-label="`${monthLabel(row.month)}: ${t('income')} ${formatCurrency(row.income)}, ${t('spending')} ${formatCurrency(row.expense)}`"
-            @click="selectedMonth = row.month"
-          >
-            <span class="cashflow-pair">
-              <span
-                class="cashflow-income"
-                :style="{ height: `${Math.max(3, (row.income / max) * 100)}%` }" /><span
-                class="cashflow-expense"
-                :style="{ height: `${Math.max(3, (row.expense / max) * 100)}%` }"
-            /></span>
-            <span class="cashflow-month-label">{{
-              monthLabel(row.month, 'short').split(' ')[0]
-            }}</span>
-          </button>
-        </div>
-        <div class="cashflow-legend">
-          <span><i class="cashflow-income" /> {{ t('postedIncome') }}</span
-          ><span><i class="cashflow-expense" /> {{ t('postedSpending') }}</span>
-        </div>
-        <div class="cashflow-selected">
-          <div>
-            <span>{{ t('income') }}</span
-            ><strong>{{ formatCurrency(selected.income) }}</strong>
+        <div class="workspace-surface cashflow-chart">
+          <p v-if="loading" class="cashflow-loading">{{ t('loadingCashFlow') }}</p>
+          <div v-else class="cashflow-pairs">
+            <button
+              v-for="row in series"
+              :key="row.month"
+              type="button"
+              class="cashflow-pair-group"
+              :class="{ selected: selected.month === row.month }"
+              :aria-pressed="selected.month === row.month"
+              :aria-label="`${monthLabel(row.month)}: ${t('income')} ${formatCurrency(row.income)}, ${t('spending')} ${formatCurrency(row.expense)}`"
+              @click="selectedMonth = row.month"
+            >
+              <span class="cashflow-pair">
+                <span
+                  class="cashflow-income"
+                  :style="{ height: `${Math.max(3, (row.income / max) * 100)}%` }" /><span
+                  class="cashflow-expense"
+                  :style="{ height: `${Math.max(3, (row.expense / max) * 100)}%` }"
+              /></span>
+              <span class="cashflow-month-label">{{
+                monthLabel(row.month, 'short').split(' ')[0]
+              }}</span>
+            </button>
           </div>
-          <div>
-            <span>{{ t('spending') }}</span
-            ><strong>{{ formatCurrency(selected.expense) }}</strong>
+          <div class="cashflow-legend">
+            <span><i class="cashflow-income" /> {{ t('postedIncome') }}</span
+            ><span><i class="cashflow-expense" /> {{ t('postedSpending') }}</span>
+          </div>
+          <div class="cashflow-selected">
+            <div>
+              <span>{{ t('income') }}</span
+              ><strong>{{ formatCurrency(selected.income) }}</strong>
+            </div>
+            <div>
+              <span>{{ t('spending') }}</span
+              ><strong>{{ formatCurrency(selected.expense) }}</strong>
+            </div>
           </div>
         </div>
       </section>
@@ -205,13 +208,17 @@ function chooseRange(count: 3 | 6 | 12) {
         <div>
           <span>{{ t('netCashFlow') }}</span
           ><strong :class="totals.net >= 0 ? 'is-positive' : 'is-warning'"
-            >{{ totals.net < 0 ? '−' : '+' }}{{ formatCurrency(totals.net) }}</strong
+            ><bdi dir="ltr"
+              >{{ totals.net < 0 ? '−' : '+' }}{{ formatCurrency(totals.net) }}</bdi
+            ></strong
           >
         </div>
         <div>
           <span>{{ t('monthlyAverage') }}</span
           ><strong :class="totals.average >= 0 ? 'is-positive' : 'is-warning'"
-            >{{ totals.average < 0 ? '−' : '+' }}{{ formatCurrency(totals.average) }}</strong
+            ><bdi dir="ltr"
+              >{{ totals.average < 0 ? '−' : '+' }}{{ formatCurrency(totals.average) }}</bdi
+            ></strong
           >
         </div>
         <div>

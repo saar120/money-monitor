@@ -1,12 +1,12 @@
-import { computed, ref, onScopeDispose } from 'vue';
+import { computed, ref } from 'vue';
 import { submitOtp, confirmManualLogin, getScrapeSessions } from '../api/client';
 export interface OtpFlowOptions {
-  onError?: (message: string) => void;
-  onOtpComplete?: () => void;
-  onManualLoginComplete?: () => void;
+  onOtpComplete?: (accountId: number, sessionId?: number) => void;
+  onManualLoginComplete?: (accountId: number, sessionId?: number) => void;
 }
 type Challenge = {
   kind: 'input' | 'submitting';
+  error?: string;
   accountId: number;
   label: string;
   challengeId: string;
@@ -17,11 +17,6 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
   const manual = ref<Challenge | null>(null);
   const otpCode = ref('');
   let generation = 0;
-  let disposed = false;
-  onScopeDispose(() => {
-    disposed = true;
-    generation++;
-  });
   function dismissOtpDialog() {
     generation++;
     otp.value = null;
@@ -56,15 +51,16 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     const challenge = otp.value;
     if (!challenge || challenge.kind === 'submitting' || !otpCode.value.trim()) return;
     challenge.kind = 'submitting';
+    challenge.error = undefined;
     try {
       await submitOtp(challenge.accountId, otpCode.value.trim(), challenge.challengeId);
-      if (otp.value?.challengeId !== challenge.challengeId) return;
+      if (otp.value !== challenge) return;
       dismissOtpDialog();
-      options.onOtpComplete?.();
+      options.onOtpComplete?.(challenge.accountId, challenge.sessionId);
     } catch (cause) {
-      if (otp.value?.challengeId === challenge.challengeId) {
+      if (otp.value === challenge) {
         challenge.kind = 'input';
-        options.onError?.(cause instanceof Error ? cause.message : 'OTP failed');
+        challenge.error = cause instanceof Error ? cause.message : 'OTP failed';
       }
     }
   }
@@ -72,15 +68,16 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     const challenge = manual.value;
     if (!challenge || challenge.kind === 'submitting') return;
     challenge.kind = 'submitting';
+    challenge.error = undefined;
     try {
       await confirmManualLogin(challenge.accountId, challenge.challengeId);
-      if (manual.value?.challengeId !== challenge.challengeId) return;
+      if (manual.value !== challenge) return;
       dismissManualLoginDialog();
-      options.onManualLoginComplete?.();
+      options.onManualLoginComplete?.(challenge.accountId, challenge.sessionId);
     } catch (cause) {
-      if (manual.value?.challengeId === challenge.challengeId) {
+      if (manual.value === challenge) {
         challenge.kind = 'input';
-        options.onError?.(cause instanceof Error ? cause.message : 'Confirmation failed');
+        challenge.error = cause instanceof Error ? cause.message : 'Confirmation failed';
       }
     }
   }
@@ -92,7 +89,7 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
     const version = generation;
     try {
       const { challenges } = await getScrapeSessions({ limit: 1 });
-      if (disposed || version !== generation || !challenges) return;
+      if (version !== generation || !challenges) return;
       if (
         otp.value &&
         !challenges.otp.some((value) => value.challengeId === otp.value?.challengeId)
@@ -119,6 +116,8 @@ export function useOtpFlow(options: OtpFlowOptions = {}) {
   return {
     rehydrate,
     otpCode,
+    otpError: computed(() => otp.value?.error),
+    manualLoginError: computed(() => manual.value?.error),
     otpAccountId: computed(() => otp.value?.accountId ?? null),
     otpLabel: computed(() => otp.value?.label ?? ''),
     otpSubmitting: computed(() => otp.value?.kind === 'submitting'),

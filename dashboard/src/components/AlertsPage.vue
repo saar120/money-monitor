@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { CheckCircle, AlertCircle, RotateCcw, SendHorizonal } from 'lucide-vue-next';
-import { language } from '@/lib/language';
+import { language, t } from '@/lib/language';
 const copy = computed(() =>
   language.value === 'he'
     ? {
@@ -61,14 +61,13 @@ const copy = computed(() =>
 );
 
 const loading = ref(true);
+const loadFailed = ref(false);
 const operation = useFormOperation();
 const saving = operation.pending;
 const error = ref('');
 const success = ref('');
-const testSending = computed(
-  () =>
-    operation.state.value.phase === 'submitting' &&
-    operation.state.value.operation.target === 'test',
+const pendingAction = computed(() =>
+  operation.state.value.phase === 'submitting' ? operation.state.value.operation.target : null,
 );
 let successTimer: ReturnType<typeof setTimeout> | undefined;
 let alive = true;
@@ -92,20 +91,24 @@ const settings = ref<AlertSettings>({
   reportScrapeErrors: true,
 });
 
-onMounted(async () => {
+onMounted(load);
+async function load() {
+  loading.value = true;
+  loadFailed.value = false;
+  error.value = '';
   try {
     const data = await getAlertSettings();
     if (!alive) return;
     settings.value = data;
-  } catch (e: unknown) {
-    error.value = (e instanceof Error ? e.message : '') || 'Failed to load alert settings';
+  } catch {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }
-});
+}
 
 async function save() {
-  if (saving.value) return;
+  if (saving.value || loading.value || loadFailed.value) return;
   clearTimeout(successTimer);
   error.value = '';
   success.value = '';
@@ -122,7 +125,7 @@ async function save() {
 }
 
 async function reset() {
-  if (saving.value) return;
+  if (saving.value || loading.value || loadFailed.value) return;
   clearTimeout(successTimer);
   error.value = '';
   success.value = '';
@@ -139,7 +142,7 @@ async function reset() {
 }
 
 async function testAlert() {
-  if (saving.value) return;
+  if (saving.value || loading.value || loadFailed.value) return;
   clearTimeout(successTimer);
   error.value = '';
   success.value = '';
@@ -157,7 +160,7 @@ async function testAlert() {
 
 <template>
   <div class="alerts-page w-full min-w-0 space-y-7 pb-6">
-    <Teleport to="#toolbar-actions">
+    <Teleport v-if="!loading && !loadFailed" to="#toolbar-actions">
       <div class="flex flex-wrap items-center gap-2">
         <div v-if="success" class="flex items-center gap-1.5 text-[14px] text-success">
           <CheckCircle class="h-3.5 w-3.5" />
@@ -171,20 +174,23 @@ async function testAlert() {
           <RotateCcw class="h-3 w-3 mr-1.5" />
           {{ copy.reset }}
         </Button>
-        <Button variant="secondary" size="sm" :disabled="testSending" @click="testAlert">
+        <Button variant="secondary" size="sm" :disabled="saving" @click="testAlert">
           <SendHorizonal class="h-3 w-3 mr-1.5" />
-          {{ testSending ? copy.sending : copy.test }}
+          {{ pendingAction === 'test' ? copy.sending : copy.test }}
         </Button>
         <Button variant="filled" size="sm" :disabled="saving" @click="save">
-          {{ saving ? copy.saving : copy.save }}
+          {{ pendingAction === 'save' ? copy.saving : copy.save }}
         </Button>
       </div>
     </Teleport>
 
-    <template v-if="!loading">
+    <p v-if="loadFailed" class="ledger-notice" role="alert">
+      {{ t('couldNotLoad') }} <button @click="load">{{ t('retry') }}</button>
+    </p>
+    <template v-else-if="!loading">
       <SettingsGroup>
         <SettingsRow :label="copy.enabled" :description="copy.enabledHint">
-          <Switch v-model="settings.enabled" />
+          <Switch v-model="settings.enabled" :disabled="saving" />
         </SettingsRow>
       </SettingsGroup>
 
@@ -196,7 +202,7 @@ async function testAlert() {
         <SettingsRow :label="copy.largeCharge">
           <Input
             v-model.number="settings.largeChargeThreshold"
-            :disabled="!settings.enabled"
+            :disabled="saving || !settings.enabled"
             type="number"
             class="w-28"
             min="0"
@@ -205,7 +211,7 @@ async function testAlert() {
         <SettingsRow :label="copy.unusual">
           <Input
             v-model.number="settings.unusualSpendingPercent"
-            :disabled="!settings.enabled"
+            :disabled="saving || !settings.enabled"
             type="number"
             class="w-28"
             min="10"
@@ -213,7 +219,7 @@ async function testAlert() {
           />
         </SettingsRow>
         <SettingsRow :label="copy.errors">
-          <Switch v-model="settings.reportScrapeErrors" :disabled="!settings.enabled" />
+          <Switch v-model="settings.reportScrapeErrors" :disabled="saving || !settings.enabled" />
         </SettingsRow>
       </SettingsGroup>
 
@@ -223,12 +229,15 @@ async function testAlert() {
         :class="{ 'opacity-50 pointer-events-none': !settings.enabled }"
       >
         <SettingsRow :label="copy.monthlyEnabled">
-          <Switch v-model="settings.monthlySummary.enabled" :disabled="!settings.enabled" />
+          <Switch
+            v-model="settings.monthlySummary.enabled"
+            :disabled="saving || !settings.enabled"
+          />
         </SettingsRow>
         <SettingsRow v-if="settings.monthlySummary.enabled" :label="copy.day">
           <Input
             v-model.number="settings.monthlySummary.dayOfMonth"
-            :disabled="!settings.enabled"
+            :disabled="saving || !settings.enabled"
             type="number"
             class="w-28"
             min="1"
@@ -248,10 +257,6 @@ async function testAlert() {
 <style scoped>
 .alerts-page {
   line-height: 1.6;
-}
-/* The page toolbar already draws the rule above the first group. */
-.alerts-page > :deep(:first-child > :last-child) {
-  border-top: 0;
 }
 .alerts-page :deep(input) {
   min-height: var(--control-height);

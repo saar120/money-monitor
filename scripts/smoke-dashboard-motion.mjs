@@ -68,6 +68,17 @@ try {
     const edits = new Map();
     let patchDelay = 0;
     let patchFails = false;
+    let delayAugust = false;
+    const intercepted = Promise.withResolvers();
+    const august = Promise.withResolvers();
+    const isAugustTotal = (req) => {
+      const url = new URL(req.url());
+      return (
+        url.pathname === '/api/transactions/summary' &&
+        url.searchParams.get('groupBy') === 'cashflow' &&
+        url.searchParams.get('startDate') === '2026-08-01'
+      );
+    };
     page.on('request', (req) => {
       const u = new URL(req.url());
       if (!u.pathname.startsWith('/api/')) return req.continue();
@@ -190,12 +201,59 @@ try {
           excluded: [],
         };
       else data = { count: 1, total: 25000 };
-      req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+      const respond = () =>
+        req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+      if (delayAugust && isAugustTotal(req)) {
+        intercepted.resolve();
+        return august.promise.then(respond);
+      }
+      return respond();
     });
     await page.goto(`${baseUrl}/transactions?month=2026-09`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('.proto-table tbody tr[tabindex]');
     assert.equal(await page.$eval('html', (el) => el.dataset.theme), theme);
     if (width === 1440) {
+      const firstCheck = '#proto-row-1 .proto-row-checkbox';
+      const firstTop = await page.$eval(firstCheck, (el) => el.getBoundingClientRect().top);
+      await page.click(firstCheck);
+      await page.waitForSelector('.activity-selection-bar');
+      assert.equal(
+        await page.$eval(firstCheck, (el) => el.getBoundingClientRect().top),
+        firstTop,
+        'Bulk actions do not move the selected row',
+      );
+      await page.keyboard.down('Shift');
+      await page.click('#proto-row-3 .proto-row-checkbox');
+      await page.keyboard.up('Shift');
+      assert.equal(await page.$$eval('tbody .proto-row-checkbox:checked', (els) => els.length), 3);
+      await page.click('.activity-selection-clear');
+      await page.keyboard.down('Control');
+      await page.keyboard.press('f');
+      await page.keyboard.up('Control');
+      assert(await page.evaluate(() => document.activeElement.matches('.proto-search input')));
+      for (const key of ['כ', 'F']) {
+        assert(
+          await page.evaluate((key) => {
+            document.activeElement.blur();
+            window.dispatchEvent(
+              new KeyboardEvent('keydown', {
+                key,
+                code: key === 'כ' ? 'KeyF' : '',
+                ctrlKey: true,
+                cancelable: true,
+              }),
+            );
+            return document.activeElement.matches('.proto-search input');
+          }, key),
+          'Search works across keyboard layouts and Caps Lock',
+        );
+      }
+      await page.keyboard.type('bakery');
+      await page.waitForSelector('.activity-scope');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.month-stepper-current');
+      assert.equal(await page.$eval('.proto-search input', (input) => input.value), '');
+      assert.equal(await page.$eval('.month-stepper input', (input) => input.value), '2026-09');
       const category = '.proto-fields > label [role=combobox]';
       const dateInput = '.proto-more-details input[type="date"]';
       const patched = async (entry) => {
@@ -418,6 +476,37 @@ try {
       'Previous month is visibly distinguished on the chart',
     );
     const endAmount = await page.$eval('.home-total', (el) => el.textContent);
+    if (width === 1440) {
+      delayAugust = true;
+      await page.click('.month-stepper button:first-child');
+      const deadline = setTimeout(
+        () => intercepted.reject(new Error('Missing August cash flow request')),
+        5000,
+      );
+      try {
+        await intercepted.promise;
+      } finally {
+        clearTimeout(deadline);
+      }
+      await page.click('.month-stepper button:last-child');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('input[type=month]').value === '2026-09' &&
+          document.querySelector('.home-page').getAttribute('aria-busy') === 'false',
+      );
+      const lateResponse = page.waitForResponse((r) => isAugustTotal(r.request()));
+      august.resolve();
+      await (await lateResponse).text();
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      assert.equal(
+        await page.$eval('.home-total', (el) => el.textContent),
+        endAmount,
+        'A late August response cannot overwrite September',
+      );
+      delayAugust = false;
+    }
     await page.focus('.home-chart');
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowRight');
@@ -501,6 +590,17 @@ try {
         getComputedStyle(el).viewTransitionName.startsWith('category-'),
       ),
     );
+    await page.click('.category-detail-page .comparison-range button:first-child');
+    await page.waitForFunction(
+      () => document.querySelectorAll('.category-history button').length === 3,
+    );
+    assert(
+      await page.$eval(
+        '.category-history',
+        (el) => el.firstElementChild.getBoundingClientRect().width > el.clientWidth / 4,
+      ),
+      'Three months use the full chart width',
+    );
     await page.click('.detail-back');
     await page.waitForSelector('.explore-row');
     await new Promise((r) => setTimeout(r, 750));
@@ -545,8 +645,10 @@ try {
       'Selected bar has no floating/glowing effect',
     );
     await page.click('.comparison-range button:first-child');
-    await new Promise((r) => setTimeout(r, 600));
-    assert.equal(await page.$$eval('.comparison-bars button', (els) => els.length), 3);
+    await page.waitForFunction(
+      () => document.querySelectorAll('.comparison-bars button').length === 3,
+      { timeout: 2500 },
+    );
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       'Chart fits narrow viewport',

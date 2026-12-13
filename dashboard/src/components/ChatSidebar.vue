@@ -6,6 +6,7 @@ import {
   deleteChatSession,
   type SessionMeta,
 } from '../api/client';
+import ConfirmAction from './ConfirmAction.vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { language, t } from '@/lib/language';
@@ -42,14 +43,17 @@ const errorMessage = computed(() => {
   return messages[failure.value];
 });
 
+let historyVersion = 0;
 async function loadSessions() {
+  const version = ++historyVersion;
   failure.value = null;
   try {
     const { sessions: data } = await getChatSessions();
+    if (version !== historyVersion) return;
     sessions.value = data;
     return data;
   } catch {
-    failure.value = 'load';
+    if (version === historyVersion) failure.value = 'load';
     return undefined;
   }
 }
@@ -60,6 +64,7 @@ async function handleNewChat() {
   emit('pending', true);
   try {
     const { session } = await createChatSession();
+    historyVersion++;
     sessions.value.unshift(session);
     emit('new-chat', session);
   } catch {
@@ -70,14 +75,23 @@ async function handleNewChat() {
   }
 }
 
-async function handleDelete(id: string, event: Event) {
+const deleteTarget = ref<SessionMeta | null>(null);
+function handleDelete(id: string, event: Event) {
   event.stopPropagation();
+  failure.value = null;
+  deleteTarget.value = sessions.value.find((item) => item.id === id) ?? null;
+}
+async function confirmDelete() {
+  if (!deleteTarget.value || loading.value) return;
+  const { id } = deleteTarget.value;
   loading.value = true;
   failure.value = null;
   emit('pending', true);
   try {
     await deleteChatSession(id);
+    historyVersion++;
     sessions.value = sessions.value.filter((s) => s.id !== id);
+    deleteTarget.value = null;
     emit('deleted', id);
   } catch {
     failure.value = 'delete';
@@ -123,7 +137,12 @@ defineExpose({ loadSessions });
       </Button>
     </div>
 
-    <p v-if="errorMessage" class="history-error" role="alert">{{ errorMessage }}</p>
+    <p v-if="errorMessage && !deleteTarget" class="history-error" role="alert">
+      {{ errorMessage }}
+      <button v-if="failure === 'load'" :disabled="loading || busy" @click="loadSessions">
+        {{ t('retry') }}
+      </button>
+    </p>
 
     <nav
       class="history-list flex-1 min-h-0 overflow-y-auto"
@@ -161,6 +180,20 @@ defineExpose({ loadSessions });
         {{ t('noConversations') }}
       </p>
     </nav>
+    <ConfirmAction
+      :open="!!deleteTarget"
+      :title="language === 'he' ? 'למחוק את השיחה?' : 'Delete this conversation?'"
+      :description="deleteTarget?.title ?? ''"
+      :pending="loading"
+      :error="errorMessage"
+      @update:open="
+        if (!$event) {
+          deleteTarget = null;
+          failure = null;
+        }
+      "
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
 
@@ -200,8 +233,11 @@ defineExpose({ loadSessions });
 .history-row:focus-within {
   background: var(--bg-tertiary);
 }
-.history-row-active {
-  background: var(--bg-tertiary);
+.history-row.history-row-active {
+  background: var(--selection);
+}
+.history-row-active .history-title {
+  color: var(--accent);
 }
 .history-select {
   flex: 1;

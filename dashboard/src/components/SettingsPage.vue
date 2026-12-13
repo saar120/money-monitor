@@ -103,6 +103,10 @@ function onThemeChange(value: string) {
   setThemeChoice(value as ThemeChoice);
 }
 
+function selectTab(tab: typeof activeTab.value, event: MouseEvent) {
+  activeTab.value = tab;
+  (event.currentTarget as HTMLElement).closest('.content-scroll')?.scrollTo(0, 0);
+}
 const activeTab = ref<'general' | 'connections' | 'advanced'>('general');
 const loading = ref(true);
 const settingsOperation = useFormOperation();
@@ -182,7 +186,9 @@ function markDirty(key: string) {
 }
 
 let mounted = true;
-onMounted(async () => {
+async function loadSettings() {
+  loading.value = true;
+  error.value = '';
   try {
     const [settingsData, providersData] = await Promise.all([
       getSettings(),
@@ -216,15 +222,14 @@ onMounted(async () => {
     form.value.TELEGRAM_ALLOWED_USERS = String(s.TELEGRAM_ALLOWED_USERS || '');
     form.value.AI_MAX_TURNS = String(s.AI_MAX_TURNS || '8');
     // Secret fields show redacted placeholder — left empty until user types
-  } catch (e) {
-    error.value = localized(
-      e instanceof Error ? e.message : 'Failed to load settings',
-      'לא ניתן לטעון את ההגדרות. נסו לפתוח את המסך מחדש.',
-    );
+  } catch {
+    error.value = t('couldNotLoad');
   } finally {
     loading.value = false;
   }
-
+}
+onMounted(async () => {
+  await loadSettings();
   // Auto-update listener
   if (mounted && electronAPI?.getAutoUpdateEnabled) {
     try {
@@ -486,6 +491,9 @@ async function save() {
   <div class="settings-page w-full min-w-0 mx-auto pb-8 space-y-8">
     <div v-if="loading" class="text-text-secondary">{{ sectionCopy.loading }}</div>
 
+    <p v-else-if="!data" class="ledger-notice" role="alert">
+      {{ error }} <button @click="loadSettings">{{ t('retry') }}</button>
+    </p>
     <template v-else>
       <nav class="settings-index" :aria-label="t('settings')">
         <button
@@ -494,7 +502,7 @@ async function save() {
           type="button"
           :aria-pressed="activeTab === tab"
           :data-settings-tab="tab"
-          @click="activeTab = tab"
+          @click="selectTab(tab, $event)"
         >
           {{
             tab === 'general'
@@ -1301,7 +1309,7 @@ async function save() {
     </template>
 
     <!-- Demo mode toggle -->
-    <div v-if="!loading" v-show="activeTab === 'advanced'" class="pt-4">
+    <div v-if="!loading && data" v-show="activeTab === 'advanced'" class="pt-4">
       <SettingsGroup>
         <SettingsRow
           :label="localized('Demo mode', 'מצב הדגמה')"
@@ -1323,11 +1331,7 @@ async function save() {
   line-height: 1.6;
 }
 .settings-index {
-  margin-bottom: 32px;
-}
-/* The sticky tab bar already draws the rule above the untitled first group. */
-.settings-page :deep(#settings-general > div) {
-  border-top-width: 0;
+  margin-bottom: 20px;
 }
 .settings-page :deep(input),
 .settings-page :deep(select),

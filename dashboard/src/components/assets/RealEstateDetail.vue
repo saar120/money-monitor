@@ -394,7 +394,10 @@ const chartDatasets = computed(() =>
 
     <!-- Update Value Dialog -->
     <Dialog v-model:open="showUpdateDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Update Property Value</DialogTitle>
         </DialogHeader>
@@ -428,7 +431,10 @@ const chartDatasets = computed(() =>
 
     <!-- Record Rent Dialog -->
     <Dialog v-model:open="showRentDialog">
-      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>Record Rent Income</DialogTitle>
         </DialogHeader>

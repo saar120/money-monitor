@@ -17,7 +17,7 @@ const props = defineProps<{
         {{ description }}
       </p>
     </div>
-    <div class="border-y border-separator/60 bg-bg-primary divide-y divide-separator/40">
+    <div class="workspace-surface px-4 sm:px-5 divide-y divide-separator/70">
       <slot />
     </div>
   </div>

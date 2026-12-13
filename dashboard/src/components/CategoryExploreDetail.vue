@@ -194,7 +194,8 @@ const merchantLink = (name: string) => ({
             </div>
           </div>
           <div
-            class="category-history"
+            class="workspace-surface category-history"
+            :style="{ '--history-months': range }"
             :aria-label="`${t('categorySpending')} ${range} ${t('months')}`"
           >
             <button
@@ -202,6 +203,8 @@ const merchantLink = (name: string) => ({
               :key="item.key"
               type="button"
               :class="{ selected: item.key === month }"
+              :aria-pressed="item.key === month"
+              :title="item.key + ' · ' + formatCurrency(item.total)"
               @click="month = item.key"
             >
               <span class="category-history-value"
@@ -228,7 +231,7 @@ const merchantLink = (name: string) => ({
               >{{ t('all') }} {{ transactions.length }} <ArrowRight :size="15"
             /></RouterLink>
           </div>
-          <div class="ledger-list">
+          <div class="workspace-surface ledger-list">
             <RouterLink
               v-for="item in transactions.slice(0, 8)"
               :key="item.id"
@@ -254,7 +257,7 @@ const merchantLink = (name: string) => ({
         </section>
         <aside class="explore-rail">
           <h2>{{ t('whereItWent') }}</h2>
-          <div class="ledger-list">
+          <div class="workspace-surface ledger-list">
             <RouterLink
               v-for="item in merchants"
               :key="item.name"

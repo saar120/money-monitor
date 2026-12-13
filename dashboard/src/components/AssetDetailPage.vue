@@ -97,12 +97,14 @@ const category = computed(() => (asset.value ? getAssetCategory(asset.value.type
 <style scoped>
 .asset-detail-page :deep(.asset-view) {
   display: grid;
-  gap: 32px;
+  gap: 24px;
 }
 .asset-detail-page :deep(.finance-section) {
   min-width: 0;
-  padding-block: 24px;
-  border-block-start: 1px solid var(--separator);
+  padding: clamp(12px, 2vw, 20px);
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  border-radius: var(--panel-radius);
 }
 .asset-detail-page :deep(.finance-section-heading) {
   padding: 0 0 16px;
@@ -143,5 +145,14 @@ const category = computed(() => (asset.value ? getAssetCategory(asset.value.type
 }
 .asset-detail-page :deep(.finance-ledger) {
   border-block: 1px solid var(--separator);
+}
+@media (max-width: 1199px) {
+  .asset-detail-page :deep(.finance-section-ledger :is(td, th)) {
+    padding-inline: 8px;
+  }
+  .asset-detail-page :deep(.finance-section-ledger td:first-child) {
+    min-width: 112px;
+    overflow-wrap: anywhere;
+  }
 }
 </style>

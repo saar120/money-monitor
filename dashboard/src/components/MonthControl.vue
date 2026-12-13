@@ -115,9 +115,9 @@ function choose(event: Event) {
   min-width: 220px;
   height: var(--control-height);
   padding: 0;
-  border: 0;
+  border: 1px solid var(--separator);
   border-radius: var(--control-radius);
-  background: var(--bg-secondary);
+  background: var(--surface-muted);
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
@@ -127,7 +127,7 @@ button {
   display: grid;
   place-items: center;
   width: var(--control-height);
-  height: var(--control-height);
+  height: 100%;
   border-radius: 7px;
   color: var(--text-secondary);
 }
@@ -137,7 +137,7 @@ button {
     background-color 120ms ease-out;
 }
 button:active:not(:disabled) {
-  transform: scale(0.9);
+  transform: scale(0.96);
 }
 .month-stepper-current > span {
   grid-area: 1 / 1;
@@ -146,15 +146,15 @@ button:active:not(:disabled) {
 .month-label-leave-active {
   transition:
     opacity 140ms ease-out,
-    transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .month-label-enter-from {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(10px);
 }
 .month-label-leave-to {
   opacity: 0;
-  transform: translateY(-24px);
+  transform: translateY(-10px);
 }
 button:hover {
   background: var(--bg-tertiary);
