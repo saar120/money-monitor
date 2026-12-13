@@ -9,8 +9,18 @@ import { onClickOutside } from '@vueuse/core';
 import { Button } from '@/components/ui/button';
 import { useReviewCount } from '@/composables/useReviewCount';
 import { useRoute } from 'vue-router';
-import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-vue-next';
 import {
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  StickyNote,
+  X,
+} from 'lucide-vue-next';
+import {
+  aiCategorizeTransactions,
   getAccounts,
   getCategories,
   getMembers,
@@ -75,6 +85,12 @@ const endDate = ref(
 const sortBy = ref('date');
 const sortOrder = ref<'asc' | 'desc'>('desc');
 const draftEffectiveDate = ref('');
+const draftNote = ref('');
+const checkedIds = ref<Set<number>>(new Set());
+const lastCheckedId = ref<number | null>(null);
+const bulkCategorizing = ref(false);
+const bulkManualCategory = ref('');
+const bulkBanner = ref<{ kind: 'success' | 'error'; message: string } | null>(null);
 const { reviewCount, refresh: refreshReviewCount } = useReviewCount();
 const filterElement = ref<HTMLElement | null>(null);
 const filterPosition = ref<Record<string, string>>({});
@@ -148,6 +164,7 @@ async function confirmReview() {
   // Edits that failed on this row go with the confirmation, which must not skip them.
   const patch: SavePatch = { ...failureFor(row.id)?.patch, resolve: category };
   if (dateChanged.value) patch.effectiveDate = draftEffectiveDate.value;
+  if (noteChanged.value) patch.note = draftNote.value.trim();
   await queueSave(row, patch);
 }
 const rows = ref<Transaction[]>([]);
@@ -204,7 +221,9 @@ const copy = computed(() =>
         spending: 'הוצאות בדוחות',
         details: 'פרטים',
         account: 'חשבון',
-        notes: 'הערות',
+        note: 'הערה',
+        notePlaceholder: 'הוספת הערה…',
+        bankMemo: 'הערת בנק',
         save: 'שמירה',
         saving: 'שומר…',
         saved: 'התנועה נשמרה',
@@ -212,6 +231,17 @@ const copy = computed(() =>
         loadMore: 'טעינת תנועות נוספות',
         noSelection: 'בחרו תנועה כדי לראות פרטים',
         saveFailed: 'לא ניתן לשמור את התנועה. נסו שוב.',
+        selectAll: 'בחר הכול',
+        selectAllRows: 'בחירת כל התנועות המוצגות',
+        selectRow: 'בחירת תנועה',
+        selectedCount: (count: number) => `${count} נבחרו`,
+        categorizeWithAi: 'סיווג עם AI',
+        categorizing: 'מסווג…',
+        setCategory: 'קביעת קטגוריה…',
+        clearSelection: 'ניקוי בחירה',
+        categorizedResult: (count: number) =>
+          count === 1 ? 'תנועה אחת סווגה' : `${count} תנועות סווגו`,
+        categorizeFailed: 'הסיווג נכשל. נסו שוב.',
       }
     : {
         filter: 'Filter',
@@ -219,7 +249,9 @@ const copy = computed(() =>
         spending: 'Included spending',
         details: 'Details',
         account: 'Account',
-        notes: 'Notes',
+        note: 'Note',
+        notePlaceholder: 'Add a note…',
+        bankMemo: 'Bank memo',
         save: 'Save',
         saving: 'Saving…',
         saved: 'Transaction saved',
@@ -227,6 +259,17 @@ const copy = computed(() =>
         loadMore: 'Load more transactions',
         noSelection: 'Select a transaction to see details',
         saveFailed: 'Could not save the transaction. Try again.',
+        selectAll: 'Select all',
+        selectAllRows: 'Select all loaded transactions',
+        selectRow: 'Select transaction',
+        selectedCount: (count: number) => `${count} selected`,
+        categorizeWithAi: 'Categorize with AI',
+        categorizing: 'Categorizing…',
+        setCategory: 'Set category…',
+        clearSelection: 'Clear selection',
+        categorizedResult: (count: number) =>
+          count === 1 ? '1 transaction categorized' : `${count} transactions categorized`,
+        categorizeFailed: 'Categorization failed. Try again.',
       },
 );
 
@@ -248,6 +291,139 @@ const dateChanged = computed(() => {
     draftEffectiveDate.value !== (row.effectiveDate ?? '')
   );
 });
+const noteChanged = computed(() => {
+  const row = selected.value;
+  return row != null && draftNote.value.trim() !== (row.note ?? '').trim();
+});
+const checkedCount = computed(() => checkedIds.value.size);
+const allVisibleChecked = computed(
+  () => rows.value.length > 0 && rows.value.every((row) => checkedIds.value.has(row.id)),
+);
+const someVisibleChecked = computed(
+  () => rows.value.some((row) => checkedIds.value.has(row.id)) && !allVisibleChecked.value,
+);
+function clearChecked() {
+  checkedIds.value = new Set();
+  lastCheckedId.value = null;
+}
+function toggleAllVisible() {
+  if (allVisibleChecked.value) {
+    clearChecked();
+  } else {
+    checkedIds.value = new Set(rows.value.map((row) => row.id));
+    lastCheckedId.value = null;
+  }
+}
+function toggleRowCheck(row: Transaction, event?: MouseEvent) {
+  const next = new Set(checkedIds.value);
+  const shouldCheck = !next.has(row.id);
+  if (event?.shiftKey && lastCheckedId.value != null) {
+    const start = rows.value.findIndex((item) => item.id === lastCheckedId.value);
+    const end = rows.value.findIndex((item) => item.id === row.id);
+    if (start !== -1 && end !== -1) {
+      const [from, to] = start < end ? [start, end] : [end, start];
+      for (let i = from; i <= to; i++) {
+        const id = rows.value[i]!.id;
+        if (shouldCheck) next.add(id);
+        else next.delete(id);
+      }
+      checkedIds.value = next;
+      lastCheckedId.value = row.id;
+      return;
+    }
+  }
+  if (shouldCheck) next.add(row.id);
+  else next.delete(row.id);
+  checkedIds.value = next;
+  lastCheckedId.value = row.id;
+}
+const AI_CATEGORIZE_BATCH_LIMIT = 200;
+const listContextToken = ref<string | undefined>(undefined);
+const paginationStale = ref(false);
+let listScopeVersion = 0;
+
+async function categorizeSelectedWithAi() {
+  const ids = [...checkedIds.value];
+  if (!ids.length || bulkCategorizing.value) return;
+  savePendingDetails();
+  bulkCategorizing.value = true;
+  bulkBanner.value = null;
+  const loadedRowCount = rows.value.length;
+  const startScopeVersion = listScopeVersion;
+  let totalCategorized = 0;
+  let contextToken = listContextToken.value;
+  const completedIds = new Set<number>();
+  try {
+    for (let offset = 0; offset < ids.length; offset += AI_CATEGORIZE_BATCH_LIMIT) {
+      const batch = ids.slice(offset, offset + AI_CATEGORIZE_BATCH_LIMIT);
+      const result = await aiCategorizeTransactions(batch, contextToken);
+      if (result.contextToken) contextToken = result.contextToken;
+      totalCategorized += result.categorized;
+      for (const id of batch) completedIds.add(id);
+      if (listScopeVersion === startScopeVersion) {
+        if (result.contextToken) listContextToken.value = result.contextToken;
+        const updatedMap = new Map(result.transactions.map((txn) => [txn.id, txn]));
+        rows.value = rows.value.map((row) => updatedMap.get(row.id) ?? row);
+        if (selectedId.value != null && updatedMap.has(selectedId.value)) {
+          const updated = updatedMap.get(selectedId.value)!;
+          intended.category = draftCategory.value = updated.category ?? '';
+          intended.owner = draftOwner.value = ownerValue(updated);
+          intended.included = draftIncluded.value = !updated.ignored;
+        }
+      }
+    }
+    if (listScopeVersion === startScopeVersion) clearChecked();
+    bulkBanner.value = {
+      kind: 'success',
+      message: copy.value.categorizedResult(totalCategorized),
+    };
+    void refreshReviewCount();
+    await load();
+  } catch (cause) {
+    const contextChanged =
+      cause instanceof ApiError && (cause.code === 'context_changed' || cause.status === 409);
+    const sameScope = listScopeVersion === startScopeVersion;
+    if (contextChanged) {
+      clearChecked();
+      rows.value = [];
+      listContextToken.value = undefined;
+      void load(false);
+    } else if (completedIds.size > 0) {
+      void refreshReviewCount();
+      if (sameScope) {
+        checkedIds.value = new Set(ids.filter((id) => !completedIds.has(id)));
+        paginationStale.value = true;
+        await load(false, { targetCount: Math.max(60, loadedRowCount), preserveChecked: true });
+      } else {
+        void load(false);
+      }
+    }
+    const reason =
+      !contextChanged && cause instanceof Error ? cause.message : copy.value.categorizeFailed;
+    bulkBanner.value = {
+      kind: 'error',
+      message:
+        !contextChanged && completedIds.size > 0
+          ? `${copy.value.categorizedResult(totalCategorized)} ${reason}`
+          : reason,
+    };
+  } finally {
+    bulkCategorizing.value = false;
+  }
+}
+async function applyBulkCategory(category: string) {
+  bulkManualCategory.value = '';
+  if (!category) return;
+  const targets = rows.value.filter((row) => checkedIds.value.has(row.id));
+  if (!targets.length) return;
+  bulkBanner.value = null;
+  const value = category === '__uncategorized__' ? '' : category;
+  for (const row of targets) {
+    if (selectedId.value === row.id) intended.category = draftCategory.value = value;
+    void queueSave(row, { category: value });
+  }
+  clearChecked();
+}
 const accountMap = computed(
   () => new Map(accounts.value.map((account) => [account.id, account.displayName])),
 );
@@ -278,7 +454,7 @@ const hebrewDemoCategories: Record<string, string> = {
   Clothing: 'לבוש',
 };
 function categoryLabel(value: string | null) {
-  if (!value) return t('uncategorized');
+  if (!value || value === 'uncategorized') return t('uncategorized');
   const label = categoryMap.value.get(value) ?? value;
   return language.value === 'he' ? (hebrewDemoCategories[label] ?? label) : label;
 }
@@ -332,8 +508,8 @@ function ownerValue(row: Transaction) {
 }
 function selectRow(row: Transaction) {
   if (row.id === selectedId.value) return;
-  // Leaving a row keeps a pending date rather than discarding it.
-  saveDate();
+  // Leaving a row keeps a pending date or note rather than discarding it.
+  savePendingDetails();
   selectedId.value = row.id;
   // A queued or failed edit stays on screen so Retry and later edits agree with it.
   const failed = displayPatch(autosave.draft(row.id));
@@ -341,23 +517,32 @@ function selectRow(row: Transaction) {
   intended.owner = draftOwner.value = failed.owner ?? ownerValue(row);
   intended.included = draftIncluded.value = failed.included ?? !row.ignored;
   draftEffectiveDate.value = failed.effectiveDate ?? row.effectiveDate ?? '';
+  draftNote.value = failed.note ?? row.note ?? '';
   saved.value = false;
 }
 function closeDetails() {
-  saveDate();
+  savePendingDetails();
   const id = selectedId.value;
   selectedId.value = null;
   if (id != null)
     void nextTick(() => document.getElementById(`proto-row-${id}`)?.focus({ preventScroll: true }));
 }
-async function load(append = false) {
+async function load(
+  append = false,
+  options: { targetCount?: number; preserveChecked?: boolean } = {},
+) {
   if (append && loading.value) return;
+  const pageSize = 60;
+  if (append && paginationStale.value) {
+    await load(false, { targetCount: rows.value.length + pageSize, preserveChecked: true });
+    return;
+  }
   const id = ++requestId;
   loading.value = true;
   error.value = '';
   loadFailed.value = false;
   try {
-    const filters: TransactionFilters = {
+    const baseFilters: Omit<TransactionFilters, 'limit' | 'offset'> = {
       startDate:
         startDate.value ||
         (hasDateRange.value || searching.value ? undefined : `${month.value}-01`),
@@ -384,22 +569,71 @@ async function load(append = false) {
       ownerMemberId: filterOwner.value.startsWith('member:')
         ? Number(filterOwner.value.slice(7))
         : undefined,
-      limit: 60,
-      offset: append ? rows.value.length : 0,
     };
-    const result = await getTransactions(filters);
-    if (id !== requestId) return;
-    const next = result.transactions;
+    const targetCount = append
+      ? rows.value.length + pageSize
+      : Math.max(pageSize, options.targetCount ?? pageSize);
     const seen = new Set(append ? rows.value.map((row) => row.id) : []);
-    const unique = next.filter((row) => {
-      if (seen.has(row.id)) return false;
-      seen.add(row.id);
-      return true;
-    });
-    rows.value = append ? [...rows.value, ...unique] : unique;
-    total.value = result.pagination.total;
-    ledgerTotals.value = result.totals ?? null;
-    hasMore.value = result.pagination.hasMore && (!append || unique.length > 0);
+    const collected: Transaction[] = append ? [...rows.value] : [];
+    let nextOffset = append ? rows.value.length : 0;
+    const previousContextToken = listContextToken.value;
+    let batchContextToken = append || options.preserveChecked ? previousContextToken : undefined;
+    let lastResult: Awaited<ReturnType<typeof getTransactions>> | null = null;
+    let lastAdded = 0;
+
+    while (true) {
+      const result = await getTransactions({ ...baseFilters, limit: pageSize, offset: nextOffset });
+      if (id !== requestId) return;
+      if (result.contextToken && batchContextToken && result.contextToken !== batchContextToken) {
+        rows.value = [];
+        total.value = 0;
+        ledgerTotals.value = null;
+        hasMore.value = false;
+        selectedId.value = null;
+        listContextToken.value = undefined;
+        paginationStale.value = false;
+        clearChecked();
+        loading.value = false;
+        void load(false);
+        return;
+      }
+      if (result.contextToken) batchContextToken = result.contextToken;
+      lastResult = result;
+      const unique = result.transactions.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      collected.push(...unique);
+      lastAdded = unique.length;
+      nextOffset += result.transactions.length;
+      if (
+        append ||
+        collected.length >= targetCount ||
+        !result.pagination.hasMore ||
+        result.transactions.length === 0
+      ) {
+        break;
+      }
+    }
+
+    const contextSwitched =
+      previousContextToken !== undefined &&
+      batchContextToken !== undefined &&
+      batchContextToken !== previousContextToken;
+    rows.value = collected;
+    listContextToken.value = batchContextToken;
+    paginationStale.value = false;
+    if (contextSwitched) {
+      clearChecked();
+    } else if (!append && !options.preserveChecked && checkedIds.value.size > 0) {
+      const visibleIds = new Set(rows.value.map((row) => row.id));
+      const nextChecked = new Set([...checkedIds.value].filter((rowId) => visibleIds.has(rowId)));
+      if (nextChecked.size !== checkedIds.value.size) checkedIds.value = nextChecked;
+    }
+    total.value = lastResult.pagination.total;
+    ledgerTotals.value = lastResult.totals ?? null;
+    hasMore.value = lastResult.pagination.hasMore && (!append || lastAdded > 0);
     if (!append && !rows.value.some((row) => row.id === selectedId.value)) {
       selectedId.value = null;
       const requested =
@@ -411,7 +645,7 @@ async function load(append = false) {
       requestedTransactionId.value = null;
     }
   } catch {
-    if (id === requestId) {
+    if (id === requestId && !options.preserveChecked) {
       loadFailed.value = true;
       error.value = t('couldNotLoad');
       // Rows from the previous month or filter must not pass as this one's.
@@ -432,6 +666,7 @@ type SavePatch = {
   owner?: string;
   included?: boolean;
   effectiveDate?: string;
+  note?: string;
   resolve?: string;
 };
 type SaveFailure = { row: Transaction; merchant: string; patch: SavePatch };
@@ -444,6 +679,7 @@ function commandPatch(patch: SavePatch): TransactionPatch {
   }
   if (patch.included !== undefined) fields.ignored = !patch.included;
   if (patch.effectiveDate !== undefined) fields.effectiveDate = patch.effectiveDate || null;
+  if (patch.note !== undefined) fields.note = patch.note.trim() || null;
   if (patch.resolve !== undefined) {
     fields.category = patch.resolve;
     fields.reviewed = true;
@@ -461,6 +697,7 @@ function displayPatch(patch: TransactionPatch): SavePatch {
       : {}),
     ...(patch.ignored !== undefined ? { included: !patch.ignored } : {}),
     ...(patch.effectiveDate !== undefined ? { effectiveDate: patch.effectiveDate ?? '' } : {}),
+    ...(patch.note !== undefined ? { note: patch.note ?? '' } : {}),
     ...(patch.reviewed && patch.category ? { resolve: patch.category } : {}),
   };
 }
@@ -488,6 +725,7 @@ const autosave = createActivityAutosave({
         intended.owner = draftOwner.value = ownerValue(updated);
       if (pending.ignored === undefined && draftIncluded.value === intended.included)
         intended.included = draftIncluded.value = !updated.ignored;
+      if (pending.note === undefined && !noteChanged.value) draftNote.value = updated.note ?? '';
       showSaved();
     }
     if (updated.needsReview !== previous.needsReview) void refreshReviewCount();
@@ -509,10 +747,23 @@ function failureFor(rowId: number | null) {
 function retrySave(failure: SaveFailure) {
   void autosave.retry(failure.row.id);
 }
-function saveDate() {
-  if (selected.value && dateChanged.value)
-    void queueSave(selected.value, { effectiveDate: draftEffectiveDate.value });
+function saveNote() {
+  if (selected.value && noteChanged.value)
+    void queueSave(selected.value, { note: draftNote.value.trim() });
 }
+function savePendingDetails() {
+  const row = selected.value;
+  if (!row) return;
+  const patch: SavePatch = {};
+  if (dateChanged.value) patch.effectiveDate = draftEffectiveDate.value;
+  if (noteChanged.value) patch.note = draftNote.value.trim();
+  if (Object.keys(patch).length > 0) void queueSave(row, patch);
+}
+const bulkCategoryOptions = computed(() => [
+  { value: '', label: copy.value.setCategory, disabled: true },
+  { value: '__uncategorized__', label: t('uncategorized') },
+  ...categories.value.map((item) => ({ value: item.name, label: categoryLabel(item.name) })),
+]);
 const categoryOptions = computed(() => [
   { value: '', label: t('uncategorized') },
   ...categories.value.map((item) => ({ value: item.name, label: categoryLabel(item.name) })),
@@ -546,9 +797,16 @@ function onKeys(event: KeyboardEvent) {
       filterOpen.value = false;
       return;
     }
-    // Escape cancels: a date still being typed must not move the transaction.
-    draftEffectiveDate.value = selected.value?.effectiveDate ?? '';
-    closeDetails();
+    if (selected.value) {
+      // Escape cancels: a date or note still being typed must not overwrite the transaction.
+      draftEffectiveDate.value = selected.value.effectiveDate ?? '';
+      draftNote.value = selected.value.note ?? '';
+      closeDetails();
+      return;
+    }
+    if (checkedIds.value.size > 0) {
+      clearChecked();
+    }
     return;
   }
   if (
@@ -596,7 +854,7 @@ onMounted(async () => {
   }
   await load();
 });
-onBeforeUnmount(saveDate);
+onBeforeUnmount(savePendingDetails);
 onUnmounted(() => {
   requestId++;
   window.removeEventListener('keydown', onKeys);
@@ -605,7 +863,10 @@ onUnmounted(() => {
   clearTimeout(savedTimer);
 });
 watch(month, () => {
-  saveDate();
+  listScopeVersion += 1;
+  paginationStale.value = false;
+  savePendingDetails();
+  clearChecked();
   startDate.value = endDate.value = '';
   void load();
 });
@@ -625,7 +886,10 @@ watch(
     sortOrder,
   ],
   () => {
-    saveDate();
+    listScopeVersion += 1;
+    paginationStale.value = false;
+    savePendingDetails();
+    clearChecked();
     void load();
   },
 );
@@ -642,7 +906,10 @@ watch([draftCategory, draftOwner, draftIncluded], () => {
   void queueSave(row, patch);
 });
 watch(search, () => {
-  saveDate();
+  listScopeVersion += 1;
+  paginationStale.value = false;
+  savePendingDetails();
+  clearChecked();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => void load(), 250);
 });
@@ -711,6 +978,7 @@ watch(search, () => {
                   v-model="filterCategory"
                   :options="[
                     { value: 'all', label: t('allCategories') },
+                    { value: 'uncategorized', label: t('uncategorized') },
                     ...categories.map((item) => ({
                       value: item.name,
                       label: categoryLabel(item.name),
@@ -815,6 +1083,7 @@ watch(search, () => {
           :aria-label="t('category')"
           :options="[
             { value: 'all', label: t('allCategories') },
+            { value: 'uncategorized', label: t('uncategorized') },
             ...categories.map((item) => ({ value: item.name, label: categoryLabel(item.name) })),
           ]"
         />
@@ -881,9 +1150,73 @@ watch(search, () => {
             >: {{ copy.saveFailed }}
             <button type="button" @click="retrySave(failure)">{{ t('retry') }}</button>
           </div>
+          <div
+            v-if="bulkBanner"
+            class="activity-bulk-banner"
+            :class="bulkBanner.kind"
+            :role="bulkBanner.kind === 'error' ? 'alert' : 'status'"
+          >
+            <span>{{ bulkBanner.message }}</span>
+            <button
+              type="button"
+              class="activity-bulk-dismiss"
+              :aria-label="t('cancel')"
+              @click="bulkBanner = null"
+            >
+              <X :size="15" />
+            </button>
+          </div>
+          <div
+            v-if="checkedCount > 0"
+            class="activity-selection-bar"
+            role="region"
+            :aria-label="copy.selectedCount(checkedCount)"
+          >
+            <div class="activity-selection-summary">
+              <strong>{{ copy.selectedCount(checkedCount) }}</strong>
+              <button
+                v-if="!allVisibleChecked && rows.length > 0"
+                type="button"
+                class="activity-selection-link"
+                @click="toggleAllVisible"
+              >
+                {{ copy.selectAll }}
+              </button>
+            </div>
+            <div class="activity-selection-actions">
+              <Button
+                variant="filled"
+                size="sm"
+                :disabled="bulkCategorizing"
+                @click="categorizeSelectedWithAi"
+              >
+                <Loader2 v-if="bulkCategorizing" :size="15" class="animate-spin" />
+                <Sparkles v-else :size="15" />
+                {{ bulkCategorizing ? copy.categorizing : copy.categorizeWithAi }}
+              </Button>
+              <SelectField
+                :model-value="bulkManualCategory"
+                class="activity-bulk-category"
+                :aria-label="copy.setCategory"
+                :disabled="bulkCategorizing"
+                :options="bulkCategoryOptions"
+                @update:model-value="applyBulkCategory"
+              />
+              <button
+                type="button"
+                class="activity-selection-clear"
+                :aria-label="copy.clearSelection"
+                :disabled="bulkCategorizing"
+                @click="clearChecked"
+              >
+                <X :size="16" />
+              </button>
+            </div>
+          </div>
           <div class="proto-table-scroll" tabindex="0" :aria-label="t('activity')">
             <table v-if="rows.length || !loadFailed" class="proto-table">
               <colgroup>
+                <col class="proto-check-col" />
                 <col class="proto-date-col" />
                 <col class="proto-merchant-col" />
                 <col class="proto-category-col" />
@@ -891,6 +1224,17 @@ watch(search, () => {
               </colgroup>
               <thead>
                 <tr>
+                  <th scope="col" class="proto-check-cell">
+                    <input
+                      type="checkbox"
+                      class="proto-row-checkbox"
+                      :checked="allVisibleChecked"
+                      :indeterminate.prop="someVisibleChecked"
+                      :disabled="!rows.length || bulkCategorizing"
+                      :aria-label="copy.selectAllRows"
+                      @change="toggleAllVisible"
+                    />
+                  </th>
                   <th
                     scope="col"
                     :aria-sort="
@@ -950,13 +1294,23 @@ watch(search, () => {
                   v-for="row in rows"
                   :id="`proto-row-${row.id}`"
                   :key="row.id"
-                  :class="{ selected: selectedId === row.id }"
+                  :class="{ selected: selectedId === row.id, checked: checkedIds.has(row.id) }"
                   :aria-selected="selectedId === row.id"
                   tabindex="0"
                   @click="selectRow(row)"
                   @keydown.enter.self="selectRow(row)"
                   @keydown.space.self.prevent="selectRow(row)"
                 >
+                  <td class="proto-check-cell" @click.stop>
+                    <input
+                      type="checkbox"
+                      class="proto-row-checkbox"
+                      :checked="checkedIds.has(row.id)"
+                      :disabled="bulkCategorizing"
+                      :aria-label="`${copy.selectRow}: ${normalizeMerchant(row.description)}`"
+                      @click.stop="toggleRowCheck(row, $event)"
+                    />
+                  </td>
                   <td>
                     <span class="ledger-date"
                       ><bdi dir="ltr">{{ dateLabel(row.reportingDate, true) }}</bdi
@@ -971,12 +1325,18 @@ watch(search, () => {
                     <button
                       type="button"
                       class="proto-row-open"
-                      :title="row.description"
+                      :title="row.note ? `${row.description}\n${row.note}` : row.description"
                       @click.stop="selectRow(row)"
                     >
                       <MerchantMark :description="row.description" /><bdi dir="auto">{{
                         normalizeMerchant(row.description)
                       }}</bdi>
+                      <StickyNote
+                        v-if="row.note"
+                        :size="13"
+                        class="proto-note-indicator"
+                        :aria-label="copy.note"
+                      />
                     </button>
                     <small class="proto-mobile-date"
                       ><bdi dir="ltr">{{ dateLabel(row.reportingDate) }}</bdi></small
@@ -1129,9 +1489,22 @@ watch(search, () => {
                         ]"
                     /></label>
 
+                    <label class="proto-note-field"
+                      ><span>{{ copy.note }}</span
+                      ><textarea
+                        v-model="draftNote"
+                        rows="3"
+                        maxlength="500"
+                        :placeholder="copy.notePlaceholder"
+                        @blur="saveNote"
+                        @keydown.meta.enter.prevent="saveNote"
+                        @keydown.ctrl.enter.prevent="saveNote"
+                      />
+                    </label>
+
                     <label v-if="selected.memo"
-                      ><span>{{ copy.notes }}</span
-                      ><textarea :value="selected.memo" rows="3" readonly />
+                      ><span>{{ copy.bankMemo }}</span
+                      ><textarea :value="selected.memo" rows="2" readonly />
                     </label>
                   </div>
                   <div class="activity-fact">
@@ -1167,22 +1540,25 @@ watch(search, () => {
               </p>
               <p v-if="saved" class="proto-saved" role="status">{{ copy.saved }}</p>
             </div>
-            <div v-if="selected.needsReview || dateChanged" class="proto-inspector-actions">
+            <div
+              v-if="selected.needsReview || dateChanged || noteChanged"
+              class="proto-inspector-actions"
+            >
               <Button
                 v-if="selected.needsReview"
                 variant="filled"
                 class="w-full"
-                :class="{ 'mb-2': dateChanged }"
+                :class="{ 'mb-2': dateChanged || noteChanged }"
                 :disabled="saving || !draftCategory || draftCategory === 'uncategorized'"
                 @click="confirmReview"
                 >{{ language === 'he' ? 'אישור התנועה' : 'Confirm review' }}</Button
               >
               <button
-                v-if="dateChanged"
+                v-if="dateChanged || noteChanged"
                 type="button"
                 class="proto-save"
                 :disabled="saving"
-                @click="saveDate"
+                @click="savePendingDetails"
               >
                 {{ saving ? copy.saving : copy.save }}
               </button>
@@ -1452,9 +1828,115 @@ watch(search, () => {
 }
 .proto-table {
   width: 100%;
-  min-width: 590px;
+  min-width: 630px;
   table-layout: fixed;
   border-collapse: collapse;
+}
+.proto-check-col {
+  width: 42px;
+}
+.proto-check-cell {
+  padding-inline: 12px 4px !important;
+  text-align: center !important;
+}
+.proto-row-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.proto-table tr.checked:not(.selected) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.proto-table tr.checked:not(.selected):hover {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.proto-note-indicator {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.activity-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--separator));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.activity-selection-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.activity-selection-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.activity-selection-link:hover {
+  text-decoration: underline;
+}
+.activity-selection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:deep(.activity-bulk-category) {
+  width: 168px;
+}
+.activity-selection-clear,
+.activity-bulk-dismiss {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.activity-selection-clear:hover,
+.activity-bulk-dismiss:hover {
+  background: var(--row-hover);
+  color: var(--text-primary);
+}
+.activity-bulk-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.activity-bulk-banner.success {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--separator));
+  color: var(--success);
+}
+.activity-bulk-banner.error {
+  border-color: color-mix(in srgb, var(--destructive) 35%, var(--separator));
+  color: var(--destructive);
+}
+.proto-note-field textarea {
+  resize: vertical;
+  min-height: 68px;
+  font-size: 13px;
+  line-height: 1.45;
 }
 .proto-date-col {
   width: 110px;

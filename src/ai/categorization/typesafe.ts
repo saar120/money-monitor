@@ -26,6 +26,7 @@ function transactionEvidence(
     charged_currency: transaction.chargedCurrency,
     description: transaction.description,
     ...(transaction.memo ? { memo: transaction.memo } : {}),
+    ...(transaction.note ? { user_note: transaction.note } : {}),
     transaction_type: transaction.type,
     status: transaction.status,
     ...(bankCategory ? { bank_category: bankCategory } : {}),

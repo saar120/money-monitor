@@ -8,7 +8,10 @@ import {
 } from '../__tests__/helpers/fixtures.js';
 import * as schema from '../db/schema.js';
 import { createMobilePublicIdProjector } from './mobile-public-id.js';
-import { mobileTransactionQuerySchema } from './transaction-contract.js';
+import {
+  mobileTransactionQuerySchema,
+  validateMobileTransactionListEnvelope,
+} from './transaction-contract.js';
 import { MobileTransactionCursorError } from './transaction-cursor.js';
 import { createProductionMobileTransactionPorts } from './transaction-production-ports.js';
 
@@ -415,5 +418,89 @@ describe('production mobile transaction ports', () => {
     expect(adapter.update(id, patch, context)).toEqual(accepted);
     expect(testDb.db.select().from(schema.mutationReceipts).all()).toHaveLength(1);
     expect(testDb.db.select().from(schema.transactions).get()?.resourceVersion).toBe(2);
+  });
+
+  it('saves and searches user notes while keeping bank memos private, and categorizes visible selections', async () => {
+    const testDb = database();
+    const account = insertAccount(testDb.db);
+    const category = insertCategory(testDb.db, { name: 'gifts', label: 'Gifts' });
+    const visible = insertTransaction(testDb.db, account.id, {
+      date: '2026-07-15',
+      processedDate: '2026-07-15',
+      description: 'Bit transfer',
+      memo: 'PRIVATE_MEMO_SENTINEL',
+    });
+    const future = insertTransaction(testDb.db, account.id, {
+      date: '2026-08-01',
+      processedDate: '2026-08-01',
+      description: 'Future charge',
+    });
+    const adapter = ports(testDb);
+    const visibleId = project('transaction', visible.id);
+    const futureId = project('transaction', future.id);
+
+    const noted = adapter.update(
+      visibleId,
+      {
+        commandId: '11111111-1111-4111-8111-111111111199',
+        expectedVersion: 1,
+        note: 'Birthday gift 4580123456789012',
+      },
+      { ...CONTEXT, clientId: 'synthetic-phone' },
+    );
+    expect(noted?.note).toBe('Birthday gift •••• 9012');
+    expect(adapter.list(query({ q: 'Birthday' }), CONTEXT).transactions.map((t) => t.id)).toEqual([
+      visibleId,
+    ]);
+    expect(adapter.list(query({ q: 'PRIVATE_MEMO_SENTINEL' }), CONTEXT).transactions).toEqual([]);
+
+    const seenIds: number[] = [];
+    const categorized = await adapter.categorize([visibleId, futureId], CONTEXT, async (ids) => {
+      seenIds.push(...ids);
+      testDb.sqlite
+        .prepare('UPDATE transactions SET category = ? WHERE id = ?')
+        .run(category.name, ids[0]);
+      return { categorized: ids.length };
+    });
+    expect(seenIds).toEqual([visible.id]);
+    expect(categorized.categorized).toBe(1);
+    expect(categorized.transactions).toHaveLength(1);
+    expect(categorized.transactions[0]?.category?.label).toBe('Gifts');
+
+    // Reject mobile writes whose projection would omit the note text, without mutating SQLite,
+    // while preserving read-side redaction for notes already stored by desktop.
+    const tokenLikeOrderRef = 'ORDER_'.padEnd(43, 'A');
+    expect(tokenLikeOrderRef).toHaveLength(43);
+    expect(() =>
+      adapter.update(
+        visibleId,
+        {
+          commandId: '11111111-1111-4111-8111-111111111200',
+          expectedVersion: categorized.transactions[0]!.resourceVersion,
+          note: tokenLikeOrderRef,
+        },
+        { ...CONTEXT, clientId: 'synthetic-phone' },
+      ),
+    ).toThrow(/validation_error/);
+    expect(
+      testDb.sqlite.prepare('SELECT note FROM transactions WHERE id = ?').get(visible.id),
+    ).toEqual({ note: 'Birthday gift 4580123456789012' });
+
+    testDb.sqlite
+      .prepare('UPDATE transactions SET note = ? WHERE id = ?')
+      .run(tokenLikeOrderRef, visible.id);
+    const listEnvelope = validateMobileTransactionListEnvelope({
+      data: adapter.list(query(), CONTEXT),
+      meta: {
+        apiVersion: '1',
+        generatedAt: '2026-07-16T08:00:00.000Z',
+        source: 'live',
+        server: { id: '22222222-2222-4222-8222-222222222222', protocolVersion: 1 },
+      },
+    });
+    expect(listEnvelope.success).toBe(true);
+    if (listEnvelope.success) {
+      expect(listEnvelope.data.data.transactions[0]?.note).toBeUndefined();
+    }
   });
 });

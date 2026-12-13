@@ -17,6 +17,7 @@ export type Transaction = {
   occurredAt: string;
   merchant: string;
   description?: string;
+  note?: string | null;
   amount: number;
   category: string;
   account: string;

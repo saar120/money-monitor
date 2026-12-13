@@ -538,8 +538,8 @@ export function seedDemoData(
 
     // Backfill FTS index for demo transactions
     sqlite.exec(`
-      INSERT OR IGNORE INTO transactions_fts(rowid, description, memo)
-      SELECT id, description, COALESCE(memo, '') FROM transactions
+      INSERT OR IGNORE INTO transactions_fts(rowid, description, memo, note)
+      SELECT id, description, COALESCE(memo, ''), COALESCE(note, '') FROM transactions
     `);
 
     // ─── Assets ───
@@ -687,7 +687,10 @@ export function seedDemoData(
 // ─── Helpers ───
 
 function formatDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function daysAgo(n: number): Date {

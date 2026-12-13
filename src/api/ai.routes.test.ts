@@ -5,9 +5,10 @@ import { afterAll, expect, it, vi } from 'vitest';
 import { aiRoutes } from './ai.routes.js';
 import { getSession } from '../ai/sessions.js';
 
-const { dir, chat } = vi.hoisted(() => ({
+const { dir, chat, categorizeTransactionsByIds } = vi.hoisted(() => ({
   dir: `/tmp/mm-desktop-advisor-${Math.random().toString(36).slice(2)}`,
   chat: vi.fn(),
+  categorizeTransactionsByIds: vi.fn(),
 }));
 vi.mock('../paths.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../paths.js')>()),
@@ -17,6 +18,7 @@ vi.mock('../ai/agent.js', () => ({
   chat,
   batchCategorize: vi.fn(),
   recategorize: vi.fn(),
+  categorizeTransactionsByIds,
 }));
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -93,6 +95,52 @@ it('keeps an accepted failed question and replays its terminal reply without sen
       url: `/api/ai/sessions/${id}/replies/${submissionId}`,
     });
     expect(outcome.json().reply.state).toBe('failed');
+  } finally {
+    await app.close();
+  }
+});
+
+it('recategorizes specific transaction IDs when ids are supplied', async () => {
+  categorizeTransactionsByIds.mockResolvedValue({
+    categorized: 2,
+    transactions: [
+      { id: 10, category: 'groceries' },
+      { id: 12, category: 'dining' },
+    ],
+  });
+  const app = Fastify({ logger: false });
+  await app.register(aiRoutes);
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/ai/recategorize',
+      payload: { ids: [10, 12] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(categorizeTransactionsByIds).toHaveBeenCalledWith([10, 12], undefined);
+    expect(response.json()).toEqual({
+      categorized: 2,
+      transactions: [
+        { id: 10, category: 'groceries' },
+        { id: 12, category: 'dining' },
+      ],
+    });
+
+    const contextError = Object.assign(new Error('Data context changed'), {
+      code: 'context_changed',
+    });
+    categorizeTransactionsByIds.mockRejectedValueOnce(contextError);
+    const conflict = await app.inject({
+      method: 'POST',
+      url: '/api/ai/recategorize',
+      payload: { ids: [10], contextToken: 'db-1' },
+    });
+    expect(conflict.statusCode).toBe(409);
+    expect(categorizeTransactionsByIds).toHaveBeenLastCalledWith([10], 'db-1');
+    expect(conflict.json()).toEqual({
+      error: 'Data context changed',
+      code: 'context_changed',
+    });
   } finally {
     await app.close();
   }

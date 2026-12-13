@@ -1,25 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import {
-  getAccounts,
-  getScrapeSessions,
-  triggerScrape,
-  triggerScrapeAll,
-  cancelScrapeSession,
-  type Account,
-  type ScrapeSession,
-} from '../api/client';
-import { useOtpFlow } from '../composables/useOtpFlow';
-import { useSseConnection } from '../composables/useSseConnection';
+import { getAccounts, getScrapeSessions, type Account, type ScrapeSession } from '../api/client';
+import { useLiveScrape } from '../composables/useLiveScrape';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Play,
@@ -31,6 +14,7 @@ import {
   ChevronDown,
   Landmark,
   CreditCard,
+  X,
 } from 'lucide-vue-next';
 import { formatDateTime } from '@/lib/format';
 import { language, t } from '@/lib/language';
@@ -54,12 +38,23 @@ const copy = computed(() =>
         noHistoryHint: 'סנכרנו חשבון כדי לראות כאן את העדכונים. פרטי הגישה נשארים במחשב הזה.',
         noAccounts: 'אין חשבונות פעילים לסנכרון.',
         running: 'סנכרון מתבצע',
+        starting: 'מתחיל סנכרון…',
+        categorizingStage: 'מסווג תנועות…',
+        finishingStage: 'מסיים סנכרון…',
+        cancellingStage: 'מבטל…',
+        stepFetch: 'שליפת תנועות',
+        stepCategorize: 'סיווג',
+        stepFinish: 'סיום',
         cancel: 'ביטול',
         queued: 'ממתין',
         scraping: 'מסנכרן…',
+        waitingOtp: 'ממתין לקוד אימות…',
+        waitingLogin: 'ממתין לכניסה…',
         done: 'הושלם',
         failed: 'נכשל',
         newItems: 'חדשות',
+        categorized: 'סווגו',
+        categorizationFailed: 'הסיווג נכשל',
         transactions: 'תנועות',
         scheduled: 'אוטומטי',
         single: 'חשבון בודד',
@@ -72,6 +67,9 @@ const copy = computed(() =>
         statusCompleted: 'הושלם',
         statusError: 'שגיאה',
         statusCancelled: 'בוטל',
+        syncComplete: 'הסנכרון הושלם',
+        syncWithErrors: 'הסנכרון הסתיים עם שגיאה',
+        syncCancelled: 'הסנכרון בוטל',
       }
     : {
         syncAll: 'Sync all accounts',
@@ -90,12 +88,23 @@ const copy = computed(() =>
         noHistoryHint: 'Sync an account to see updates here. Credentials stay on this computer.',
         noAccounts: 'No active accounts to sync.',
         running: 'Sync in progress',
+        starting: 'Starting sync…',
+        categorizingStage: 'Categorizing transactions…',
+        finishingStage: 'Finishing sync…',
+        cancellingStage: 'Cancelling…',
+        stepFetch: 'Fetch',
+        stepCategorize: 'Categorize',
+        stepFinish: 'Finish',
         cancel: 'Cancel',
         queued: 'Queued',
         scraping: 'Syncing…',
+        waitingOtp: 'Waiting for code…',
+        waitingLogin: 'Waiting for sign-in…',
         done: 'Done',
         failed: 'Failed',
         newItems: 'new',
+        categorized: 'categorized',
+        categorizationFailed: 'Categorization failed',
         transactions: 'transactions',
         scheduled: 'Scheduled',
         single: 'Single account',
@@ -108,6 +117,9 @@ const copy = computed(() =>
         statusCompleted: 'Completed',
         statusError: 'Error',
         statusCancelled: 'Cancelled',
+        syncComplete: 'Sync complete',
+        syncWithErrors: 'Sync finished with errors',
+        syncCancelled: 'Sync cancelled',
       },
 );
 
@@ -115,55 +127,58 @@ const copy = computed(() =>
 const accounts = ref<Account[]>([]);
 const sessions = ref<ScrapeSession[]>([]);
 const loading = ref(true);
-const triggerLoading = ref(false);
 const expandedSessions = ref<Set<number>>(new Set());
 const showAllSessions = ref(false);
 
-// ─── Active session live state (from SSE) ───
-interface LiveAccountStatus {
-  accountId: number;
-  status: 'queued' | 'scraping' | 'done' | 'error';
-  transactionsFound?: number;
-  transactionsNew?: number;
-  durationMs?: number;
-  error?: string;
-}
-
-interface LiveSession {
-  sessionId: number;
-  trigger: string;
-  accountIds: number[];
-  accounts: Record<number, LiveAccountStatus>;
-  startedAt: number; // Date.now() timestamp
-  status?: string;
-}
-
-const liveSession = ref<LiveSession | null>(null);
-const elapsedSeconds = ref(0);
-let elapsedTimer: ReturnType<typeof setInterval> | null = null;
-const errorMessage = ref<string | null>(null);
-
-// ─── OTP/Manual login dialogs ───
 const {
-  otpLabel: otpAccountName,
-  otpCode,
-  otpSubmitting,
-  otpDialogOpen: otpDialog,
-  showOtpDialog,
-  dismissAll,
-  rehydrate,
-  handleOtpSubmit,
-  manualLoginLabel: manualLoginAccountName,
-  manualLoginSubmitting,
-  manualLoginDialogOpen: manualLoginDialog,
-  showManualLoginDialog,
-  handleManualLoginConfirm,
-} = useOtpFlow();
+  liveSession,
+  lastOutcome,
+  errorMessage,
+  triggerLoading,
+  elapsedSeconds,
+  getAccountName,
+  rememberAccounts,
+  startAccountScrape,
+  startScrapeAll,
+  cancelLiveSession,
+  dismissOutcome,
+  clearError,
+  onScrapeCompleted,
+} = useLiveScrape();
 
-// ─── Helpers ───
-function getAccountName(id: number): string {
-  return accounts.value.find((a) => a.id === id)?.displayName ?? `Account #${id}`;
-}
+const liveHeading = computed(() => {
+  const stage = liveSession.value?.stage;
+  if (stage === 'starting') return copy.value.starting;
+  if (stage === 'categorizing') return copy.value.categorizingStage;
+  if (stage === 'alerts') return copy.value.finishingStage;
+  if (stage === 'cancelling') return copy.value.cancellingStage;
+  return copy.value.running;
+});
+
+type StepState = 'pending' | 'active' | 'done' | 'error';
+
+const liveSteps = computed<Array<{ key: string; label: string; state: StepState }>>(() => {
+  const session = liveSession.value;
+  if (!session) return [];
+  const stage = session.stage;
+  const fetchDone = stage === 'categorizing' || stage === 'alerts';
+  const fetchHasError = Object.values(session.accounts).some((a) => a.status === 'error');
+  const fetchState: StepState = fetchDone ? (fetchHasError ? 'error' : 'done') : 'active';
+  const categorizeState: StepState =
+    stage === 'categorizing'
+      ? 'active'
+      : stage === 'alerts'
+        ? session.categorizationError
+          ? 'error'
+          : 'done'
+        : 'pending';
+  const finishState: StepState = stage === 'alerts' ? 'active' : 'pending';
+  return [
+    { key: 'fetch', label: copy.value.stepFetch, state: fetchState },
+    { key: 'categorize', label: copy.value.stepCategorize, state: categorizeState },
+    { key: 'finish', label: copy.value.stepFinish, state: finishState },
+  ];
+});
 
 function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
@@ -219,8 +234,8 @@ function toggleExpand(sessionId: number) {
 
 // ─── Data loading ───
 const loadFailed = ref(false);
-async function loadData() {
-  loading.value = true;
+async function loadData(showSkeleton = true) {
+  if (showSkeleton) loading.value = true;
   loadFailed.value = false;
   try {
     const [accountsRes, sessionsRes] = await Promise.all([
@@ -228,26 +243,8 @@ async function loadData() {
       getScrapeSessions({ limit: 50 }),
     ]);
     accounts.value = accountsRes.accounts;
+    rememberAccounts(accountsRes.accounts);
     sessions.value = sessionsRes.sessions;
-
-    // If there's an active session running, hydrate the live banner
-    const active = sessionsRes.activeSessions[0];
-    if (!liveSession.value && active) {
-      const parsedIds: number[] = JSON.parse(active.accountIds);
-      const accountsMap: Record<number, LiveAccountStatus> = {};
-      for (const id of parsedIds) {
-        accountsMap[id] = { accountId: id, status: 'scraping' };
-      }
-      liveSession.value = {
-        sessionId: active.id,
-        trigger: active.trigger,
-        accountIds: parsedIds,
-        accounts: accountsMap,
-        startedAt: Date.parse(active.startedAt),
-        status: active.status,
-      };
-      startElapsedTimer();
-    }
   } catch {
     loadFailed.value = true;
   } finally {
@@ -257,146 +254,24 @@ async function loadData() {
 
 // ─── Actions ───
 async function handleScrapeAll() {
-  triggerLoading.value = true;
-  errorMessage.value = null;
-  try {
-    await triggerScrapeAll();
-  } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to start scrape';
-  } finally {
-    triggerLoading.value = false;
-  }
+  await startScrapeAll(activeAccounts.value).catch(() => {});
 }
 
-async function handleScrapeAccount(accountId: number) {
-  triggerLoading.value = true;
-  errorMessage.value = null;
-  try {
-    await triggerScrape(accountId);
-  } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to start scrape';
-  } finally {
-    triggerLoading.value = false;
-  }
+async function handleScrapeAccount(account: Account) {
+  await startAccountScrape(account).catch(() => {});
 }
 
-async function handleCancel() {
-  if (!liveSession.value) return;
-  try {
-    await cancelScrapeSession(liveSession.value.sessionId);
-  } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to cancel session';
-  }
-}
-
-// ─── SSE Connection ───
-function startElapsedTimer() {
-  stopElapsedTimer();
-  elapsedSeconds.value = 0;
-  elapsedTimer = setInterval(() => {
-    elapsedSeconds.value++;
-  }, 1000);
-}
-
-function stopElapsedTimer() {
-  if (elapsedTimer) {
-    clearInterval(elapsedTimer);
-    elapsedTimer = null;
-  }
-}
-
-const { connect: connectSse } = useSseConnection({
-  connected: () => {
-    void rehydrate(getAccountName);
-    liveSession.value = null;
-    void loadData();
-  },
-  'session-updated': (data) => {
-    if (liveSession.value && liveSession.value.sessionId === data.sessionId)
-      liveSession.value.status = data.status as string;
-  },
-  'session-started': (data) => {
-    const accountsMap: Record<number, LiveAccountStatus> = {};
-    for (const id of data.accountIds as number[]) {
-      accountsMap[id] = { accountId: id, status: 'queued' };
-    }
-    liveSession.value = {
-      sessionId: data.sessionId as number,
-      trigger: data.trigger as string,
-      accountIds: data.accountIds as number[],
-      accounts: accountsMap,
-      startedAt: Date.now(),
-    };
-    startElapsedTimer();
-  },
-  'account-scrape-started': (data) => {
-    if (liveSession.value && liveSession.value.sessionId === data.sessionId) {
-      liveSession.value.accounts[data.accountId as number] = {
-        accountId: data.accountId as number,
-        status: 'scraping',
-      };
-    }
-  },
-  'account-scrape-done': (data) => {
-    if (liveSession.value && liveSession.value.sessionId === data.sessionId) {
-      liveSession.value.accounts[data.accountId as number] = {
-        accountId: data.accountId as number,
-        status: 'done',
-        transactionsFound: data.transactionsFound as number | undefined,
-        transactionsNew: data.transactionsNew as number | undefined,
-        durationMs: data.durationMs as number | undefined,
-      };
-    }
-  },
-  'account-scrape-error': (data) => {
-    if (liveSession.value && liveSession.value.sessionId === data.sessionId) {
-      liveSession.value.accounts[data.accountId as number] = {
-        accountId: data.accountId as number,
-        status: 'error',
-        error: data.error as string | undefined,
-        durationMs: data.durationMs as number | undefined,
-      };
-    }
-  },
-  'session-completed': (data) => {
-    if (liveSession.value && liveSession.value.sessionId !== data.sessionId) return;
-    dismissAll();
-    liveSession.value = null;
-    stopElapsedTimer();
-    if (data.status === 'error' && data.error) {
-      errorMessage.value = `Scrape session failed: ${data.error}`;
-    }
-    // Reload session history only (accounts don't change during scraping)
-    getScrapeSessions({ limit: 50 }).then((res) => {
-      sessions.value = res.sessions;
-    });
-  },
-  'otp-required': (data) => {
-    showOtpDialog(
-      data.accountId as number,
-      getAccountName(data.accountId as number),
-      data.challengeId as string,
-      data.sessionId as number,
-    );
-  },
-  'manual-action-required': (data) => {
-    showManualLoginDialog(
-      data.accountId as number,
-      getAccountName(data.accountId as number),
-      data.challengeId as string,
-      data.sessionId as number,
-    );
-  },
-});
-
-// ─── Lifecycle ───
+let unsubscribeCompleted: (() => void) | null = null;
 onMounted(() => {
-  loadData();
-  connectSse();
+  void loadData();
+  unsubscribeCompleted = onScrapeCompleted(() => {
+    void loadData(false);
+  });
 });
 
 onUnmounted(() => {
-  stopElapsedTimer();
+  unsubscribeCompleted?.();
+  unsubscribeCompleted = null;
 });
 
 const activeAccounts = computed(() => accounts.value.filter((a) => a.isActive));
@@ -421,7 +296,7 @@ const latestSession = computed(() => sessions.value[0]);
     </Teleport>
 
     <p v-if="loadFailed" class="ledger-notice" role="alert">
-      {{ t('couldNotLoad') }} <button @click="loadData">{{ t('retry') }}</button>
+      {{ t('couldNotLoad') }} <button @click="loadData()">{{ t('retry') }}</button>
     </p>
     <div v-if="latestSession" class="sync-overview">
       <div class="sync-latest">
@@ -435,29 +310,44 @@ const latestSession = computed(() => sessions.value[0]);
     <div v-if="errorMessage" role="alert" class="sync-error">
       <XCircle class="h-4 w-4 shrink-0" />
       <span>{{ errorMessage }}</span>
-      <button type="button" :aria-label="copy.cancel" @click="errorMessage = null">×</button>
+      <button type="button" :aria-label="copy.cancel" @click="clearError">×</button>
     </div>
 
     <section v-if="liveSession" class="sync-running" aria-live="polite">
       <div class="sync-section-heading">
-        <h2><Loader2 class="h-4 w-4 animate-spin" />{{ copy.running }}</h2>
+        <h2><Loader2 class="h-4 w-4 animate-spin" />{{ liveHeading }}</h2>
         <div class="sync-running-actions">
           <span><Clock class="h-4 w-4" />{{ elapsedSeconds }}s</span>
-          <Button variant="secondary" size="sm" @click="handleCancel">
+          <Button
+            v-if="liveSession.sessionId"
+            variant="secondary"
+            size="sm"
+            :disabled="liveSession.stage === 'cancelling'"
+            @click="cancelLiveSession"
+          >
             <Square class="h-3.5 w-3.5" />{{
-              liveSession.status === 'cancelling'
-                ? language === 'he'
-                  ? 'מבטל…'
-                  : 'Cancelling…'
-                : copy.cancel
+              liveSession.stage === 'cancelling' ? copy.cancellingStage : copy.cancel
             }}
           </Button>
         </div>
       </div>
+      <ol class="sync-steps" aria-label="Sync progress">
+        <li v-for="step in liveSteps" :key="step.key" class="sync-step" :class="`is-${step.state}`">
+          <Loader2 v-if="step.state === 'active'" class="h-3.5 w-3.5 animate-spin" />
+          <CheckCircle2 v-else-if="step.state === 'done'" class="h-3.5 w-3.5 text-success" />
+          <XCircle v-else-if="step.state === 'error'" class="h-3.5 w-3.5 text-destructive" />
+          <span v-else class="sync-step-dot" aria-hidden="true" />
+          <span>{{ step.label }}</span>
+        </li>
+      </ol>
       <div class="sync-live-accounts">
         <div v-for="accountStatus in liveSession.accounts" :key="accountStatus.accountId">
           <Loader2
-            v-if="accountStatus.status === 'scraping'"
+            v-if="
+              accountStatus.status === 'scraping' ||
+              accountStatus.status === 'waiting-otp' ||
+              accountStatus.status === 'waiting-login'
+            "
             class="h-4 w-4 animate-spin text-primary"
           />
           <CheckCircle2 v-else-if="accountStatus.status === 'done'" class="h-4 w-4 text-success" />
@@ -473,9 +363,62 @@ const latestSession = computed(() => sessions.value[0]);
           <span v-else-if="accountStatus.status === 'error'" class="text-destructive">{{
             accountStatus.error ?? copy.failed
           }}</span>
+          <span v-else-if="accountStatus.status === 'waiting-otp'">{{ copy.waitingOtp }}</span>
+          <span v-else-if="accountStatus.status === 'waiting-login'">{{ copy.waitingLogin }}</span>
           <span v-else>{{ accountStatus.status === 'queued' ? copy.queued : copy.scraping }}</span>
         </div>
       </div>
+    </section>
+
+    <section
+      v-else-if="lastOutcome"
+      class="sync-outcome"
+      :class="`is-${lastOutcome.status}`"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="sync-outcome-main">
+        <CheckCircle2
+          v-if="lastOutcome.status === 'completed'"
+          class="h-4 w-4 shrink-0 text-success"
+        />
+        <XCircle
+          v-else-if="lastOutcome.status === 'error'"
+          class="h-4 w-4 shrink-0 text-destructive"
+        />
+        <Clock v-else class="h-4 w-4 shrink-0 text-text-tertiary" />
+        <div class="sync-outcome-text">
+          <strong>
+            {{
+              lastOutcome.status === 'completed'
+                ? copy.syncComplete
+                : lastOutcome.status === 'error'
+                  ? copy.syncWithErrors
+                  : copy.syncCancelled
+            }}
+          </strong>
+          <span>
+            {{ lastOutcome.transactionsFound }} {{ copy.transactions }}
+            <template v-if="lastOutcome.transactionsNew > 0"
+              >· {{ lastOutcome.transactionsNew }} {{ copy.newItems }}</template
+            >
+            <template v-if="!lastOutcome.categorizationError && lastOutcome.categorizedCount > 0"
+              >· {{ lastOutcome.categorizedCount }} {{ copy.categorized }}</template
+            >
+          </span>
+          <span v-if="lastOutcome.categorizationError" class="text-destructive">
+            {{ copy.categorizationFailed }}: {{ lastOutcome.categorizationError }}
+          </span>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="sync-outcome-dismiss"
+        :aria-label="copy.cancel"
+        @click="dismissOutcome"
+      >
+        <X :size="15" />
+      </button>
     </section>
 
     <section class="sync-section">
@@ -509,7 +452,7 @@ const latestSession = computed(() => sessions.value[0]);
             size="sm"
             :aria-label="`${copy.syncAccount}: ${account.displayName}`"
             :disabled="triggerLoading || !!liveSession"
-            @click="handleScrapeAccount(account.id)"
+            @click="handleScrapeAccount(account)"
           >
             <Play class="h-3.5 w-3.5" />{{ copy.syncAccount }}
           </Button>
@@ -586,57 +529,6 @@ const latestSession = computed(() => sessions.value[0]);
         </div>
       </div>
     </section>
-
-    <!-- OTP Dialog -->
-    <Dialog v-model:open="otpDialog">
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>OTP Required — {{ otpAccountName }}</DialogTitle>
-        </DialogHeader>
-        <div class="space-y-4 py-2">
-          <p class="text-[14px] text-text-secondary">Enter the OTP code sent to your device.</p>
-          <Input
-            v-model="otpCode"
-            :aria-label="language === 'he' ? 'קוד אימות' : 'Verification code'"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            placeholder="Enter OTP code"
-            @keyup.enter="handleOtpSubmit"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="filled" :disabled="otpSubmitting || !otpCode" @click="handleOtpSubmit">
-            <Loader2 v-if="otpSubmitting" class="mr-2 h-4 w-4 animate-spin" />
-            Submit
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Manual Login Dialog -->
-    <Dialog v-model:open="manualLoginDialog">
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Manual Login — {{ manualLoginAccountName }}</DialogTitle>
-        </DialogHeader>
-        <div class="py-2">
-          <p class="text-[14px] text-text-secondary">
-            A browser window should be open. Complete the login process there, then click "Done"
-            below.
-          </p>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="filled"
-            :disabled="manualLoginSubmitting"
-            @click="handleManualLoginConfirm"
-          >
-            <Loader2 v-if="manualLoginSubmitting" class="mr-2 h-4 w-4 animate-spin" />
-            Done
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   </div>
 </template>
 
@@ -675,6 +567,77 @@ const latestSession = computed(() => sessions.value[0]);
   border: 0;
   border-block: 1px solid var(--separator);
   border-radius: 0;
+}
+.sync-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.sync-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.sync-step.is-active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.sync-step.is-done {
+  color: var(--text-secondary);
+}
+.sync-step.is-error {
+  color: var(--destructive, #ef4444);
+}
+.sync-step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--separator);
+}
+.sync-outcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  font-size: 13px;
+}
+.sync-outcome.is-error {
+  border-color: color-mix(in srgb, var(--destructive, #ef4444) 35%, transparent);
+}
+.sync-outcome-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.sync-outcome-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.sync-outcome-text span {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.sync-outcome-dismiss {
+  color: var(--text-secondary);
+  padding: 2px;
+  cursor: pointer;
+}
+.sync-outcome-dismiss:hover {
+  color: var(--text-primary);
 }
 .sync-session-logs {
   padding: 12px 24px;

@@ -4,8 +4,21 @@ import { accounts, scrapeSessions } from '../db/schema.js';
 import type { Account, ScrapeSession } from '../shared/types.js';
 import { scrapeAccount } from './scraper.service.js';
 import type { ScrapeResult } from './scraper.service.js';
-import { broadcastSseEvent } from '../api/sse.js';
-import { enqueuePostImport, runPostImport } from '../services/post-import.js';
+import { broadcastSseEvent, type ScrapeStage } from '../api/sse.js';
+import {
+  enqueuePostImport,
+  runPostImport,
+  type PostImportResult,
+} from '../services/post-import.js';
+
+export interface LiveAccountProgress {
+  accountId: number;
+  status: 'queued' | 'scraping' | 'done' | 'error';
+  transactionsFound?: number;
+  transactionsNew?: number;
+  durationMs?: number;
+  error?: string;
+}
 
 interface ActiveSession {
   session: ScrapeSession;
@@ -13,6 +26,8 @@ interface ActiveSession {
   /** Promise that resolves when the session completes */
   promise: Promise<void>;
   revision: number;
+  stage: ScrapeStage;
+  accountStates: Record<number, LiveAccountProgress>;
 }
 
 const activeSessions = new Map<number, ActiveSession>();
@@ -44,8 +59,20 @@ function registerActiveSession(
   session: ScrapeSession,
   abortController: AbortController,
   promise: Promise<void>,
+  accountIds: number[],
 ): void {
-  activeSessions.set(session.id, { session, abortController, promise, revision: 1 });
+  const accountStates: Record<number, LiveAccountProgress> = {};
+  for (const id of accountIds) {
+    accountStates[id] = { accountId: id, status: 'queued' };
+  }
+  activeSessions.set(session.id, {
+    session,
+    abortController,
+    promise,
+    revision: 1,
+    stage: 'scraping',
+    accountStates,
+  });
 }
 
 function completeSession(sessionId: number, status: 'completed' | 'error' | 'cancelled'): void {
@@ -63,6 +90,7 @@ export function cancelSession(sessionId: number): boolean {
   if (!active) return false;
 
   active.session.status = 'cancelling';
+  active.stage = 'cancelling';
   active.revision++;
   active.abortController.abort();
   db.update(scrapeSessions)
@@ -73,6 +101,7 @@ export function cancelSession(sessionId: number): boolean {
     type: 'session-updated',
     sessionId,
     status: 'cancelling',
+    stage: 'cancelling',
     revision: active.revision,
   });
   return true;
@@ -107,15 +136,25 @@ export function runScrapeSession(
     throw new Error('A scrape is already in progress or admission is paused');
   const accountIds = accountsToScrape.map((a) => a.id);
   const { session, abortController } = createSession(trigger, accountIds);
-  broadcastSseEvent({ type: 'session-started', sessionId: session.id, accountIds, trigger });
+  broadcastSseEvent({
+    type: 'session-started',
+    sessionId: session.id,
+    accountIds,
+    trigger,
+    stage: 'scraping',
+  });
 
   const promise = Promise.resolve().then(async () => {
     const allResults: ScrapeResult[] = [];
-    const categorizePending: Promise<void>[] = [];
+    const categorizePending: Promise<PostImportResult | void>[] = [];
     try {
       let hasError = false;
+      const active = activeSessions.get(session.id);
       for (const account of accountsToScrape) {
         if (abortController.signal.aborted) break;
+        if (active) {
+          active.accountStates[account.id] = { accountId: account.id, status: 'scraping' };
+        }
         broadcastSseEvent({
           type: 'account-scrape-started',
           sessionId: session.id,
@@ -130,6 +169,16 @@ export function runScrapeSession(
         for (const result of results) {
           allResults.push(result);
           if (!result.success) hasError = true;
+          if (active) {
+            active.accountStates[result.accountId] = {
+              accountId: result.accountId,
+              status: result.success ? 'done' : 'error',
+              transactionsFound: result.transactionsFound,
+              transactionsNew: result.transactionsNew,
+              durationMs: result.durationMs,
+              error: result.error,
+            };
+          }
           broadcastSseEvent({
             type: result.success ? 'account-scrape-done' : 'account-scrape-error',
             sessionId: session.id,
@@ -142,19 +191,51 @@ export function runScrapeSession(
           });
         }
       }
-      const active = activeSessions.get(session.id);
+      const transactionsFound = allResults.reduce((sum, r) => sum + (r.transactionsFound ?? 0), 0);
+      const transactionsNew = allResults.reduce((sum, r) => sum + (r.transactionsNew ?? 0), 0);
       if (active && !abortController.signal.aborted) {
         active.session.status = 'finalizing';
+        active.stage = categorizePending.length && transactionsNew > 0 ? 'categorizing' : 'alerts';
         broadcastSseEvent({
           type: 'session-updated',
           sessionId: session.id,
           status: 'finalizing',
+          stage: active.stage,
+          transactionsFound,
+          transactionsNew,
           revision: ++active.revision,
         });
       }
       const enrichment = await Promise.allSettled(categorizePending);
-      if (enrichment.some((result) => result.status === 'rejected')) hasError = true;
+      let categorizedCount = 0;
+      const categorizationErrors: string[] = [];
+      for (const settled of enrichment) {
+        if (settled.status === 'fulfilled') {
+          if (settled.value && typeof settled.value.categorized === 'number') {
+            categorizedCount += settled.value.categorized;
+          }
+        } else {
+          hasError = true;
+          const reason = settled.reason;
+          categorizationErrors.push(reason instanceof Error ? reason.message : String(reason));
+        }
+      }
+      const categorizationError = categorizationErrors[0];
       if (!abortController.signal.aborted && allResults.length) {
+        if (active) {
+          active.stage = 'alerts';
+          broadcastSseEvent({
+            type: 'session-updated',
+            sessionId: session.id,
+            status: 'finalizing',
+            stage: 'alerts',
+            transactionsFound,
+            transactionsNew,
+            categorizedCount,
+            categorizationError,
+            revision: ++active.revision,
+          });
+        }
         const notificationJob = enqueuePostImport(
           `scrape-session:${session.id}:alerts`,
           [],
@@ -168,7 +249,15 @@ export function runScrapeSession(
           ? 'error'
           : 'completed';
       completeSession(session.id, finalStatus);
-      broadcastSseEvent({ type: 'session-completed', sessionId: session.id, status: finalStatus });
+      broadcastSseEvent({
+        type: 'session-completed',
+        sessionId: session.id,
+        status: finalStatus,
+        transactionsFound,
+        transactionsNew,
+        categorizedCount,
+        ...(categorizationError ? { categorizationError, error: categorizationError } : {}),
+      });
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       console.error(`[Scrape] Session ${session.id} failed:`, errorMessage);
@@ -187,7 +276,7 @@ export function runScrapeSession(
     }
   });
 
-  registerActiveSession(session, abortController, promise);
+  registerActiveSession(session, abortController, promise, accountIds);
   return { session };
 }
 

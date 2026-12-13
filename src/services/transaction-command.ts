@@ -24,6 +24,13 @@ export const transactionCommandSchema = financialCommandIdentitySchema
           .nullable()
           .optional(),
         reviewed: z.literal(true).optional(),
+        note: z
+          .string()
+          .trim()
+          .max(500)
+          .transform((v) => v || null)
+          .nullable()
+          .optional(),
         confidence: z.number().min(0).max(1).optional(),
         reviewReason: z.string().trim().min(1).max(500).optional(),
         owner: z
@@ -113,6 +120,7 @@ export function applyTransactionCommand(
   if (patch.ignored !== undefined)
     Object.assign(values, { ignored: patch.ignored, inclusionSource: 'manual' });
   if (patch.effectiveDate !== undefined) values.effectiveDate = patch.effectiveDate;
+  if (patch.note !== undefined) values.note = patch.note;
   if (patch.reviewed) Object.assign(values, { needsReview: false, reviewReason: null });
   database.update(transactions).set(values).where(eq(transactions.id, id)).run();
   const transaction = database.select().from(transactions).where(eq(transactions.id, id)).get()!;

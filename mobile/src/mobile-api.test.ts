@@ -594,3 +594,62 @@ test('native cancellation without a reason throws a recognizable AbortError', as
   const { throwIfAborted } = await import('./abort.ts');
   assert.throws(() => throwIfAborted({ aborted: true } as AbortSignal), { name: 'AbortError' });
 });
+
+test('notes and bulk AI categorization round-trip through mobile transaction API helpers', async () => {
+  const { categorizeTransactions } = await import('./mobile-api.ts');
+  const credential = {
+    serverId: '11111111-1111-4111-8111-111111111111',
+    baseURL: 'https://money-monitor.tailnet.ts.net/money-monitor',
+    token: 'T'.repeat(43),
+  };
+  const dto = {
+    id: 'transaction_1',
+    resourceVersion: 2,
+    occurredOn: '2026-09-08',
+    displayName: 'Bit transfer',
+    amount: { value: '50.00', currencyCode: 'ILS' },
+    direction: 'debit',
+    status: 'posted',
+    category: { id: 'category_1', label: 'Gifts' },
+    account: { id: 'account_1', displayName: 'Checking', identifierMask: '•••• 1234' },
+    owner: { kind: 'shared', displayName: null },
+    needsReview: false,
+    excludedFromReports: false,
+    note: 'Birthday gift',
+  };
+  const requests: Array<{ url: string; method?: string; body?: unknown }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    requests.push({
+      url: String(input),
+      method: init?.method,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    if (String(input).endsWith('/categorize')) {
+      return Response.json({
+        data: { categorized: 1, transactions: [dto] },
+        meta: { server: { id: credential.serverId } },
+      });
+    }
+    return Response.json({
+      data: { transaction: dto },
+      meta: { server: { id: credential.serverId } },
+    });
+  };
+  try {
+    const saved = await updateTransaction(credential, 'transaction_1', {
+      note: 'Birthday gift',
+      commandId: '11111111-1111-4111-8111-111111111111',
+      expectedVersion: 1,
+    });
+    assert.equal(saved.note, 'Birthday gift');
+
+    const categorized = await categorizeTransactions(credential, ['transaction_1']);
+    assert.equal(categorized.categorized, 1);
+    assert.equal(categorized.transactions[0]?.category, 'Gifts');
+    assert.equal(categorized.transactions[0]?.note, 'Birthday gift');
+    assert.deepEqual(requests.at(-1)?.body, { transactionIds: ['transaction_1'] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

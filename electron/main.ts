@@ -286,7 +286,7 @@ async function startMobileAccessIfEnabled(): Promise<void> {
       await import('../dist/mobile/production-mobile-access.js');
     const { createMobileServer } = await import('../dist/mobile/mobile-server.js');
     const advisorSessions = await import('../dist/ai/sessions.js');
-    const { chat: advisorChat } = await import('../dist/ai/agent.js');
+    const { chat: advisorChat, categorizeTransactionsByIds } = await import('../dist/ai/agent.js');
     const { advisorReplies } = await import('../dist/ai/advisor-replies.js');
 
     const mobileServerId = config.MOBILE_SERVER_ID;
@@ -317,6 +317,10 @@ async function startMobileAccessIfEnabled(): Promise<void> {
         return 'series' in value && value.series
           ? value.series.map((point) => ({ date: point.date, total: point.total }))
           : [];
+      },
+      categorizeTransactions: async (ids) => {
+        const { categorized } = await categorizeTransactionsByIds(ids);
+        return { categorized };
       },
       // The bootstrap ports intentionally retain the real database used for
       // device credentials. While the desktop swaps to its demo database,

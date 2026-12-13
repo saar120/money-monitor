@@ -184,4 +184,49 @@ describe('One Zero scraper after statement import', () => {
       testDb.db.select().from(accounts).where(eq(accounts.id, account.id)).get(),
     ).toMatchObject({ balance: null, lastScrapedAt: null });
   });
+
+  it('backfills legacy UUID rawIdentifier on unambiguous replay so a later colliding UUID is preserved', async () => {
+    const account = insertAccount(testDb.db, {
+      companyId: 'oneZero',
+      accountNumber: 'uuid-account',
+    });
+    const baseTxnA: ScraperTransaction = {
+      ...scraped('Bit transfer', -150, '2026-01-15'),
+      identifier: 'uuid-a',
+    };
+    const baseTxnB: ScraperTransaction = {
+      ...scraped('Bit transfer', -150, '2026-01-15'),
+      identifier: 'uuid-b',
+    };
+    const legacyHash = computeLegacyTransactionHash(account.id, '2026-01-15', -150, 'Bit transfer');
+    const legacyRow = insertTransaction(testDb.db, account.id, {
+      date: '2026-01-15',
+      processedDate: '2026-01-15',
+      chargedAmount: -150,
+      description: 'Bit transfer',
+      identifier: null,
+      meta: null,
+      hash: legacyHash,
+    });
+
+    // Replay of legacy charge A backfills meta.rawIdentifier without duplicating it.
+    scrape.mockResolvedValueOnce({
+      success: true,
+      accounts: [{ accountNumber: 'uuid-account', txns: [baseTxnA] }],
+    });
+    const replayA = await scrapeAccount(account);
+    expect(replayA.results[0]).toMatchObject({ transactionsFound: 1, transactionsNew: 0 });
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, legacyRow.id)).get()?.meta,
+    ).toBe('{"rawIdentifier":"uuid-a"}');
+
+    // Subsequent singleton scrape of colliding charge B inserts B alongside A.
+    scrape.mockResolvedValueOnce({
+      success: true,
+      accounts: [{ accountNumber: 'uuid-account', txns: [baseTxnB] }],
+    });
+    const scrapeB = await scrapeAccount(account);
+    expect(scrapeB.results[0]).toMatchObject({ transactionsFound: 1, transactionsNew: 1 });
+    expect(testDb.db.select().from(transactions).all()).toHaveLength(2);
+  });
 });

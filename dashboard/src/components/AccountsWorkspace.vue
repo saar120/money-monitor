@@ -3,7 +3,7 @@ import { Switch } from '@/components/ui/switch';
 import { useFormOperation } from '@/composables/useFormOperation';
 import { useDrawerFocus } from '@/composables/useDrawerFocus';
 import SelectField from '@/components/ui/select/SelectField.vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
   Building2,
   CreditCard,
@@ -18,7 +18,6 @@ import {
   deleteAccount,
   getAccounts,
   getMembers,
-  triggerScrape,
   updateAccount,
   type Account,
   type Member,
@@ -26,7 +25,7 @@ import {
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { language, t } from '@/lib/language';
 import { useRoute } from 'vue-router';
-import { nextTick } from 'vue';
+import { useLiveScrape } from '@/composables/useLiveScrape';
 import AccountDialogs from './AccountDialogs.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,7 +60,8 @@ const showBrowser = ref(false);
 const loading = ref(true);
 const saveOperation = useFormOperation();
 const saving = saveOperation.pending;
-const syncing = ref(false);
+const { isScraping, rememberAccounts, startAccountScrape, onScrapeCompleted } = useLiveScrape();
+const syncing = computed(() => isScraping.value);
 const error = ref('');
 const message = ref('');
 const importOpen = ref(false);
@@ -174,6 +174,7 @@ async function load(createdAccountId?: number) {
   try {
     const [accountResult, memberResult] = await Promise.all([getAccounts(), getMembers()]);
     accounts.value = accountResult.accounts;
+    rememberAccounts(accountResult.accounts);
     members.value = memberResult.members.filter((member) => member.isActive);
     const created = accounts.value.find((account) => account.id === createdAccountId);
     if (created) select(created);
@@ -214,16 +215,12 @@ async function save() {
 async function sync() {
   const account = selected.value;
   if (!account || syncing.value || saving.value || deleting.value) return;
-  syncing.value = true;
   error.value = '';
   message.value = '';
   try {
-    await triggerScrape(account.id);
-    message.value = copy.value.syncStarted;
+    await startAccountScrape(account);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : copy.value.syncError;
-  } finally {
-    syncing.value = false;
   }
 }
 async function removeAccount() {
@@ -241,12 +238,20 @@ async function removeAccount() {
     deleting.value = false;
   }
 }
+let unsubscribeCompleted: (() => void) | null = null;
 onMounted(async () => {
   await load();
+  unsubscribeCompleted = onScrapeCompleted(() => {
+    void load();
+  });
   if (route.query.add === '1') {
     await nextTick();
     dialogs.value?.openAdd();
   }
+});
+onUnmounted(() => {
+  unsubscribeCompleted?.();
+  unsubscribeCompleted = null;
 });
 </script>
 

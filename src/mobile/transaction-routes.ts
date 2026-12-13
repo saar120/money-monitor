@@ -15,8 +15,10 @@ import {
 import { isMobilePublicId } from './mobile-public-id.js';
 import { MobileTransactionCursorError } from './transaction-cursor.js';
 import {
+  mobileTransactionCategorizeRequestSchema,
   mobileTransactionQuerySchema,
   mobileTransactionUpdateSchema,
+  validateMobileTransactionCategorizeEnvelope,
   validateMobileTransactionDetailEnvelope,
   validateMobileTransactionListEnvelope,
   type MobileTransactionQuery,
@@ -52,6 +54,11 @@ export interface MobileTransactionRouteDependencies {
     context: Readonly<MobileTransactionReadContext>,
     device: PublicMobileDevice,
   ) => unknown | null | Promise<unknown | null>;
+  categorize?: (
+    publicIds: string[],
+    context: Readonly<MobileTransactionReadContext>,
+    device: PublicMobileDevice,
+  ) => unknown | Promise<unknown>;
   reviewOptions?: (
     device: PublicMobileDevice,
   ) =>
@@ -135,6 +142,30 @@ export function registerMobileTransactionRoutes(
           throw new MobileApiError('internal_server_error');
         }
         return successEnvelope(data, dependencies, clock());
+      },
+    );
+
+  const categorize = dependencies.categorize;
+  if (categorize)
+    app.post<{ Body: unknown }>(
+      `${MOBILE_TRANSACTIONS_ROUTE}/categorize`,
+      { onRequest: authorize, bodyLimit: 8192 },
+      async (request) => {
+        const device = request.mobileDevice;
+        if (!device) throw new MobileApiError('internal_server_error');
+        const parsed = mobileTransactionCategorizeRequestSchema.safeParse(request.body);
+        if (!parsed.success) throw new MobileApiError('validation_error');
+        const now = clock();
+        const data = await categorize(
+          parsed.data.transactionIds,
+          { ...readContext(now), clientId: device.id },
+          device,
+        );
+        const validated = validateMobileTransactionCategorizeEnvelope(
+          successEnvelope(data, dependencies, now),
+        );
+        if (!validated.success) throw new MobileApiError('internal_server_error');
+        return validated.data;
       },
     );
 

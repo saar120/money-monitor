@@ -1,4 +1,4 @@
-import { t } from '@/localization';
+import { t, useLanguage } from '@/localization';
 import { categoryLabel, ownerLabel } from '@/translations';
 import { DirectionalChevron } from '@/DirectionalChevron';
 import { currentLocale } from '@/locale-state';
@@ -9,7 +9,16 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { MobileRequestError } from '@/request-error';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { CategoryPickerSheet } from '@/CategoryPickerSheet';
 import { ConnectionState } from '@/ConnectionState';
 import { useMoneyData, useTransaction } from '@/MoneyData';
@@ -19,6 +28,7 @@ import { useAppColors } from '@/theme';
 
 export default function TransactionDetailScreen() {
   const colors = useAppColors();
+  const { language } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const money = useMoneyData();
   const result = useTransaction(id);
@@ -28,10 +38,16 @@ export default function TransactionDetailScreen() {
     resourceVersion?: number;
     category?: string;
     effectiveDate?: string;
+    note?: string | null;
     needsReview?: boolean;
   } | null>(null);
-  const [saving, setSaving] = useState<'category' | 'effectiveDate' | 'reviewed' | null>(null);
+  const [saving, setSaving] = useState<'category' | 'effectiveDate' | 'note' | 'reviewed' | null>(
+    null,
+  );
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteDirty, setNoteDirty] = useState(false);
+  const [noteSaveFailed, setNoteSaveFailed] = useState(false);
   const [categoryVisible, setCategoryVisible] = useState(false);
   const [categories, setCategories] = useState<string[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(false);
@@ -46,6 +62,8 @@ export default function TransactionDetailScreen() {
     setOptionsLoading(false);
     setCategoryVisible(false);
     setSaveError(null);
+    setNoteDirty(false);
+    setNoteSaveFailed(false);
     return () => {
       scope.current++;
       operation.current = null;
@@ -56,6 +74,10 @@ export default function TransactionDetailScreen() {
     sourceTransaction && edits?.id === sourceTransaction.id
       ? { ...sourceTransaction, ...edits }
       : sourceTransaction;
+  const persistedNote = transaction?.note ?? '';
+  useEffect(() => {
+    if (!noteDirty) setNoteDraft(persistedNote);
+  }, [noteDirty, persistedNote]);
 
   if (money.status !== 'ready' || !money.canMutate) return <ConnectionState />;
 
@@ -93,42 +115,56 @@ export default function TransactionDetailScreen() {
   const resourceVersion = transaction.resourceVersion;
   const currentCategory = transaction.category;
   const currentEffectiveDate = transaction.effectiveDate;
+  const noteChanged = noteDraft.trim() !== (transaction.note ?? '').trim();
 
   async function saveField(
-    field: 'category' | 'effectiveDate',
-    update: Pick<TransactionUpdate, 'category'> | Pick<TransactionUpdate, 'effectiveDate'>,
+    field: 'category' | 'effectiveDate' | 'note',
+    update:
+      | Pick<TransactionUpdate, 'category'>
+      | Pick<TransactionUpdate, 'effectiveDate'>
+      | Pick<TransactionUpdate, 'note'>,
   ) {
     if (operation.current || !money.canMutate) return;
     const acceptedScope = scope.current;
     const token = Symbol();
     operation.current = token;
     const previous = edits;
-    setEdits((value) => ({
-      ...(value?.id === transactionId ? value : { id: transactionId }),
-      ...update,
-    }));
+    if (field !== 'note') {
+      setEdits((value) => ({
+        ...(value?.id === transactionId ? value : { id: transactionId }),
+        ...update,
+      }));
+    }
     setSaving(field);
     setSaveError(null);
     try {
       const accepted = await money.saveTransaction(transactionId, update, resourceVersion);
       if (scope.current !== acceptedScope) return;
       setEdits((value) => ({
-        ...value,
-        id: transactionId,
+        ...(value?.id === transactionId ? value : { id: transactionId }),
+        ...(field === 'note' ? { note: accepted.note ?? null } : {}),
         resourceVersion: accepted.resourceVersion,
       }));
+      if (field === 'note') {
+        setNoteDraft(accepted.note ?? '');
+        setNoteDirty(false);
+        setNoteSaveFailed(false);
+      }
       void Haptics.selectionAsync().catch(() => {});
     } catch (cause) {
       if (scope.current !== acceptedScope) return;
       // A transport failure can follow acceptance; retain the draft for receipt replay.
-      if (cause instanceof MobileRequestError && cause.current)
-        setEdits({ ...cause.current, ...update });
-      else if (
+      if (cause instanceof MobileRequestError && cause.current) {
+        setEdits(field === 'note' ? { ...cause.current } : { ...cause.current, ...update });
+      } else if (
+        field !== 'note' &&
         cause instanceof MobileRequestError &&
         cause.kind === 'api' &&
         (cause.status ?? 500) < 500
-      )
+      ) {
         setEdits(previous);
+      }
+      if (field === 'note') setNoteSaveFailed(true);
       setSaveError(t('thisTransactionCouldNotBeSaved'));
     } finally {
       if (operation.current === token) {
@@ -188,12 +224,17 @@ export default function TransactionDetailScreen() {
   }
 
   return (
-    <>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <Stack.Screen options={{ title: transaction.merchant }} />
       <ScrollView
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
         testID="transaction-detail"
       >
         <View style={styles.hero}>
@@ -278,6 +319,67 @@ export default function TransactionDetailScreen() {
           />
         </View>
 
+        <View
+          style={[
+            styles.group,
+            styles.secondGroup,
+            styles.noteCard,
+            { backgroundColor: colors.surface },
+          ]}
+        >
+          <View style={styles.noteHeader}>
+            <Text maxFontSizeMultiplier={1.5} style={[styles.detailLabel, { color: colors.text }]}>
+              {t('note')}
+            </Text>
+            {noteChanged ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving !== null || optionsLoading}
+                onPress={() => void saveField('note', { note: noteDraft.trim() || null })}
+                style={({ pressed }) => [
+                  styles.noteSaveButton,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: saving !== null ? 0.5 : pressed ? 0.76 : 1,
+                  },
+                ]}
+                testID="transaction-note-save"
+              >
+                <Text
+                  maxFontSizeMultiplier={1.35}
+                  style={[styles.noteSaveText, { color: colors.onAccent }]}
+                >
+                  {saving === 'note' ? t('saving') : noteSaveFailed ? t('tryAgain') : t('save')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <TextInput
+            accessibilityLabel={t('note')}
+            editable={saving !== 'note'}
+            maxLength={500}
+            multiline
+            onChangeText={(value) => {
+              setNoteDraft(value);
+              setNoteDirty(true);
+              setNoteSaveFailed(false);
+            }}
+            placeholder={t('addNote')}
+            placeholderTextColor={colors.tertiary}
+            style={[
+              styles.noteInput,
+              {
+                color: colors.text,
+                textAlign: language === 'he' ? 'right' : 'left',
+                writingDirection: language === 'he' ? 'rtl' : 'ltr',
+              },
+            ]}
+            testID="transaction-note-input"
+            textAlignVertical="top"
+            value={noteDraft}
+          />
+        </View>
+
         <View style={[styles.group, styles.secondGroup, { backgroundColor: colors.surface }]}>
           <DetailRow label={t('date')} value={date} />
           <DetailRow
@@ -304,7 +406,7 @@ export default function TransactionDetailScreen() {
         title={t('changeCategory')}
         visible={categoryVisible}
       />
-    </>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -485,6 +587,29 @@ const styles = StyleSheet.create({
   confirmText: { fontSize: 17, fontWeight: '700' },
   group: { borderRadius: 16, overflow: 'hidden' },
   secondGroup: { marginTop: 20 },
+  noteCard: { paddingHorizontal: 16, paddingVertical: 12 },
+  noteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 32,
+    marginBottom: 6,
+  },
+  noteSaveButton: {
+    minHeight: 32,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteSaveText: { fontSize: 14, fontWeight: '600' },
+  noteInput: {
+    minHeight: 72,
+    fontSize: 15,
+    lineHeight: 21,
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
   detailRow: { minHeight: 52, flexDirection: 'row', paddingStart: 16 },
   detailRowBody: {
     flex: 1,
