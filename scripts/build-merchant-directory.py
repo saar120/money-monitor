@@ -1,0 +1,45 @@
+"""Build the ODbL merchant index from a public Geofabrik extract. No household inputs."""
+import collections
+import json
+import re
+import sys
+import unicodedata
+
+import osmium
+
+GROUPS = {
+    "groceries": "supermarket convenience greengrocer butcher seafood deli grocery frozen_food",
+    "restaurants": "restaurant fast_food food_court ice_cream",
+    "cafe-bar": "cafe pub bar biergarten",
+    "fuel": "fuel",
+    "clothing": "clothes shoes fashion sportswear",
+    "house-expenses": "furniture houseware doityourself hardware homeware",
+    "fitness": "fitness_centre fitness_station",
+    "health": "pharmacy optician clinic dentist doctors hospital",
+    "entertainment": "cinema theatre bowling_alley",
+    "shopping": "electronics department_store variety_store toys computer books",
+    "vehicle": "car_repair tyres car_parts car_wash",
+}
+categories = {tag: group for group, tags in GROUPS.items() for tag in tags.split()}
+names = collections.defaultdict(set)
+source = osmium.FileProcessor(sys.argv[1]).with_filter(
+    osmium.filter.KeyFilter("shop", "amenity", "leisure")
+)
+for place in source:
+    tags = place.tags
+    group = categories.get(tags.get("shop") or tags.get("amenity") or tags.get("leisure"))
+    if not group:
+        continue
+    for key in ("name", "name:he", "name:en", "brand", "brand:he", "brand:en"):
+        value = tags.get(key)
+        if not value:
+            continue
+        name = re.sub(r"[^\w]+|_+", " ", unicodedata.normalize("NFKC", value).lower()).strip()
+        if 4 <= len(name) <= 60 and re.search("[a-zא-ת]", name) and not re.search(r"\d{5}", name):
+            names[name].add(group)
+
+index = {group: [] for group in GROUPS}
+for name, groups in sorted(names.items()):
+    if len(groups) == 1:
+        index[next(iter(groups))].append(name)
+print(json.dumps(index, ensure_ascii=False, separators=(",", ":")))

@@ -71,6 +71,7 @@ interface ProjectableTransactionRow {
   chargedAmount: number;
   chargedCurrency: string;
   transactionStatus: string;
+  categorySuggestions: string[] | null;
   categoryName: string | null;
   categoryId: number | null;
   categoryLabel: string | null;
@@ -114,7 +115,19 @@ export function createProductionMobileTransactionPorts(
   const transactionIdsByPublicId = new Map<string, number>();
   let highestMappedTransactionId = 0;
 
-  function projectRow(row: ProjectableTransactionRow): MobileTransactionItem {
+  function suggestionLabels() {
+    return new Map(
+      options.db
+        .select({ name: schema.categories.name, label: schema.categories.label })
+        .from(schema.categories)
+        .all()
+        .map((c) => [c.name, boundedMobileText(c.label, 'Category', 80)]),
+    );
+  }
+  function projectRow(
+    row: ProjectableTransactionRow,
+    labels?: Map<string, string>,
+  ): MobileTransactionItem {
     if (row.accountId === null || row.accountName === null) {
       throw new MobileBootstrapSectionReadError('source_unavailable', false);
     }
@@ -139,6 +152,11 @@ export function createProductionMobileTransactionPorts(
         displayName: boundedMobileText(row.accountName, 'Account', 80),
         identifierMask: maskAccountIdentifier(row.accountNumber),
       },
+      ...(row.needsReview && row.categorySuggestions?.length
+        ? {
+            categorySuggestions: row.categorySuggestions.flatMap((name) => labels?.get(name) ?? []),
+          }
+        : {}),
       needsReview: row.needsReview,
       excludedFromReports: row.ignored,
       effectiveOn: row.effectiveOn ? financialDate(row.effectiveOn) : null,
@@ -189,6 +207,7 @@ export function createProductionMobileTransactionPorts(
     chargedAmount: schema.transactions.chargedAmount,
     chargedCurrency: schema.transactions.chargedCurrency,
     transactionStatus: schema.transactions.status,
+    categorySuggestions: schema.transactions.categorySuggestions,
     categoryName: schema.transactions.category,
     categoryId: schema.categories.id,
     categoryLabel: schema.categories.label,
@@ -304,9 +323,12 @@ export function createProductionMobileTransactionPorts(
     const hasMore = rows.length > query.limit;
     const pageRows = rows.slice(0, query.limit);
     const lastRow = pageRows.at(-1);
+    const labels = pageRows.some((r) => r.needsReview && r.categorySuggestions?.length)
+      ? suggestionLabels()
+      : undefined;
     return {
       financialDate: context.financialDate,
-      transactions: pageRows.map(projectRow),
+      transactions: pageRows.map((row) => projectRow(row, labels)),
       page: {
         hasMore,
         nextCursor:
@@ -350,7 +372,10 @@ export function createProductionMobileTransactionPorts(
       return null;
     }
 
-    const item = projectRow(row);
+    const item = projectRow(
+      row,
+      row.needsReview && row.categorySuggestions?.length ? suggestionLabels() : undefined,
+    );
     return item as MobileTransactionDetail;
   }
 
@@ -461,28 +486,32 @@ export function createProductionMobileTransactionPorts(
               .where(eq(schema.members.id, row.expenseOwnerMemberId))
               .get()
           : null;
-        return projectRow({
-          transactionId: row.id,
-          resourceVersion: row.resourceVersion,
-          occurredOn: row.date,
-          reportingOn: row.reportingDate,
-          description: row.description,
-          note: row.note,
-          chargedAmount: row.chargedAmount,
-          chargedCurrency: row.chargedCurrency,
-          transactionStatus: row.status,
-          categoryName: row.category,
-          categoryId: category?.id ?? null,
-          categoryLabel: category?.label ?? null,
-          accountId: account?.id ?? null,
-          accountName: account?.displayName ?? null,
-          accountNumber: account?.accountNumber ?? null,
-          needsReview: row.needsReview,
-          ignored: row.ignored,
-          effectiveOn: row.effectiveDate,
-          ownerType: row.expenseOwnerType,
-          ownerName: member?.name ?? null,
-        }) as MobileTransactionDetail;
+        return projectRow(
+          {
+            transactionId: row.id,
+            resourceVersion: row.resourceVersion,
+            occurredOn: row.date,
+            reportingOn: row.reportingDate,
+            description: row.description,
+            note: row.note,
+            categorySuggestions: row.categorySuggestions,
+            chargedAmount: row.chargedAmount,
+            chargedCurrency: row.chargedCurrency,
+            transactionStatus: row.status,
+            categoryName: row.category,
+            categoryId: category?.id ?? null,
+            categoryLabel: category?.label ?? null,
+            accountId: account?.id ?? null,
+            accountName: account?.displayName ?? null,
+            accountNumber: account?.accountNumber ?? null,
+            needsReview: row.needsReview,
+            ignored: row.ignored,
+            effectiveOn: row.effectiveDate,
+            ownerType: row.expenseOwnerType,
+            ownerName: member?.name ?? null,
+          },
+          row.needsReview && row.categorySuggestions?.length ? suggestionLabels() : undefined,
+        ) as MobileTransactionDetail;
       },
     );
   }
@@ -521,7 +550,8 @@ export function createProductionMobileTransactionPorts(
       .leftJoin(schema.members, eq(schema.transactions.expenseOwnerMemberId, schema.members.id))
       .where(inArray(schema.transactions.id, visibleIds))
       .all();
-    return { categorized, transactions: updatedRows.map(projectRow) };
+    const labels = suggestionLabels();
+    return { categorized, transactions: updatedRows.map((row) => projectRow(row, labels)) };
   }
 
   return Object.freeze({ list, detail, update, categorize, reviewOptions });

@@ -60,6 +60,7 @@ describe('production mobile transaction ports', () => {
       chargedAmount: -42.5,
       chargedCurrency: '₪',
       category: category.name,
+      categorySuggestions: ['food','groceries','removed'],
       status: 'completed',
       needsReview: true,
       ignored: true,
@@ -95,6 +96,7 @@ describe('production mobile transaction ports', () => {
           identifierMask: '•••• 3456',
         },
         needsReview: true,
+        categorySuggestions: ['Food','Groceries'],
         excludedFromReports: true,
         effectiveOn: null,
         owner: { kind: 'member', displayName: 'Saar' },
@@ -407,7 +409,7 @@ describe('production mobile transaction ports', () => {
     };
     const context = { ...CONTEXT, clientId: 'synthetic-phone' };
     const accepted = adapter.update(id, patch, context);
-    expect(accepted.resourceVersion).toBe(2);
+    expect(accepted?.resourceVersion).toBe(2);
     expect(adapter.detail(id, context)).toBeNull();
     testDb.sqlite
       .prepare('UPDATE categories SET label = ? WHERE id = ?')

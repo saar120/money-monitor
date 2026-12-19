@@ -243,6 +243,7 @@ export const resolveReviewSchema = z.object({
 
 const transactionReviewStateSchema = z.object({
   category: z.string().max(50).nullable(),
+  categorySource: z.enum(['legacy', 'manual', 'local', 'provider']).default('legacy'),
   effectiveDate: z.iso.date().nullable(),
   expenseOwnerType: ownerTypeEnum,
   expenseOwnerMemberId: z.number().int().positive().nullable(),

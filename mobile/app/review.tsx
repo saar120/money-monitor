@@ -453,6 +453,46 @@ export default function ReviewScreen() {
                     </Text>
                   ) : null}
 
+                  {current.categorySuggestions?.length ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      {current.categorySuggestions
+                        .filter((label) => options.categories.includes(label))
+                        .map((label) => (
+                          <Pressable
+                            key={label}
+                            accessibilityRole="button"
+                            disabled={saving}
+                            onPress={() =>
+                              void complete(
+                                reviewConfirmation(
+                                  label,
+                                  session.draft.included ?? (current.included ? undefined : false),
+                                ),
+                              )
+                            }
+                            style={({ pressed }) => ({
+                              minHeight: 44,
+                              justifyContent: 'center',
+                              backgroundColor: colors.accentSoft,
+                              borderRadius: 14,
+                              paddingHorizontal: 12,
+                              opacity: pressed ? 0.65 : 1,
+                            })}
+                          >
+                            <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                              ✓ {categoryLabel(label)}
+                            </Text>
+                          </Pressable>
+                        ))}
+                    </View>
+                  ) : null}
                   <View style={[styles.fields, { borderTopColor: colors.separator }]}>
                     <Field
                       symbol="tag"

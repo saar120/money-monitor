@@ -88,6 +88,7 @@
     },
     "files": [
       "dist/**/*.js",
+      "dist/ai/categorization/merchants.json",
       "dist/db/migrations/**/*",
       "dashboard/dist/**/*",
       "electron/**/*.js",

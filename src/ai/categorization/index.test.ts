@@ -1,8 +1,15 @@
+import { randomUUID } from 'node:crypto';
+import { reviewState } from '../../shared/transaction-review.js';
+import { saveReviewDecision, undoReviewDecision } from '../../services/transaction-review.js';
 import { eq } from 'drizzle-orm';
 import { config } from '../../config.js';
 import { transactions } from '../../db/schema.js';
 import { createTestDb, type TestDb } from '../../__tests__/helpers/db.js';
-import { insertAccount, insertTransaction } from '../../__tests__/helpers/fixtures.js';
+import {
+  insertAccount,
+  insertCategory,
+  insertTransaction,
+} from '../../__tests__/helpers/fixtures.js';
 
 let testDb: TestDb;
 const { llmMock, typeSafeMock, applyOwnershipMock } = vi.hoisted(() => ({
@@ -20,19 +27,27 @@ vi.mock('../../services/ownership.js', () => ({ applyOwnership: applyOwnershipMo
 vi.mock('./llm.js', () => ({ categorizeWithLlm: llmMock }));
 vi.mock('./typesafe.js', () => ({ categorizeWithTypeSafe: typeSafeMock }));
 
-const { batchCategorize, categorizeTransactionsByIds, CategorizationContextChangedError } =
-  await import('./index.js');
+const {
+  batchCategorize,
+  recategorize,
+  categorizeTransactionsByIds,
+  CategorizationContextChangedError,
+} = await import('./index.js');
 
 describe('categorization provider seam', () => {
   beforeEach(() => {
     testDb = createTestDb();
     config.CATEGORIZATION_PROVIDER = 'llm';
+    config.TYPESAFE_API_KEY = 'synthetic';
     llmMock.mockReset();
     typeSafeMock.mockReset();
     applyOwnershipMock.mockReset();
   });
 
-  afterEach(() => testDb.close());
+  afterEach(() => {
+    testDb.close();
+    vi.unstubAllGlobals();
+  });
 
   it('keeps the existing LLM adapter as the default provider', async () => {
     const account = insertAccount(testDb.db);
@@ -112,6 +127,242 @@ describe('categorization provider seam', () => {
     expect(applyOwnershipMock).not.toHaveBeenCalled();
   });
 
+  it('learns a review immediately and removes its influence on Undo, including local copies', async () => {
+    const account = insertAccount(testDb.db);
+    const original = insertTransaction(testDb.db, account.id, {
+      description: 'שוק - Market',
+      category: 'shopping',
+      categorySource: 'provider',
+      needsReview: true,
+    });
+    const decision = saveReviewDecision(original.id, {
+      commandId: randomUUID(),
+      expectedVersion: original.resourceVersion,
+      expected: reviewState(original),
+      category: 'food',
+      ownerType: 'shared',
+    });
+    await expect(recategorize()).resolves.toEqual({ categorized: 0 });
+    const repeat = insertTransaction(testDb.db, account.id, {
+      description: 'שוק MARKET',
+      ignored: true,
+      inclusionSource: 'manual',
+    });
+    await expect(batchCategorize()).resolves.toEqual({ categorized: 1 });
+    expect(llmMock).not.toHaveBeenCalled();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, repeat.id)).get(),
+    ).toMatchObject({
+      category: 'food',
+      categorySource: 'local',
+      ignored: true,
+    });
+    undoReviewDecision(original.id, {
+      ...decision.undo,
+      commandId: randomUUID(),
+      expectedVersion: decision.transaction.resourceVersion,
+    });
+    const next = insertTransaction(testDb.db, account.id, { description: original.description });
+    llmMock.mockResolvedValue([{ id: next.id, category: 'shopping' }]);
+    await batchCategorize();
+    expect(llmMock).toHaveBeenCalledOnce();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, next.id)).get(),
+    ).toMatchObject({
+      categorySource: 'provider',
+      needsReview: true,
+    });
+  });
+
+  it('commits repeats before a provider failure and retries only the unknown merchant', async () => {
+    const { id } = insertAccount(testDb.db);
+    insertTransaction(testDb.db, id, { description: 'Grocery Store', category: 'food' });
+    const repeat = insertTransaction(testDb.db, id, { description: 'Grocery Store' });
+    const unknown = insertTransaction(testDb.db, id, { description: 'Unknown' });
+    llmMock
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: unknown.id, category: 'transfer', confidence: 0.9 }]);
+    await expect(batchCategorize()).rejects.toThrow('omitted');
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, repeat.id)).get()?.category,
+    ).toBe('food');
+    await expect(batchCategorize()).resolves.toEqual({ categorized: 1 });
+    for (const [input] of llmMock.mock.calls) expect(input.transactions).toEqual([unknown]);
+  });
+
+  it('keeps ambiguous payments included and learns repeated recipient choices', async () => {
+    const account = insertAccount(testDb.db);
+    const payment = { description: 'BIT', memo: 'Recipient' };
+    const first = insertTransaction(testDb.db, account.id, payment);
+    const second = insertTransaction(testDb.db, account.id, payment);
+    await batchCategorize();
+    for (const { id } of [first, second]) {
+      const row = testDb.db.select().from(transactions).where(eq(transactions.id, id)).get()!;
+      expect(row).toMatchObject({
+        needsReview: true,
+        ignored: false,
+        category: 'other',
+        categorySuggestions: ['food', 'shopping', 'housing'],
+      });
+      saveReviewDecision(id, {
+        commandId: randomUUID(),
+        expectedVersion: row.resourceVersion,
+        expected: reviewState(row),
+        category: 'food',
+        ownerType: 'shared',
+      });
+    }
+    const repeat = insertTransaction(testDb.db, account.id, payment);
+    insertCategory(testDb.db, { name: 'rent', label: 'Rent' });
+    const purpose = insertTransaction(testDb.db, account.id, {
+      description: 'PayBox',
+      memo: 'rent',
+    });
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, repeat.id)).get(),
+    ).toMatchObject({ category: 'food', needsReview: false });
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, purpose.id)).get(),
+    ).toMatchObject({ category: 'rent', needsReview: false });
+    expect(llmMock).not.toHaveBeenCalled();
+  });
+
+  it('matches original currency and partial refunds but reviews unsupported card credits', async () => {
+    const account = insertAccount(testDb.db, { accountType: 'credit_card' });
+    const merchant = { description: 'Bookshop', originalCurrency: 'USD' };
+    insertTransaction(testDb.db, account.id, {
+      ...merchant,
+      category: 'shopping',
+      originalAmount: -30,
+      chargedAmount: -110,
+    });
+    const fx = insertTransaction(testDb.db, account.id, {
+      ...merchant,
+      originalAmount: 30,
+      chargedAmount: 102,
+    });
+    const partial = insertTransaction(testDb.db, account.id, {
+      ...merchant,
+      description: 'Bookshop Refund',
+      originalAmount: 10,
+      chargedAmount: 37,
+    });
+    const unknown = insertTransaction(testDb.db, account.id, {
+      description: 'Unknown credit',
+      chargedAmount: 42,
+    });
+    await batchCategorize();
+    for (const { id } of [fx, partial])
+      expect(
+        testDb.db.select().from(transactions).where(eq(transactions.id, id)).get(),
+      ).toMatchObject({ category: 'shopping', needsReview: false });
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, unknown.id)).get(),
+    ).toMatchObject({ needsReview: true, category: 'other' });
+    expect(llmMock).not.toHaveBeenCalled();
+  });
+
+  it('works offline on first import and keeps unknown purchases in review', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    insertCategory(testDb.db, { name: 'groceries', label: 'Groceries' });
+    for (const description of ['טיב טעם', 'שופרסל סניף חדש', 'Unknown Company'])
+      insertTransaction(testDb.db, id, { description });
+    await expect(batchCategorize()).resolves.toEqual({ categorized: 3 });
+    expect(
+      testDb.db
+        .select({ category: transactions.category, review: transactions.needsReview })
+        .from(transactions)
+        .orderBy(transactions.id)
+        .all(),
+    ).toEqual([
+      { category: 'groceries', review: false },
+      { category: 'groceries', review: false },
+      { category: 'other', review: true },
+    ]);
+    expect(llmMock).not.toHaveBeenCalled();
+    expect(typeSafeMock).not.toHaveBeenCalled();
+  });
+
+  it('recognizes new names offline and offers conflicting corrections for review', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    insertCategory(testDb.db, { name: 'restaurants' });
+    const business = 'Synthetic Stationery Corner';
+    insertTransaction(testDb.db, id, {
+      description: business + ' 1',
+      category: 'shopping',
+      categorySource: 'manual',
+    });
+    insertTransaction(testDb.db, id, { description: business + ' 2' });
+    insertTransaction(testDb.db, id, { description: 'פיצה SyntheticName' });
+    const mixed = 'Synthetic Multipurpose';
+    for (const category of ['shopping', 'food'])
+      insertTransaction(testDb.db, id, { description: mixed, category, categorySource: 'manual' });
+    insertTransaction(testDb.db, id, { description: mixed });
+    await batchCategorize();
+    const results = testDb.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.categorySource, 'local'))
+      .orderBy(transactions.id)
+      .all();
+    expect(results).toMatchObject([
+      { category: 'shopping', needsReview: false },
+      { category: 'restaurants', needsReview: false },
+      { needsReview: true, categorySuggestions: expect.arrayContaining(['shopping', 'food']) },
+    ]);
+    expect(llmMock).not.toHaveBeenCalled();
+  });
+
+  it('rechecks an old one-off choice until it is confirmed in a second month', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    const description = 'Synthetic workshop';
+    insertTransaction(testDb.db, id, {
+      description,
+      date: '2026-01-01',
+      category: 'shopping',
+      categorySource: 'manual',
+    });
+    const second = insertTransaction(testDb.db, id, { description, date: '2026-04-01' });
+    await batchCategorize();
+    const row = testDb.db.select().from(transactions).where(eq(transactions.id, second.id)).get()!;
+    expect(row).toMatchObject({ needsReview: true, categorySuggestions: ['shopping'] });
+    saveReviewDecision(row.id, {
+      commandId: randomUUID(),
+      expectedVersion: row.resourceVersion,
+      expected: reviewState(row),
+      category: 'shopping',
+      ownerType: 'shared',
+    });
+    const next = insertTransaction(testDb.db, id, { description, date: '2026-08-01' });
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, next.id)).get(),
+    ).toMatchObject({ needsReview: false, category: 'shopping' });
+  });
+
+  it('learns issuer sectors from distinct merchants only within an account', async () => {
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    const other = insertAccount(testDb.db, { accountType: 'credit_card' });
+    const meta = JSON.stringify({ bankCategory: 'Sector A' });
+    for (let i = 0; i < 6; i++)
+      insertTransaction(testDb.db, id, {
+        description: 'Historical ' + i,
+        meta,
+        category: 'health',
+      });
+    const first = insertTransaction(testDb.db, id, { description: 'Unknown pharmacy', meta });
+    const second = insertTransaction(testDb.db, other.id, { description: 'Unrelated', meta });
+    llmMock.mockResolvedValue([{ id: second.id, category: 'food', confidence: 0.9 }]);
+    await batchCategorize();
+    expect(llmMock.mock.calls[0][0].transactions).toEqual([second]);
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, first.id)).get()?.category,
+    ).toBe('health');
+  });
   it('categorizes selected transaction IDs even when already categorized and passes user notes', async () => {
     const account = insertAccount(testDb.db);
     const categorized = insertTransaction(testDb.db, account.id, {

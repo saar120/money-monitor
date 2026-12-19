@@ -303,6 +303,9 @@ export async function scrapeAccount(
       companyId: CompanyTypes[account.companyId as keyof typeof CompanyTypes],
       startDate,
       combineInstallments: false,
+      ...(config.ISRACARD_SECTORS && MANUAL_LOGIN_COMPANIES.has(account.companyId)
+        ? { additionalTransactionInformation: true }
+        : {}),
       showBrowser: account.manualLogin || account.showBrowser,
       timeout: config.SCRAPE_TIMEOUT,
       defaultTimeout: config.SCRAPE_TIMEOUT,

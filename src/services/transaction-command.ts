@@ -58,7 +58,13 @@ export function commandTransaction(
     clientId,
     command.commandId,
     { kind: 'transaction', id, ...command },
-    () => applyTransactionCommand(id, command, database),
+    () =>
+      applyTransactionCommand(
+        id,
+        command,
+        database,
+        clientId === 'financial-tools' ? 'provider' : 'manual',
+      ),
   );
 }
 
@@ -67,6 +73,7 @@ export function applyTransactionCommand(
   id: number,
   command: z.infer<typeof transactionCommandSchema>,
   database: typeof db,
+  source: 'manual' | 'provider' = 'manual',
 ) {
   const current = database.select().from(transactions).where(eq(transactions.id, id)).get();
   if (!current) throw new FinancialCommandError('not_found', 404);
@@ -74,6 +81,9 @@ export function applyTransactionCommand(
     throw new FinancialCommandError('mutation_conflict', 409, current);
   const patch = command.patch;
   const values: Partial<typeof transactions.$inferInsert> = {};
+  if (patch.category !== undefined || patch.reviewed) {
+    values.categorySource = patch.category === null ? 'legacy' : source;
+  }
   if (patch.category !== undefined) {
     const category =
       patch.category === null

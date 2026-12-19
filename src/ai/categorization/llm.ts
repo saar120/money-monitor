@@ -1,3 +1,5 @@
+import { hasEnvApiKey } from '../provider-env.js';
+import { MissingCategorizationCredentials } from './types.js';
 import { completeSimple } from '@earendil-works/pi-ai/compat';
 import { getBatchModelSpec, getConfiguredBatchThinkingLevel } from '../../config.js';
 import { parseMeta } from '../../shared/types.js';
@@ -29,6 +31,7 @@ export const categorizeWithLlm: CategorizationAdapter = async ({ transactions, c
   const { model, provider } = resolveModel(getBatchModelSpec());
   const reasoning = getConfiguredBatchThinkingLevel(model.reasoning);
   const apiKey = await resolveApiKey(provider);
+  if (!apiKey && !hasEnvApiKey(provider)) throw new MissingCategorizationCredentials();
   const response = await completeSimple(
     model,
     {
