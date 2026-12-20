@@ -7,7 +7,13 @@ type Evidence = Pick<
 export type Example = Evidence & Pick<Transaction, 'category' | 'categorySource' | 'needsReview'>;
 export const LOCAL_THRESHOLD = 0.95;
 
+export function payment(row: Evidence) {
+  return /(?:\bbit\b|\bpay\s?box\b|(?:^|\s)(?:ביט|פיי?בוקס)(?:\s|$))/iu.test(
+    normalize(row.description + ' ' + (row.memo ?? '')),
+  );
+}
 type Match = {
+  confirmed?: boolean;
   category: string;
   confidence: number;
   suggestions?: string[];
@@ -39,9 +45,7 @@ function features(row: Evidence) {
 
 // Binary TF-IDF cosine similarity. Postings let each import visit only overlapping examples.
 export function trainCategorizer(history: Example[]) {
-  const examples = history
-    .filter((row) => row.category && !row.needsReview && row.categorySource !== 'local')
-    .map((row) => ({ row, ...features(row), norm: 0 }));
+  const examples = history.map((row) => ({ row, ...features(row), norm: 0 }));
   const postings = new Map<string, number[]>();
   for (const [index, example] of examples.entries()) {
     for (const term of example.terms) {
@@ -85,7 +89,11 @@ export function trainCategorizer(history: Example[]) {
       neighbors.push({ row, similarity, score, exact });
     }
     neighbors.sort(
-      (a, b) => b.score - a.score || b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id,
+      (a, b) =>
+        Number(b.exact) - Number(a.exact) ||
+        b.score - a.score ||
+        b.row.date.localeCompare(a.row.date) ||
+        b.row.id - a.row.id,
     );
     const best = neighbors[0];
     if (!best) return;
@@ -102,16 +110,21 @@ export function trainCategorizer(history: Example[]) {
       best.similarity >= 0.35 ? ranked.filter(([, v]) => v / total >= 0.1).map(([c]) => c) : [];
     const confirmed = neighbors.filter((n) => n.exact && n.row.categorySource === 'manual');
     const manual = confirmed[0];
-    const ambiguous = /(?:\b(?:bit|paybox)\b|העבר|פייבוקס|^ביט(?: |$))/u.test(name);
+    const ambiguous = payment(target) || name.includes('העבר');
     if (manual) {
       const choices = [...new Set(confirmed.map((n) => n.row.category!))];
       // A one-off choice can go stale. Ask again before extending it indefinitely.
       const cutoff = Date.parse(target.date) - 60 * 86400000;
       const stale =
         confirmed.every((n) => Date.parse(n.row.date) < cutoff) &&
-        new Set(confirmed.map((n) => n.row.date.slice(0, 7))).size === 1;
+        new Set(
+          neighbors
+            .filter((n) => n.exact && n.row.category === manual.row.category)
+            .map((n) => n.row.date.slice(0, 7)),
+        ).size === 1;
       if (choices.length > 1 || stale) return { category, confidence: 0, suggestions: choices };
-      if (!ambiguous || memo) return { category: manual.row.category!, confidence: 0.99 };
+      if (!ambiguous || memo)
+        return { category: manual.row.category!, confirmed: true, confidence: 0.99 };
     }
     // A routing score, not a calibrated probability.
     const confidence = Math.min(

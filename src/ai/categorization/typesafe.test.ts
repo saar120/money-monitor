@@ -1,6 +1,7 @@
 import type { Transaction } from '../../shared/types.js';
 import type { TypeSafeResponse } from '../typesafe/client.js';
 
+vi.mock('../../config.js', () => ({ config: { TYPESAFE_API_KEY: 'test' } }));
 const { evaluateTypeSafeMock } = vi.hoisted(() => ({ evaluateTypeSafeMock: vi.fn() }));
 vi.mock('../typesafe/client.js', () => ({ evaluateTypeSafe: evaluateTypeSafeMock }));
 

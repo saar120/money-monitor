@@ -82,7 +82,11 @@ export function applyTransactionCommand(
   const patch = command.patch;
   const values: Partial<typeof transactions.$inferInsert> = {};
   if (patch.category !== undefined || patch.reviewed) {
-    values.categorySource = patch.category === null ? 'legacy' : source;
+    const category = patch.category === undefined ? current.category : patch.category;
+    if (patch.reviewed && category === null)
+      throw new FinancialCommandError('validation_error', 400);
+    values.categorySource = category === null ? 'legacy' : source;
+    if (source === 'provider') values.categorySuggestions = null;
   }
   if (patch.category !== undefined) {
     const category =

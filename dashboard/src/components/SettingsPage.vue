@@ -1000,16 +1000,6 @@ async function save() {
               </SelectContent>
             </Select>
           </SettingsRow>
-          <SettingsRow
-            :label="
-              localized(
-                'Isracard and Amex sectors (slower sync)',
-                'ענפי עסקים בישראכרט ובאמריקן אקספרס (סנכרון איטי יותר)',
-              )
-            "
-          >
-            <Switch v-model="form.ISRACARD_SECTORS" />
-          </SettingsRow>
 
           <SettingsRow
             v-if="form.CATEGORIZATION_PROVIDER === 'typesafe'"
@@ -1194,6 +1184,16 @@ async function save() {
             "
           >
             <Input v-model="form.SCRAPE_TIMEOUT" type="number" class="w-28" />
+          </SettingsRow>
+          <SettingsRow
+            :label="
+              localized(
+                'Isracard and Amex sectors (slower sync)',
+                'ענפי עסקים בישראכרט ובאמריקן אקספרס (סנכרון איטי יותר)',
+              )
+            "
+          >
+            <Switch v-model="form.ISRACARD_SECTORS" />
           </SettingsRow>
           <SettingsRow
             :label="

@@ -27,8 +27,8 @@ source = osmium.FileProcessor(sys.argv[1]).with_filter(
 )
 for place in source:
     tags = place.tags
-    group = categories.get(tags.get("shop") or tags.get("amenity") or tags.get("leisure"))
-    if not group:
+    groups = {categories[tags[key]] for key in ("shop", "amenity", "leisure") if tags.get(key) in categories}
+    if not groups:
         continue
     for key in ("name", "name:he", "name:en", "brand", "brand:he", "brand:en"):
         value = tags.get(key)
@@ -36,7 +36,7 @@ for place in source:
             continue
         name = re.sub(r"[^\w]+|_+", " ", unicodedata.normalize("NFKC", value).lower()).strip()
         if 4 <= len(name) <= 60 and re.search("[a-zא-ת]", name) and not re.search(r"\d{5}", name):
-            names[name].add(group)
+            names[name].update(groups)
 
 index = {group: [] for group in GROUPS}
 for name, groups in sorted(names.items()):

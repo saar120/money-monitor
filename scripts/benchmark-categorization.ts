@@ -1,12 +1,10 @@
 // Offline. Avoid db/connection because it migrates on startup.
 import Database from 'better-sqlite3';
-import { readFileSync } from 'node:fs';
 
 import { buildRouter, type Evidence } from '../src/ai/categorization/decisions.js';
 
-const [, , path, ...savedPaths] = process.argv;
-if (!path)
-  throw new Error('Pass a database path and optionally a saved Luna or Jev benchmark JSON');
+const [, , path] = process.argv;
+if (!path) throw new Error('Pass a database path');
 const db = new Database(path, { readonly: true, fileMustExist: true });
 const migrated = db
   .prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name='category_source'")
@@ -28,91 +26,22 @@ const included = new Set(
 db.close();
 // Never score a pending review or the classifier's own output as ground truth.
 const rows = labeled.filter((r) => !r.needsReview && r.categorySource !== 'local');
-type Saved = { id: number; gold: string; predicted: string; confidence?: number };
-function replay(history: Evidence[], targets: Evidence[], saved?: Map<number, Saved>) {
+function replay(mode: 'cold' | 'monthly' | 'feedback') {
   const start = performance.now();
-  const route = buildRouter(history, included, cards);
-  const counts = new Map<string, { rows: number; correct: number; previousCorrect: number }>();
-  let auto = 0,
-    correct = 0,
-    unscored = 0;
-  for (const row of targets) {
-    const { decision, method } = route(row);
-    const fallback = saved?.get(row.id);
-    const gold = fallback?.gold ?? row.category;
-    const group = method ?? (!decision ? 'fallback' : decision.reviewReason ? 'review' : 'local');
-    const totals = counts.get(group) ?? { rows: 0, correct: 0, previousCorrect: 0 };
-    counts.set(group, totals);
-    totals.rows++;
-    if (fallback?.predicted === gold) totals.previousCorrect++;
-    if (!decision && !fallback) {
-      unscored++;
-      continue;
-    }
-    const category = decision ? decision.category : fallback?.predicted;
-    if (category === gold && !decision?.reviewReason) totals.correct++;
-    if (((decision ?? fallback)?.confidence ?? 0) >= 0.8) {
-      auto++;
-      if (category === gold) correct++;
-    }
-  }
-  console.log(
-    {
-      history: history.length,
-      targets: targets.length,
-      ms: Math.round(performance.now() - start),
-      auto,
-      correct,
-      review: targets.length - auto - unscored,
-      unscored,
-    },
-    Object.fromEntries(counts),
-  );
-}
-for (const savedPath of savedPaths) {
-  const saved = JSON.parse(readFileSync(savedPath, 'utf8'));
-  console.log(saved.luna ? 'Luna' : 'Jev');
-  const predictions = new Map<number, Saved>(
-    (saved.luna?.evaluation ?? saved.jev.evaluation).rows.map((r: Saved) => [r.id, r]),
-  );
-  const targets = labeled.filter((r) => predictions.has(r.id));
-  if (
-    targets.length !== predictions.size ||
-    targets.some((r) => r.date < saved.dataset.start_date || r.date > saved.dataset.end_date)
-  )
-    throw new Error('Snapshot does not match database');
-  replay(
-    rows.filter(
-      (r) => r.date < saved.dataset.start_date && r.category !== saved.dataset.excluded_category,
-    ),
-    targets,
-    predictions,
-  );
-}
-console.log('Cold start, all labeled transactions');
-replay([], rows);
-console.log('Cold start, all labeled card purchases');
-replay(
-  [],
-  rows.filter((r) => cards.has(r.accountId) && r.chargedAmount < 0),
-);
-const cutoff = process.env.BENCHMARK_CUTOFF;
-if (cutoff)
-  replay(
-    rows.filter((r) => r.date < cutoff),
-    rows.filter((r) => r.date >= cutoff),
-  );
-
-// Walk forward a month at a time. Never train on decisions from the evaluated month.
-function monthly(feedbackOnly: boolean) {
   const history: Evidence[] = [];
   const totals = new Map<string, { assigned: number; correct: number }>();
   let assigned = 0,
     correct = 0,
     suggested = 0,
     hits = 0;
-  for (const month of new Set(rows.map((r) => r.date.slice(0, 7)))) {
-    const batch = rows.filter((r) => r.date.startsWith(month));
+  const batches = new Map<string, Evidence[]>();
+  for (const row of rows) {
+    const month = mode === 'cold' ? 'all' : row.date.slice(0, 7);
+    const batch = batches.get(month) ?? [];
+    batch.push(row);
+    batches.set(month, batch);
+  }
+  for (const batch of batches.values()) {
     const route = buildRouter(history, included, cards);
     const feedback: Evidence[] = [];
     for (const row of batch) {
@@ -124,7 +53,7 @@ function monthly(feedbackOnly: boolean) {
           if (choices.includes(row.category!)) hits++;
         }
         // Simulate a user resolving the queue after the month closes.
-        feedback.push({ ...row, categorySource: 'manual' });
+        if (mode === 'feedback') feedback.push({ ...row, categorySource: 'manual' });
         continue;
       }
       assigned++;
@@ -137,11 +66,12 @@ function monthly(feedbackOnly: boolean) {
       }
       totals.set(key, group);
     }
-    history.push(...(feedbackOnly ? feedback : batch));
+    history.push(...(mode === 'feedback' ? feedback : batch));
   }
   console.log(
-    feedbackOnly ? 'Monthly replay with only review feedback' : 'Monthly chronological replay',
+    mode,
     {
+      ms: Math.round(performance.now() - start),
       rows: rows.length,
       assigned,
       correct,
@@ -154,8 +84,9 @@ function monthly(feedbackOnly: boolean) {
   );
   return { assigned, correct };
 }
-const result = monthly(false);
-monthly(true);
+replay('cold');
+const result = replay('monthly');
+replay('feedback');
 
 if (process.env.MIN_AGREEMENT !== undefined) {
   const minimum = Number(process.env.MIN_AGREEMENT);

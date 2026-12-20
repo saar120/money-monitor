@@ -303,7 +303,8 @@ export async function scrapeAccount(
       companyId: CompanyTypes[account.companyId as keyof typeof CompanyTypes],
       startDate,
       combineInstallments: false,
-      ...(config.ISRACARD_SECTORS && MANUAL_LOGIN_COMPANIES.has(account.companyId)
+      ...(config.ISRACARD_SECTORS &&
+      (account.companyId === 'isracard' || account.companyId === 'amex')
         ? { additionalTransactionInformation: true }
         : {}),
       showBrowser: account.manualLogin || account.showBrowser,

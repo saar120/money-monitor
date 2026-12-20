@@ -1,10 +1,9 @@
-import { hasEnvApiKey } from '../provider-env.js';
 import { MissingCategorizationCredentials } from './types.js';
 import { completeSimple } from '@earendil-works/pi-ai/compat';
 import { getBatchModelSpec, getConfiguredBatchThinkingLevel } from '../../config.js';
 import { parseMeta } from '../../shared/types.js';
 import { buildBatchCategorizerPrompt } from '../prompts.js';
-import { resolveApiKey } from '../auth.js';
+import { hasEnvApiKey, resolveApiKey } from '../auth.js';
 import { resolveModel } from '../ai-utils.js';
 import type { CategorizationAdapter, CategorizationPrediction } from './types.js';
 

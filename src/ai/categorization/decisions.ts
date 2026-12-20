@@ -1,5 +1,5 @@
 import type { Transaction } from '../../shared/types.js';
-import { LOCAL_THRESHOLD, normalize, trainCategorizer, type Example } from './local.js';
+import { LOCAL_THRESHOLD, normalize, payment, trainCategorizer, type Example } from './local.js';
 import { merchantClassifier } from './merchant.js';
 import type { CategorizationPrediction } from './types.js';
 
@@ -15,10 +15,15 @@ export type Route = {
   suggestions?: string[];
 };
 
-function payment(row: Evidence) {
-  return /(?:\bbit\b|\bpay\s?box\b|(?:^|\s)(?:ביט|פיי?בוקס)(?:\s|$))/iu.test(
-    normalize(row.description + ' ' + (row.memo ?? '')),
-  );
+function indexBy(rows: Evidence[], key: (row: Evidence) => string) {
+  const groups = new Map<string, Evidence[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id) ?? [];
+    group.push(row);
+    groups.set(id, group);
+  }
+  return groups;
 }
 const purposes: [RegExp, string][] = [
   [/מסעדה|ארוחת|פיצה|\b(?:dinner|lunch|pizza)\b/iu, 'restaurants'],
@@ -28,11 +33,18 @@ const purposes: [RegExp, string][] = [
 ];
 
 export function buildRouter(history: Evidence[], included: Set<string>, cards: Set<number>) {
-  const predict = trainCategorizer(history);
-  const trusted = history.filter(
-    (r) => !r.needsReview && r.category && included.has(r.category) && r.categorySource !== 'local',
+  const eligible = history.filter(
+    (r) => r.category && !r.needsReview && r.categorySource !== 'local',
   );
-  const payments = trusted.filter((r) => r.chargedAmount < 0 && payment(r));
+  const predict = trainCategorizer(eligible);
+  const trusted = eligible.filter((r) => included.has(r.category!));
+  const payments = eligible.filter((r) => r.chargedAmount < 0 && payment(r));
+  const recipient = (r: Evidence) => normalize(r.description) + '|' + normalize(r.memo ?? '');
+  const byRecipient = indexBy(payments, recipient);
+  const byMerchant = indexBy(
+    trusted.filter((r) => r.chargedAmount < 0),
+    (r) => r.accountId + '|' + normalize(r.description),
+  );
   const classify = merchantClassifier(trusted, included);
   const seen = new Set(trusted.map((row) => normalize(row.description)));
   const common = (rows: Evidence[]) => {
@@ -60,24 +72,21 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
     const isPayment = payment(row);
     if (row.chargedAmount < 0 && isPayment) {
       const memo = normalize(row.memo ?? '');
-      const matches = payments.filter(
-        (r) =>
-          memo &&
-          normalize(r.memo ?? '') === memo &&
-          normalize(r.description) === normalize(row.description),
-      );
-      const manual = common(matches.filter((r) => r.categorySource === 'manual'));
+      const matches = memo ? (byRecipient.get(recipient(row)) ?? []) : [];
+      const manual = matches.filter((r) => r.categorySource === 'manual');
+      const agreed = manual[0]?.category;
+      if (
+        agreed &&
+        agreed !== 'other' &&
+        manual.length >= 2 &&
+        manual.every((r) => r.category === agreed)
+      )
+        return { decision: { id, category: agreed, confidence: 0.96 } };
       const purpose = purposes.find(
         ([pattern, category]) => included.has(category) && pattern.test(memo),
       )?.[1];
-      if (purpose && !manual.some((c) => c !== purpose))
+      if (purpose && manual.every((r) => r.category === purpose))
         return { decision: { id, category: purpose, confidence: 0.96 } };
-      if (
-        manual.length === 1 &&
-        matches.filter((r) => r.categorySource === 'manual').length >= 2 &&
-        !purpose
-      )
-        return { decision: { id, category: manual[0], confidence: 0.96 } };
       return review('Payment purpose unclear', [
         ...common(matches),
         ...frequent,
@@ -90,19 +99,17 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
       ]);
     }
     const name = normalize(row.description);
+    const local = predict(row);
     const explicitRefund = /refund|reversal|זיכוי|החזר/iu;
     if (
       row.chargedAmount > 0 &&
       !isPayment &&
       (cards.has(row.accountId) || explicitRefund.test(row.description))
     ) {
-      const merchant = name.replace(/refund|reversal|זיכוי|החזר/gu, '').trim();
-      const purchases = trusted.filter(
+      const merchant = normalize(name.replace(/refund|reversal|זיכוי|החזר/gu, ' '));
+      const purchases = (byMerchant.get(row.accountId + '|' + merchant) ?? []).filter(
         (r) =>
           merchant &&
-          r.accountId === row.accountId &&
-          r.chargedAmount < 0 &&
-          normalize(r.description) === merchant &&
           r.date <= row.date &&
           Date.parse(row.date) - Date.parse(r.date) <= 180 * 86400000,
       );
@@ -128,6 +135,8 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
         (related.length || explicitRefund.test(row.description) || candidates.length >= 2)
       )
         return { decision: { id, category: groups[0], confidence: related.length ? 0.99 : 0.92 } };
+      if (!purchases.length && local?.confirmed && local.category !== 'other')
+        return { decision: { id, category: local.category, confidence: local.confidence } };
       return review('Possible refund — check original purchase', [
         ...groups,
         ...common(purchases),
@@ -137,8 +146,11 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
         'income',
       ]);
     }
-    const local = predict(row);
-    if (local && local.confidence >= LOCAL_THRESHOLD)
+    if (
+      local &&
+      (local.category !== 'other' || local.confirmed) &&
+      local.confidence >= LOCAL_THRESHOLD
+    )
       return { decision: { id, category: local.category, confidence: local.confidence } };
     if (
       !cards.has(row.accountId) &&

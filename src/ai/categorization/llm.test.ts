@@ -6,7 +6,10 @@ vi.mock('@earendil-works/pi-ai/compat', () => ({ completeSimple: completeSimpleM
 vi.mock('../ai-utils.js', () => ({
   resolveModel: () => ({ model: { reasoning: false }, provider: 'anthropic' }),
 }));
-vi.mock('../auth.js', () => ({ resolveApiKey: vi.fn().mockResolvedValue('test-key') }));
+vi.mock('../auth.js', () => ({
+  hasEnvApiKey: () => false,
+  resolveApiKey: vi.fn().mockResolvedValue('test-key'),
+}));
 vi.mock('../../config.js', () => ({
   getBatchModelSpec: () => 'anthropic:test',
   getConfiguredBatchThinkingLevel: () => undefined,

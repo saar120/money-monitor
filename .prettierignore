@@ -14,3 +14,4 @@ electron/**/*.cjs
 electron/**/*.cjs.map
 mobile/ios
 mobile/android
+src/ai/categorization/merchants.json

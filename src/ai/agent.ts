@@ -1,4 +1,3 @@
-import { hasEnvApiKey } from './provider-env.js';
 import { Agent } from '@earendil-works/pi-agent-core';
 import { Type } from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/compat';
@@ -39,7 +38,7 @@ import {
 import { buildGetBudgetProgressTool, buildManageBudgetTool } from './budget-tools.js';
 import { buildGetAlertSettingsTool, buildUpdateAlertSettingsTool } from './alert-tools.js';
 import { buildGenerateTableImageTool } from './image-tools.js';
-import { resolveApiKey, loadCredentials } from './auth.js';
+import { hasEnvApiKey, resolveApiKey, loadCredentials } from './auth.js';
 import { createAgentTool } from './tool-adapter.js';
 import { makeAdvisorChart } from './chart-data.js';
 import type { AdvisorChart } from './advisor-chart.js';

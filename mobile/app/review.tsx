@@ -57,6 +57,8 @@ export default function ReviewScreen() {
   const saving = session.phase === 'saving' || session.phase === 'departing';
   const [picker, setPicker] = useState<'category' | 'owner' | null>(null);
   const [options, setOptions] = useState({ categories: [] as string[], owners: [] as string[] });
+  const suggestionChoices =
+    current?.categorySuggestions?.filter((label) => options.categories.includes(label)) ?? [];
   const [optionError, setOptionError] = useState<string | null>(null);
   const saveError = session.error ?? optionError;
   const departure = useRef(new Animated.Value(0)).current;
@@ -135,7 +137,12 @@ export default function ReviewScreen() {
     if (!current || activeAction.current !== null || saving) return;
     const id = ++actionId.current;
     activeAction.current = id;
-    dispatch({ type: 'save', cardId: current.id, actionId: id });
+    dispatch({
+      type: 'save',
+      cardId: current.id,
+      actionId: id,
+      patch: update.category ? { category: update.category } : undefined,
+    });
     try {
       const accepted = await saveTransaction(
         current.id,
@@ -453,7 +460,7 @@ export default function ReviewScreen() {
                     </Text>
                   ) : null}
 
-                  {current.categorySuggestions?.length ? (
+                  {suggestionChoices.length ? (
                     <View
                       style={{
                         flexDirection: 'row',
@@ -462,35 +469,33 @@ export default function ReviewScreen() {
                         gap: 8,
                       }}
                     >
-                      {current.categorySuggestions
-                        .filter((label) => options.categories.includes(label))
-                        .map((label) => (
-                          <Pressable
-                            key={label}
-                            accessibilityRole="button"
-                            disabled={saving}
-                            onPress={() =>
-                              void complete(
-                                reviewConfirmation(
-                                  label,
-                                  session.draft.included ?? (current.included ? undefined : false),
-                                ),
-                              )
-                            }
-                            style={({ pressed }) => ({
-                              minHeight: 44,
-                              justifyContent: 'center',
-                              backgroundColor: colors.accentSoft,
-                              borderRadius: 14,
-                              paddingHorizontal: 12,
-                              opacity: pressed ? 0.65 : 1,
-                            })}
-                          >
-                            <Text style={{ color: colors.accent, fontWeight: '600' }}>
-                              ✓ {categoryLabel(label)}
-                            </Text>
-                          </Pressable>
-                        ))}
+                      {suggestionChoices.map((label) => (
+                        <Pressable
+                          key={label}
+                          accessibilityRole="button"
+                          disabled={saving}
+                          onPress={() =>
+                            void complete(
+                              reviewConfirmation(
+                                label,
+                                session.draft.included ?? (current.included ? undefined : false),
+                              ),
+                            )
+                          }
+                          style={({ pressed }) => ({
+                            minHeight: 44,
+                            justifyContent: 'center',
+                            backgroundColor: colors.accentSoft,
+                            borderRadius: 14,
+                            paddingHorizontal: 12,
+                            opacity: pressed ? 0.65 : 1,
+                          })}
+                        >
+                          <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                            ✓ {categoryLabel(label)}
+                          </Text>
+                        </Pressable>
+                      ))}
                     </View>
                   ) : null}
                   <View style={[styles.fields, { borderTopColor: colors.separator }]}>
@@ -553,7 +558,7 @@ export default function ReviewScreen() {
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                disabled={saving}
+                disabled={saving || current.category === 'Uncategorized'}
                 onPress={() =>
                   void complete(
                     reviewConfirmation(

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import { config } from '../../config.js';
 import { db } from '../../db/connection.js';
 import { getDbContextToken } from '../../db/context-token.js';
@@ -57,7 +57,8 @@ function validatePredictions(
       throw new Error(`Categorizer returned invalid confidence for transaction ${prediction.id}`);
     }
   }
-  if (validIds.size) throw new Error(`Categorizer omitted ${validIds.size} transactions`);
+  if (!predictions.length) throw new Error(`Categorizer omitted ${validIds.size} transactions`);
+  return validIds;
 }
 
 async function categorizeBatch(
@@ -70,47 +71,58 @@ async function categorizeBatch(
   if (categoryRows.length === 0) return { categorized: 0 };
 
   const targets = new Map(sourceTransactions.map((row) => [row.id, row]));
-  const valid = new Set(categoryRows.map((row) => row.name));
-  const history = database
-    .select({
-      id: transactions.id,
-      accountId: transactions.accountId,
-      date: transactions.date,
-      description: transactions.description,
-      memo: transactions.memo,
-      meta: transactions.meta,
-      originalAmount: transactions.originalAmount,
-      originalCurrency: transactions.originalCurrency,
-      type: transactions.type,
-      chargedAmount: transactions.chargedAmount,
-      chargedCurrency: transactions.chargedCurrency,
-      category: transactions.category,
-      categorySource: transactions.categorySource,
-      needsReview: transactions.needsReview,
-    })
-    .from(transactions)
-    .all()
-    .filter((row) => !targets.has(row.id) && row.category && valid.has(row.category));
-  const cards = new Set(
-    database
-      .select({ id: accounts.id })
-      .from(accounts)
-      .where(eq(accounts.accountType, 'credit_card'))
-      .all()
-      .map((r) => r.id),
-  );
   const included = new Set(categoryRows.filter((c) => !c.ignoredFromStats).map((c) => c.name));
-  const route = buildRouter(history, included, cards);
+  function localRouter() {
+    const valid = new Set(categoryRows.map((row) => row.name));
+    const history = database
+      .select({
+        id: transactions.id,
+        accountId: transactions.accountId,
+        date: transactions.date,
+        description: transactions.description,
+        memo: transactions.memo,
+        meta: transactions.meta,
+        originalAmount: transactions.originalAmount,
+        originalCurrency: transactions.originalCurrency,
+        type: transactions.type,
+        chargedAmount: transactions.chargedAmount,
+        chargedCurrency: transactions.chargedCurrency,
+        category: transactions.category,
+        categorySource: transactions.categorySource,
+        needsReview: transactions.needsReview,
+      })
+      .from(transactions)
+      .where(
+        and(
+          isNotNull(transactions.category),
+          eq(transactions.needsReview, false),
+          ne(transactions.categorySource, 'local'),
+        ),
+      )
+      .all()
+      .filter((row) => !targets.has(row.id) && row.category && valid.has(row.category));
+    const cards = new Set(
+      database
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.accountType, 'credit_card'))
+        .all()
+        .map((r) => r.id),
+    );
+    return buildRouter(history, included, cards);
+  }
+  const route = explicit && config.CATEGORIZATION_PROVIDER !== 'local' ? null : localRouter();
   const local: Decision[] = [];
   const unresolved: Transaction[] = [];
   const suggestions = new Map<number, string[]>();
   for (const row of sourceTransactions) {
-    if (explicit && row.note && config.CATEGORIZATION_PROVIDER !== 'local') {
+    if (!route) {
       unresolved.push(row);
       continue;
     }
     const { decision, suggestions: choices } = route(row);
     if (choices?.length) suggestions.set(row.id, choices);
+    if (decision?.reviewReason && row.category) continue;
     if (decision) local.push(decision);
     else unresolved.push(row);
   }
@@ -152,7 +164,7 @@ async function categorizeBatch(
     });
   }
   // Commit local matches immediately, so provider outages only delay unfamiliar rows.
-  if (!explicit) apply(local, 'local');
+  apply(local, 'local');
   function queueForReview(rows: Transaction[]) {
     apply(
       rows
@@ -166,17 +178,14 @@ async function categorizeBatch(
       'local',
     );
   }
-  if (
-    config.CATEGORIZATION_PROVIDER === 'local' ||
-    (config.CATEGORIZATION_PROVIDER === 'typesafe' && !config.TYPESAFE_API_KEY)
-  ) {
-    if (explicit) apply(local, 'local');
+  if (config.CATEGORIZATION_PROVIDER === 'local') {
     queueForReview(unresolved);
     return { categorized };
   }
   const adapter =
     config.CATEGORIZATION_PROVIDER === 'typesafe' ? categorizeWithTypeSafe : categorizeWithLlm;
   const pending: Decision[] = [];
+  const omitted: Transaction[] = [];
   for (let i = 0; i < unresolved.length; i += CATEGORIZE_CHUNK_SIZE) {
     if (db !== database) break;
     const chunk = unresolved.slice(i, i + CATEGORIZE_CHUNK_SIZE);
@@ -185,14 +194,15 @@ async function categorizeBatch(
       predictions = await adapter({ transactions: chunk, categories: categoryRows });
     } catch (error) {
       if (!(error instanceof MissingCategorizationCredentials)) throw error;
-      queueForReview(unresolved.slice(i));
+      omitted.push(...unresolved.slice(i));
       break;
     }
-    validatePredictions(predictions, chunk, categoryRows);
+    const missing = validatePredictions(predictions, chunk, categoryRows);
+    omitted.push(...chunk.filter((r) => missing.has(r.id)));
     pending.push(...predictions);
   }
-  if (explicit) apply(local, 'local');
   apply(pending, 'provider');
+  queueForReview(omitted);
   return { categorized };
 }
 
@@ -256,7 +266,11 @@ export async function recategorize(
           .where(and(...conditions))
           .all()
       : db.select().from(transactions).all();
-  return categorizeBatch(sourceTransactions.filter((row) => row.categorySource !== 'manual'));
+  return categorizeBatch(
+    sourceTransactions.filter((row) => row.categorySource !== 'manual'),
+    db,
+    true,
+  );
 }
 
 export type {

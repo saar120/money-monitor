@@ -230,7 +230,7 @@ describe('categorization provider seam', () => {
 
   it('matches original currency and partial refunds but reviews unsupported card credits', async () => {
     const account = insertAccount(testDb.db, { accountType: 'credit_card' });
-    const merchant = { description: 'Bookshop', originalCurrency: 'USD' };
+    const merchant = { description: 'Bookshop TLV', originalCurrency: 'USD' };
     insertTransaction(testDb.db, account.id, {
       ...merchant,
       category: 'shopping',
@@ -244,7 +244,7 @@ describe('categorization provider seam', () => {
     });
     const partial = insertTransaction(testDb.db, account.id, {
       ...merchant,
-      description: 'Bookshop Refund',
+      description: 'Bookshop Refund TLV',
       originalAmount: 10,
       chargedAmount: 37,
     });
@@ -391,6 +391,79 @@ describe('categorization provider seam', () => {
       testDb.db.select().from(transactions).where(eq(transactions.id, first.id)).get()?.category,
     ).toBe('health');
   });
+  it('keeps generic prefixes, legacy Other and disputed recipients in review', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    insertCategory(testDb.db, { name: 'restaurants' });
+    const bit = { description: 'BIT', memo: 'Recipient' };
+    for (const category of ['food', 'other'])
+      insertTransaction(testDb.db, id, { ...bit, category, categorySource: 'manual' });
+    insertTransaction(testDb.db, id, { description: 'Mystery Shop', category: 'other' });
+    for (const row of [
+      bit,
+      { description: 'ISRAEL POST' },
+      { description: 'STUDIO PILATES TLV' },
+      { description: 'Mystery Shop' },
+    ])
+      insertTransaction(testDb.db, id, row);
+    await batchCategorize();
+    const reviews = testDb.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.needsReview, true))
+      .all();
+    expect(reviews).toHaveLength(4);
+  });
+
+  it('honors repeated corrections for card credits and payment memos with misleading keywords', async () => {
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    insertCategory(testDb.db, { name: 'rent' });
+    for (const row of [
+      { description: 'BIT', memo: 'rent', chargedAmount: -25 },
+      { description: 'Cashback', chargedAmount: 25 },
+    ]) {
+      for (const date of ['2026-01-01', '2026-02-01'])
+        insertTransaction(testDb.db, id, {
+          ...row,
+          date,
+          category: 'food',
+          categorySource: 'manual',
+        });
+      insertTransaction(testDb.db, id, { ...row, date: '2026-03-01' });
+    }
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.categorySource, 'local')).all(),
+    ).toMatchObject([
+      { category: 'food', needsReview: false },
+      { category: 'food', needsReview: false },
+    ]);
+  });
+
+  it('preserves existing labels on offline review and honors an explicit provider retry', async () => {
+    const { id } = insertAccount(testDb.db);
+    const row = insertTransaction(testDb.db, id, { description: 'BIT', category: 'shopping' });
+    config.CATEGORIZATION_PROVIDER = 'local';
+    expect(await recategorize()).toEqual({ categorized: 0 });
+    expect(testDb.db.select().from(transactions).get()?.category).toBe('shopping');
+    config.CATEGORIZATION_PROVIDER = 'llm';
+    llmMock.mockResolvedValue([{ id: row.id, category: 'food', confidence: 0.95 }]);
+    await recategorize();
+    expect(testDb.db.select().from(transactions).get()?.category).toBe('food');
+  });
+
+  it('keeps valid provider answers and queues only missing answers', async () => {
+    const { id } = insertAccount(testDb.db);
+    const first = insertTransaction(testDb.db, id);
+    insertTransaction(testDb.db, id);
+    llmMock.mockResolvedValue([{ id: first.id, category: 'food', confidence: 0.95 }]);
+    await batchCategorize();
+    expect(testDb.db.select().from(transactions).orderBy(transactions.id).all()).toMatchObject([
+      { category: 'food', needsReview: false },
+      { category: 'other', needsReview: true },
+    ]);
+  });
+
   it('categorizes selected transaction IDs even when already categorized and passes user notes', async () => {
     const account = insertAccount(testDb.db);
     const categorized = insertTransaction(testDb.db, account.id, {
