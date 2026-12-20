@@ -11,7 +11,7 @@ const db = new Database(path, { readonly: true, fileMustExist: true });
 const migrated = db
   .prepare("SELECT 1 FROM pragma_table_info('transactions') WHERE name='category_source'")
   .get();
-const rows = db
+const labeled = db
   .prepare(
     `SELECT id,date,description,memo,meta,category,account_id AS accountId,type,
 original_amount AS originalAmount,original_currency AS originalCurrency,charged_amount AS chargedAmount,
@@ -26,6 +26,8 @@ const included = new Set(
   db.prepare('SELECT name FROM categories WHERE ignored_from_stats=0').pluck().all() as string[],
 );
 db.close();
+// Never score a pending review or the classifier's own output as ground truth.
+const rows = labeled.filter((r) => !r.needsReview && r.categorySource !== 'local');
 type Saved = { id: number; gold: string; predicted: string; confidence?: number };
 function replay(history: Evidence[], targets: Evidence[], saved?: Map<number, Saved>) {
   const start = performance.now();
@@ -73,7 +75,7 @@ for (const savedPath of savedPaths) {
   const predictions = new Map<number, Saved>(
     (saved.luna?.evaluation ?? saved.jev.evaluation).rows.map((r: Saved) => [r.id, r]),
   );
-  const targets = rows.filter((r) => predictions.has(r.id));
+  const targets = labeled.filter((r) => predictions.has(r.id));
   if (
     targets.length !== predictions.size ||
     targets.some((r) => r.date < saved.dataset.start_date || r.date > saved.dataset.end_date)
@@ -122,8 +124,7 @@ function monthly(feedbackOnly: boolean) {
           if (choices.includes(row.category!)) hits++;
         }
         // Simulate a user resolving the queue after the month closes.
-        if (!row.needsReview && row.categorySource !== 'local')
-          feedback.push({ ...row, categorySource: 'manual' });
+        feedback.push({ ...row, categorySource: 'manual' });
         continue;
       }
       assigned++;
@@ -140,9 +141,26 @@ function monthly(feedbackOnly: boolean) {
   }
   console.log(
     feedbackOnly ? 'Monthly replay with only review feedback' : 'Monthly chronological replay',
-    { rows: rows.length, assigned, correct, suggested, hits },
+    {
+      rows: rows.length,
+      assigned,
+      correct,
+      suggested,
+      hits,
+      coverage: rows.length ? assigned / rows.length : null,
+      agreement: assigned ? correct / assigned : null,
+    },
     Object.fromEntries(totals),
   );
+  return { assigned, correct };
 }
-monthly(false);
+const result = monthly(false);
 monthly(true);
+
+if (process.env.MIN_AGREEMENT !== undefined) {
+  const minimum = Number(process.env.MIN_AGREEMENT);
+  if (!(minimum > 0 && minimum <= 1)) throw new Error('MIN_AGREEMENT must be in (0, 1]');
+  if (!result.assigned || result.correct / result.assigned < minimum) {
+    throw new Error('Monthly agreement below the required minimum');
+  }
+}

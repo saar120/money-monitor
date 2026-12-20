@@ -1,5 +1,4 @@
 import type { Transaction } from '../../shared/types.js';
-import type { CategorizationPrediction } from './types.js';
 
 type Evidence = Pick<
   Transaction,
@@ -7,6 +6,13 @@ type Evidence = Pick<
 >;
 export type Example = Evidence & Pick<Transaction, 'category' | 'categorySource' | 'needsReview'>;
 export const LOCAL_THRESHOLD = 0.95;
+
+type Match = {
+  category: string;
+  confidence: number;
+  suggestions?: string[];
+  recurringCategory?: string;
+};
 
 export function normalize(value: string) {
   return value
@@ -50,9 +56,7 @@ export function trainCategorizer(history: Example[]) {
     for (const term of example.terms) example.norm += weight(term);
   }
 
-  return (
-    target: Evidence,
-  ): (CategorizationPrediction & { suggestions?: string[] }) | undefined => {
+  return (target: Evidence): Match | undefined => {
     const { name, memo, terms } = features(target);
     if (!name || !terms.size) return;
     let norm = 0;
@@ -99,22 +103,38 @@ export function trainCategorizer(history: Example[]) {
     const confirmed = neighbors.filter((n) => n.exact && n.row.categorySource === 'manual');
     const manual = confirmed[0];
     const ambiguous = /(?:\b(?:bit|paybox)\b|העבר|פייבוקס|^ביט(?: |$))/u.test(name);
-    if (manual && (!ambiguous || memo)) {
+    if (manual) {
       const choices = [...new Set(confirmed.map((n) => n.row.category!))];
       // A one-off choice can go stale. Ask again before extending it indefinitely.
       const cutoff = Date.parse(target.date) - 60 * 86400000;
       const stale =
         confirmed.every((n) => Date.parse(n.row.date) < cutoff) &&
         new Set(confirmed.map((n) => n.row.date.slice(0, 7))).size === 1;
-      if (choices.length > 1 || stale)
-        return { id: target.id, category, confidence: 0, suggestions: choices };
-      return { id: target.id, category: manual.row.category!, confidence: 0.99 };
+      if (choices.length > 1 || stale) return { category, confidence: 0, suggestions: choices };
+      if (!ambiguous || memo) return { category: manual.row.category!, confidence: 0.99 };
     }
     // A routing score, not a calibrated probability.
     const confidence = Math.min(
-      ambiguous && (!memo || !best.exact) ? 0.5 : 0.95,
+      ambiguous && (!memo || !best.exact) ? 0.5 : LOCAL_THRESHOLD,
       (best.similarity * support) / total,
     );
-    return { id: target.id, category, confidence, suggestions };
+    // An exact bank description may recur with different amounts. A generic
+    // transfer without a memo needs more evidence than the channel alone.
+    const repeats = neighbors.filter(
+      ({ exact, row }) =>
+        exact &&
+        row.accountId === target.accountId &&
+        row.chargedCurrency === target.chargedCurrency &&
+        row.date < target.date,
+    );
+    const first = repeats[0];
+    const recurringCategory =
+      first &&
+      repeats.some((n) => n.row.date !== first.row.date) &&
+      repeats.every((n) => n.row.category === first.row.category) &&
+      (memo || name.split(' ').length >= 3)
+        ? first.row.category!
+        : undefined;
+    return { category, confidence, suggestions, recurringCategory };
   };
 }

@@ -11,7 +11,7 @@ export type Decision = Omit<CategorizationPrediction, 'category'> & {
 };
 export type Route = {
   decision?: Decision;
-  method?: 'keyword' | 'variant' | 'directory' | 'issuer' | 'brand';
+  method?: 'repeat' | 'keyword' | 'variant' | 'directory' | 'issuer' | 'brand';
   suggestions?: string[];
 };
 
@@ -138,20 +138,31 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
       ]);
     }
     const local = predict(row);
-    if (local && (local.confidence ?? 0) >= LOCAL_THRESHOLD)
+    if (local && local.confidence >= LOCAL_THRESHOLD)
       return { decision: { id, category: local.category, confidence: local.confidence } };
+    if (
+      !cards.has(row.accountId) &&
+      !isPayment &&
+      local?.recurringCategory &&
+      local.recurringCategory !== 'other'
+    )
+      return {
+        method: 'repeat',
+        decision: { id, category: local.recurringCategory, confidence: 0.9 },
+      };
     const suggestions = (local?.suggestions ?? []).filter((c) => included.has(c) && c !== 'other');
     const purchase = row.chargedAmount < 0 && cards.has(row.accountId) && !isPayment;
+    const known = seen.has(name);
     if (
       purchase &&
       local &&
       included.has(local.category) &&
       local.category !== 'other' &&
-      (local.confidence ?? 0) >= (seen.has(name) ? 0.9 : 0.75)
+      local.confidence >= (known ? 0.9 : 0.7)
     ) {
       return { method: 'variant', decision: { id, category: local.category, confidence: 0.85 } };
     }
-    if (purchase && !seen.has(name)) {
+    if (purchase && !known) {
       const match = classify(row);
       if (match.category)
         return {

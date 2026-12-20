@@ -6,7 +6,7 @@ Every import rebuilds the local index from the active database. Reviewed choices
 
 ## Checking a change
 
-Run `node --import tsx scripts/benchmark-categorization.ts "/path/to/money-monitor.db"` before and after a change. The script reads the database in read-only mode, makes no provider requests and prints aggregates. Cold start uses no personal history. Monthly replay learns from earlier months only. A second replay simulates starting empty and confirming only queued rows after each month. Automatic assignments never feed back into that simulation. Compare both automatic coverage and agreement among automatic assignments. Existing categories can include old model decisions, so agreement is a proxy for accuracy.
+Run `node --import tsx scripts/benchmark-categorization.ts "/path/to/money-monitor.db"` before and after a change. The script reads the database in read-only mode, makes no provider requests and prints aggregates. Cold start uses no personal history. Monthly replay learns from earlier months only. A second replay simulates starting empty and confirming only queued rows after each month. Automatic assignments never feed back into that simulation. Pending reviews and unconfirmed local predictions are excluded from scoring. Set `MIN_AGREEMENT=0.933` to fail the benchmark if chronological agreement falls below 93.3% or there are no automatic assignments. Compare both automatic coverage and agreement among automatic assignments. Existing categories can include old model decisions, so agreement is a proxy for accuracy.
 
 ## Refreshing the directory
 

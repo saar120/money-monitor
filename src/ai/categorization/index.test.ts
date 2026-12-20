@@ -344,6 +344,34 @@ describe('categorization provider seam', () => {
     ).toMatchObject({ needsReview: false, category: 'shopping' });
   });
 
+  it('requires consistent bank transfers on separate dates in the same account', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const bank = insertAccount(testDb.db);
+    const other = insertAccount(testDb.db);
+    const transfer = { description: 'העברה למועדון השכונה', category: 'food' };
+    for (const date of ['2026-01-01', '2026-02-01']) {
+      insertTransaction(testDb.db, bank.id, { ...transfer, date });
+      insertTransaction(testDb.db, other.id, { ...transfer, date: '2026-02-01' });
+    }
+    const incoming = { description: transfer.description, date: '2026-03-01', chargedAmount: -150 };
+    const repeat = insertTransaction(testDb.db, bank.id, incoming);
+    const duplicate = insertTransaction(testDb.db, other.id, incoming);
+    await batchCategorize();
+    const read = (id: number) =>
+      testDb.db.select().from(transactions).where(eq(transactions.id, id)).get();
+    expect(read(repeat.id)).toMatchObject({ category: 'food', needsReview: false });
+    expect(read(duplicate.id)?.needsReview).toBe(true);
+
+    insertTransaction(testDb.db, bank.id, {
+      ...transfer,
+      date: '2026-03-02',
+      category: 'shopping',
+    });
+    const conflict = insertTransaction(testDb.db, bank.id, { ...incoming, date: '2026-04-01' });
+    await batchCategorize();
+    expect(read(conflict.id)?.needsReview).toBe(true);
+  });
+
   it('learns issuer sectors from distinct merchants only within an account', async () => {
     const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
     const other = insertAccount(testDb.db, { accountType: 'credit_card' });
