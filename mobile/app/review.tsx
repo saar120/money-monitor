@@ -133,6 +133,14 @@ export default function ReviewScreen() {
       if (activeAction.current === id) activeAction.current = null;
     }
   }
+  function rejected(cause: unknown) {
+    return (
+      cause instanceof MobileRequestError &&
+      cause.kind === 'api' &&
+      (cause.status ?? 500) < 500 &&
+      cause.code !== 'mutation_conflict'
+    );
+  }
   async function complete(update: TransactionUpdate) {
     if (!current || activeAction.current !== null || saving) return;
     const id = ++actionId.current;
@@ -161,6 +169,9 @@ export default function ReviewScreen() {
           actionId: id,
           message: t('thisTransactionCouldNotBeSaved'),
           current: cause instanceof MobileRequestError ? cause.current : undefined,
+          ...(update.category && rejected(cause)
+            ? { rejectedPatch: { category: update.category } }
+            : {}),
         });
       }
     } finally {
@@ -187,12 +198,7 @@ export default function ReviewScreen() {
           actionId: id,
           message: t('thisTransactionCouldNotBeSaved'),
           current: cause instanceof MobileRequestError ? cause.current : undefined,
-          ...(cause instanceof MobileRequestError &&
-          cause.kind === 'api' &&
-          (cause.status ?? 500) < 500 &&
-          cause.code !== 'mutation_conflict'
-            ? { rejectedPatch: update }
-            : {}),
+          ...(rejected(cause) ? { rejectedPatch: update } : {}),
         });
     } finally {
       if (activeAction.current === id) activeAction.current = null;
@@ -461,14 +467,7 @@ export default function ReviewScreen() {
                   ) : null}
 
                   {suggestionChoices.length ? (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        flexWrap: 'wrap',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}
-                    >
+                    <View style={styles.suggestions}>
                       {suggestionChoices.map((label) => (
                         <Pressable
                           key={label}
@@ -482,14 +481,10 @@ export default function ReviewScreen() {
                               ),
                             )
                           }
-                          style={({ pressed }) => ({
-                            minHeight: 44,
-                            justifyContent: 'center',
-                            backgroundColor: colors.accentSoft,
-                            borderRadius: 14,
-                            paddingHorizontal: 12,
-                            opacity: pressed ? 0.65 : 1,
-                          })}
+                          style={({ pressed }) => [
+                            styles.suggestion,
+                            { backgroundColor: colors.accentSoft, opacity: pressed ? 0.65 : 1 },
+                          ]}
                         >
                           <Text style={{ color: colors.accent, fontWeight: '600' }}>
                             ✓ {categoryLabel(label)}
@@ -737,6 +732,8 @@ function relativeDate(value: string, currentDate?: string) {
 }
 
 const styles = StyleSheet.create({
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  suggestion: { minHeight: 44, justifyContent: 'center', borderRadius: 14, paddingHorizontal: 12 },
   screen: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   progressHeader: {

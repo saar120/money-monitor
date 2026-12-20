@@ -99,7 +99,6 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
       ]);
     }
     const name = normalize(row.description);
-    const local = predict(row);
     const explicitRefund = /refund|reversal|זיכוי|החזר/iu;
     if (
       row.chargedAmount > 0 &&
@@ -135,7 +134,8 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
         (related.length || explicitRefund.test(row.description) || candidates.length >= 2)
       )
         return { decision: { id, category: groups[0], confidence: related.length ? 0.99 : 0.92 } };
-      if (!purchases.length && local?.confirmed && local.category !== 'other')
+      const local = purchases.length ? undefined : predict(row);
+      if (local?.repeatedCorrection && local.category !== 'other')
         return { decision: { id, category: local.category, confidence: local.confidence } };
       return review('Possible refund — check original purchase', [
         ...groups,
@@ -146,11 +146,8 @@ export function buildRouter(history: Evidence[], included: Set<string>, cards: S
         'income',
       ]);
     }
-    if (
-      local &&
-      (local.category !== 'other' || local.confirmed) &&
-      local.confidence >= LOCAL_THRESHOLD
-    )
+    const local = predict(row);
+    if (local && local.category !== 'other' && local.confidence >= LOCAL_THRESHOLD)
       return { decision: { id, category: local.category, confidence: local.confidence } };
     if (
       !cards.has(row.accountId) &&

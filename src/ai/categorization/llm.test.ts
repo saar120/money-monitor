@@ -102,16 +102,11 @@ describe('LLM categorization adapter', () => {
     ).rejects.toThrow('Categorizer returned invalid JSON');
   });
   it('does not send anything without credentials', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
-    try {
-      vi.mocked(resolveApiKey).mockResolvedValueOnce(undefined);
-      completeSimpleMock.mockClear();
-      await expect(categorizeWithLlm({ transactions: [], categories: [] })).rejects.toBeInstanceOf(
-        (await import('./types.js')).MissingCategorizationCredentials,
-      );
-      expect(completeSimpleMock).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    vi.mocked(resolveApiKey).mockResolvedValueOnce(undefined);
+    completeSimpleMock.mockClear();
+    await expect(categorizeWithLlm({ transactions: [], categories: [] })).rejects.toBeInstanceOf(
+      (await import('./types.js')).MissingCategorizationCredentials,
+    );
+    expect(completeSimpleMock).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,7 @@ const labeled = db
     `SELECT id,date,description,memo,meta,category,account_id AS accountId,type,
 original_amount AS originalAmount,original_currency AS originalCurrency,charged_amount AS chargedAmount,
 charged_currency AS chargedCurrency,needs_review AS needsReview,${migrated ? 'category_source' : "'legacy'"} AS categorySource
-FROM transactions WHERE category IS NOT NULL ORDER BY date,id`,
+FROM transactions WHERE category IN (SELECT name FROM categories) ORDER BY date,id`,
   )
   .all() as Evidence[];
 const cards = new Set(
@@ -85,13 +85,12 @@ function replay(mode: 'cold' | 'monthly' | 'feedback') {
   return { assigned, correct };
 }
 replay('cold');
-const result = replay('monthly');
-replay('feedback');
-
-if (process.env.MIN_AGREEMENT !== undefined) {
-  const minimum = Number(process.env.MIN_AGREEMENT);
-  if (!(minimum > 0 && minimum <= 1)) throw new Error('MIN_AGREEMENT must be in (0, 1]');
-  if (!result.assigned || result.correct / result.assigned < minimum) {
-    throw new Error('Monthly agreement below the required minimum');
-  }
+for (const mode of ['monthly', 'feedback'] as const) {
+  const result = replay(mode);
+  const key = mode === 'monthly' ? 'MIN_AGREEMENT' : 'MIN_FEEDBACK_AGREEMENT';
+  if (process.env[key] === undefined) continue;
+  const minimum = Number(process.env[key]);
+  if (!(minimum > 0 && minimum <= 1)) throw new Error(key + ' must be in (0, 1]');
+  if (!result.assigned || result.correct / result.assigned < minimum)
+    throw new Error(mode + ' agreement below the required minimum');
 }

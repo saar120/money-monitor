@@ -57,7 +57,6 @@ function validatePredictions(
       throw new Error(`Categorizer returned invalid confidence for transaction ${prediction.id}`);
     }
   }
-  if (!predictions.length) throw new Error(`Categorizer omitted ${validIds.size} transactions`);
   return validIds;
 }
 
@@ -111,20 +110,19 @@ async function categorizeBatch(
     );
     return buildRouter(history, included, cards);
   }
-  const route = explicit && config.CATEGORIZATION_PROVIDER !== 'local' ? null : localRouter();
-  const local: Decision[] = [];
-  const unresolved: Transaction[] = [];
   const suggestions = new Map<number, string[]>();
-  for (const row of sourceTransactions) {
-    if (!route) {
-      unresolved.push(row);
-      continue;
+  function matchLocal(rows: Transaction[]) {
+    const route = localRouter();
+    const local: Decision[] = [];
+    const unmatched: Transaction[] = [];
+    for (const row of rows) {
+      const { decision, suggestions: choices } = route(row);
+      if (choices?.length) suggestions.set(row.id, choices);
+      if (!decision) unmatched.push(row);
+      else if (!decision.reviewReason || !row.category) local.push(decision);
     }
-    const { decision, suggestions: choices } = route(row);
-    if (choices?.length) suggestions.set(row.id, choices);
-    if (decision?.reviewReason && row.category) continue;
-    if (decision) local.push(decision);
-    else unresolved.push(row);
+    apply(local, 'local');
+    return unmatched;
   }
   const ignoredCategories = new Set(
     categoryRows.filter((category) => category.ignoredFromStats).map((category) => category.name),
@@ -163,8 +161,7 @@ async function categorizeBatch(
       }
     });
   }
-  // Commit local matches immediately, so provider outages only delay unfamiliar rows.
-  apply(local, 'local');
+
   function queueForReview(rows: Transaction[]) {
     apply(
       rows
@@ -179,9 +176,10 @@ async function categorizeBatch(
     );
   }
   if (config.CATEGORIZATION_PROVIDER === 'local') {
-    queueForReview(unresolved);
+    queueForReview(matchLocal(sourceTransactions));
     return { categorized };
   }
+  const unresolved = explicit ? sourceTransactions : matchLocal(sourceTransactions);
   const adapter =
     config.CATEGORIZATION_PROVIDER === 'typesafe' ? categorizeWithTypeSafe : categorizeWithLlm;
   const pending: Decision[] = [];
@@ -194,12 +192,21 @@ async function categorizeBatch(
       predictions = await adapter({ transactions: chunk, categories: categoryRows });
     } catch (error) {
       if (!(error instanceof MissingCategorizationCredentials)) throw error;
-      omitted.push(...unresolved.slice(i));
+      if (db !== database) break;
+      const remaining = unresolved.slice(i);
+      omitted.push(...(explicit ? matchLocal(remaining) : remaining));
       break;
     }
     const missing = validatePredictions(predictions, chunk, categoryRows);
-    omitted.push(...chunk.filter((r) => missing.has(r.id)));
-    pending.push(...predictions);
+    const unanswered = chunk.filter((r) => missing.has(r.id));
+    // Explicit bulk requests validate all chunks before committing. Imports can resume mid-batch.
+    if (explicit) {
+      omitted.push(...unanswered);
+      pending.push(...predictions);
+    } else {
+      apply(predictions, 'provider');
+      queueForReview(unanswered);
+    }
   }
   apply(pending, 'provider');
   queueForReview(omitted);

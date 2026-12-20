@@ -55,7 +55,7 @@ function lookup(name: string) {
   // Permit branch suffixes only after a distinctive prefix.
   for (let cut = 0; cut <= Math.min(3, words.length - 1); cut++) {
     const key = words.slice(0, words.length - cut).join(' ');
-    if (cut && (!key.includes(' ') || key.length < 6)) break;
+    if (cut && key.length < 6) break;
     const match = merchants.get(key);
     if (match) return match;
   }

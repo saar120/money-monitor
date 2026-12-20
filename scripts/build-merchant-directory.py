@@ -22,6 +22,9 @@ GROUPS = {
 }
 categories = {tag: group for group, tags in GROUPS.items() for tag in tags.split()}
 names = collections.defaultdict(set)
+places = collections.Counter()
+brands = set()
+generic = set("israel studio family market classic select golden palace garden ישראל סטודיו שוק".split())
 source = osmium.FileProcessor(sys.argv[1]).with_filter(
     osmium.filter.KeyFilter("shop", "amenity", "leisure")
 )
@@ -30,6 +33,7 @@ for place in source:
     groups = {categories[tags[key]] for key in ("shop", "amenity", "leisure") if tags.get(key) in categories}
     if not groups:
         continue
+    aliases = set()
     for key in ("name", "name:he", "name:en", "brand", "brand:he", "brand:en"):
         value = tags.get(key)
         if not value:
@@ -37,9 +41,16 @@ for place in source:
         name = re.sub(r"[^\w]+|_+", " ", unicodedata.normalize("NFKC", value).lower()).strip()
         if 4 <= len(name) <= 60 and re.search("[a-zא-ת]", name) and not re.search(r"\d{5}", name):
             names[name].update(groups)
+            aliases.add(name)
+            if key.startswith("brand"):
+                brands.add(name)
+    # Translations and brand tags on one feature are not independent locations.
+    places.update(aliases)
 
 index = {group: [] for group in GROUPS}
 for name, groups in sorted(names.items()):
+    if name in generic or (" " not in name and places[name] < 2 and name not in brands):
+        continue
     if len(groups) == 1:
         index[next(iter(groups))].append(name)
 print(json.dumps(index, ensure_ascii=False, separators=(",", ":")))

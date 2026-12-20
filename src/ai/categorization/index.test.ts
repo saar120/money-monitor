@@ -1,3 +1,4 @@
+import { MissingCategorizationCredentials } from './types.js';
 import { randomUUID } from 'node:crypto';
 import { reviewState } from '../../shared/transaction-review.js';
 import { saveReviewDecision, undoReviewDecision } from '../../services/transaction-review.js';
@@ -180,9 +181,9 @@ describe('categorization provider seam', () => {
     const repeat = insertTransaction(testDb.db, id, { description: 'Grocery Store' });
     const unknown = insertTransaction(testDb.db, id, { description: 'Unknown' });
     llmMock
-      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce([{ id: unknown.id, category: 'transfer', confidence: 0.9 }]);
-    await expect(batchCategorize()).rejects.toThrow('omitted');
+    await expect(batchCategorize()).rejects.toThrow('offline');
     expect(
       testDb.db.select().from(transactions).where(eq(transactions.id, repeat.id)).get()?.category,
     ).toBe('food');
@@ -401,6 +402,7 @@ describe('categorization provider seam', () => {
     insertTransaction(testDb.db, id, { description: 'Mystery Shop', category: 'other' });
     for (const row of [
       bit,
+      { description: 'ISRAEL' },
       { description: 'ISRAEL POST' },
       { description: 'STUDIO PILATES TLV' },
       { description: 'Mystery Shop' },
@@ -412,7 +414,7 @@ describe('categorization provider seam', () => {
       .from(transactions)
       .where(eq(transactions.needsReview, true))
       .all();
-    expect(reviews).toHaveLength(4);
+    expect(reviews).toHaveLength(5);
   });
 
   it('honors repeated corrections for card credits and payment memos with misleading keywords', async () => {
@@ -549,6 +551,70 @@ describe('categorization provider seam', () => {
       testDb = demoDb;
       realDb.close();
     }
+  });
+
+  it('uses offline rules when explicit categorization has no credentials', async () => {
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    insertCategory(testDb.db, { name: 'groceries' });
+    const row = insertTransaction(testDb.db, id, { description: 'שופרסל' });
+    llmMock.mockRejectedValue(new MissingCategorizationCredentials());
+    const result = await categorizeTransactionsByIds([row.id]);
+    expect(result.transactions[0]).toMatchObject({
+      category: 'groceries',
+      categorySource: 'local',
+    });
+  });
+
+  it('keeps one-off credit corrections and manual Other choices in review', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
+    for (const row of [
+      { description: 'Account rebate', chargedAmount: 10, category: 'food' },
+      { description: 'Unidentified', chargedAmount: -20, category: 'other' },
+    ]) {
+      insertTransaction(testDb.db, id, { ...row, date: '2026-01-01', categorySource: 'manual' });
+      insertTransaction(testDb.db, id, { ...row, date: '2026-01-02', category: null });
+    }
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.needsReview, true)).all(),
+    ).toHaveLength(2);
+  });
+
+  it('recovers from a past conflict after three consistent dates', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db);
+    const description = 'Example workshop';
+    for (const [index, category] of ['food', 'shopping', 'shopping', 'shopping'].entries()) {
+      insertTransaction(testDb.db, id, {
+        description,
+        date: '2026-01-0' + (index + 1),
+        category,
+        categorySource: 'manual',
+      });
+    }
+    const row = insertTransaction(testDb.db, id, { description });
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, row.id)).get(),
+    ).toMatchObject({ category: 'shopping', needsReview: false });
+  });
+
+  it('resumes imports after a failed chunk and sends an empty answer to review', async () => {
+    const { id } = insertAccount(testDb.db);
+    const ids = Array.from({ length: 51 }, () => insertTransaction(testDb.db, id).id);
+    llmMock
+      .mockResolvedValueOnce(
+        ids.slice(0, 50).map((id) => ({ id, category: 'food', confidence: 0.95 })),
+      )
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([]);
+    await expect(batchCategorize(51)).rejects.toThrow('offline');
+    await batchCategorize(51);
+    expect(llmMock.mock.calls[2][0].transactions).toHaveLength(1);
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, ids[50])).get()?.needsReview,
+    ).toBe(true);
   });
 
   it('does not commit earlier chunks when a later chunk fails during multi-chunk categorization', async () => {

@@ -13,7 +13,7 @@ export function payment(row: Evidence) {
   );
 }
 type Match = {
-  confirmed?: boolean;
+  repeatedCorrection?: boolean;
   category: string;
   confidence: number;
   suggestions?: string[];
@@ -109,6 +109,7 @@ export function trainCategorizer(history: Example[]) {
     const suggestions =
       best.similarity >= 0.35 ? ranked.filter(([, v]) => v / total >= 0.1).map(([c]) => c) : [];
     const confirmed = neighbors.filter((n) => n.exact && n.row.categorySource === 'manual');
+    confirmed.sort((a, b) => b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id);
     const manual = confirmed[0];
     const ambiguous = payment(target) || name.includes('העבר');
     if (manual) {
@@ -122,9 +123,19 @@ export function trainCategorizer(history: Example[]) {
             .filter((n) => n.exact && n.row.category === manual.row.category)
             .map((n) => n.row.date.slice(0, 7)),
         ).size === 1;
-      if (choices.length > 1 || stale) return { category, confidence: 0, suggestions: choices };
+      // Require three agreeing dates after the last conflicting correction.
+      const conflict = confirmed.find((n) => n.row.category !== manual.row.category);
+      const dates = new Set(
+        confirmed.filter((n) => !conflict || n.row.date > conflict.row.date).map((n) => n.row.date),
+      );
+      if (stale || (conflict && dates.size < 3))
+        return { category, confidence: 0, suggestions: choices };
       if (!ambiguous || memo)
-        return { category: manual.row.category!, confirmed: true, confidence: 0.99 };
+        return {
+          category: manual.row.category!,
+          repeatedCorrection: dates.size >= 2,
+          confidence: 0.99,
+        };
     }
     // A routing score, not a calibrated probability.
     const confidence = Math.min(
