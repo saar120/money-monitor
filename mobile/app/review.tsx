@@ -55,6 +55,7 @@ export default function ReviewScreen() {
   }, [sourceIdentity]);
   const [sessionTotal, setSessionTotal] = useState(home?.reviewCount ?? 0);
   const saving = session.phase === 'saving' || session.phase === 'departing';
+  const confirmDisabled = saving || current?.category === 'Uncategorized';
   const [picker, setPicker] = useState<'category' | 'owner' | null>(null);
   const [options, setOptions] = useState({ categories: [] as string[], owners: [] as string[] });
   const suggestionChoices =
@@ -553,7 +554,7 @@ export default function ReviewScreen() {
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                disabled={saving || current.category === 'Uncategorized'}
+                disabled={confirmDisabled}
                 onPress={() =>
                   void complete(
                     reviewConfirmation(
@@ -567,7 +568,7 @@ export default function ReviewScreen() {
                   styles.primaryButton,
                   {
                     backgroundColor: colors.accent,
-                    opacity: saving ? 0.5 : pressed ? 0.76 : 1,
+                    opacity: confirmDisabled ? 0.5 : pressed ? 0.76 : 1,
                   },
                 ]}
               >

@@ -108,10 +108,19 @@ export function trainCategorizer(history: Example[]) {
     const [category, support] = ranked[0];
     const suggestions =
       best.similarity >= 0.35 ? ranked.filter(([, v]) => v / total >= 0.1).map(([c]) => c) : [];
-    const confirmed = neighbors.filter((n) => n.exact && n.row.categorySource === 'manual');
+    const confirmed = neighbors.filter(
+      ({ exact, row }) =>
+        exact &&
+        row.categorySource === 'manual' &&
+        (target.chargedAmount <= 0 ||
+          (row.accountId === target.accountId &&
+            row.chargedCurrency === target.chargedCurrency &&
+            row.date < target.date)),
+    );
     confirmed.sort((a, b) => b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id);
     const manual = confirmed[0];
-    const ambiguous = payment(target) || name.includes('העבר');
+    const isPayment = payment(target);
+    const ambiguous = isPayment || name.includes('העבר');
     if (manual) {
       const choices = [...new Set(confirmed.map((n) => n.row.category!))];
       // A one-off choice can go stale. Ask again before extending it indefinitely.
@@ -130,7 +139,9 @@ export function trainCategorizer(history: Example[]) {
       );
       if (stale || (conflict && dates.size < 3))
         return { category, confidence: 0, suggestions: choices };
-      if (!ambiguous || memo)
+      // Transfer credits without memos can recur, but payment channels alone are ambiguous.
+      const repeatedCredit = target.chargedAmount > 0 && !isPayment && dates.size >= 2;
+      if (!ambiguous || memo || repeatedCredit)
         return {
           category: manual.row.category!,
           repeatedCorrection: dates.size >= 2,

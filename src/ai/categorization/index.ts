@@ -41,6 +41,8 @@ function validatePredictions(
   sourceTransactions: Transaction[],
   categoryRows: CategorizationCategory[],
 ) {
+  if (sourceTransactions.length > 1 && !predictions.length)
+    throw new Error('Categorizer returned no predictions for the batch');
   const validIds = new Set(sourceTransactions.map((transaction) => transaction.id));
   const validCategories = new Set(categoryRows.map((category) => category.name));
   for (const prediction of predictions) {

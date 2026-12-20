@@ -24,7 +24,11 @@ categories = {tag: group for group, tags in GROUPS.items() for tag in tags.split
 names = collections.defaultdict(set)
 places = collections.Counter()
 brands = set()
-generic = set("israel studio family market classic select golden palace garden ישראל סטודיו שוק".split())
+# Common descriptors and place names can also be tagged as brands.
+generic = set(
+    "israel studio family market classic select golden palace garden "
+    "discount independent general berlin ethiopian stores royal ישראל סטודיו שוק דיסקאונט".split()
+)
 source = osmium.FileProcessor(sys.argv[1]).with_filter(
     osmium.filter.KeyFilter("shop", "amenity", "leisure")
 )

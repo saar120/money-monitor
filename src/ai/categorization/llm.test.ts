@@ -101,6 +101,18 @@ describe('LLM categorization adapter', () => {
       }),
     ).rejects.toThrow('Categorizer returned invalid JSON');
   });
+  it('rejects a response made entirely of invalid predictions', async () => {
+    completeSimpleMock.mockResolvedValue({
+      content: [{ type: 'text', text: '[{"id":1,"category":"invented"}]' }],
+    });
+    await expect(
+      categorizeWithLlm({
+        transactions: [{ id: 1, description: 'Example', meta: null } as never],
+        categories: [],
+      }),
+    ).rejects.toThrow('only invalid predictions');
+  });
+
   it('does not send anything without credentials', async () => {
     vi.mocked(resolveApiKey).mockResolvedValueOnce(undefined);
     completeSimpleMock.mockClear();

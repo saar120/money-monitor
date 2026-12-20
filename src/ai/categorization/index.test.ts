@@ -396,6 +396,7 @@ describe('categorization provider seam', () => {
     config.CATEGORIZATION_PROVIDER = 'local';
     const { id } = insertAccount(testDb.db, { accountType: 'credit_card' });
     insertCategory(testDb.db, { name: 'restaurants' });
+    insertCategory(testDb.db, { name: 'fuel' });
     const bit = { description: 'BIT', memo: 'Recipient' };
     for (const category of ['food', 'other'])
       insertTransaction(testDb.db, id, { ...bit, category, categorySource: 'manual' });
@@ -405,6 +406,10 @@ describe('categorization provider seam', () => {
       { description: 'ISRAEL' },
       { description: 'ISRAEL POST' },
       { description: 'STUDIO PILATES TLV' },
+      { description: 'DISCOUNT BANK FEE' },
+      { description: 'דיסקאונט שירות' },
+      { description: 'ETHIOPIAN AIRLINES' },
+      { description: 'BERLIN HOTEL' },
       { description: 'Mystery Shop' },
     ])
       insertTransaction(testDb.db, id, row);
@@ -414,7 +419,7 @@ describe('categorization provider seam', () => {
       .from(transactions)
       .where(eq(transactions.needsReview, true))
       .all();
-    expect(reviews).toHaveLength(5);
+    expect(reviews).toHaveLength(9);
   });
 
   it('honors repeated corrections for card credits and payment memos with misleading keywords', async () => {
@@ -598,6 +603,45 @@ describe('categorization provider seam', () => {
     expect(
       testDb.db.select().from(transactions).where(eq(transactions.id, row.id)).get(),
     ).toMatchObject({ category: 'shopping', needsReview: false });
+  });
+
+  it('learns bank reimbursement credits from two manual dates on the same account', async () => {
+    const { id } = insertAccount(testDb.db);
+    const credit = { description: 'העברה החזר הוצאות', chargedAmount: 500 };
+    for (const date of ['2026-01-01', '2026-02-01'])
+      insertTransaction(testDb.db, id, {
+        ...credit,
+        date,
+        category: 'food',
+        categorySource: 'manual',
+      });
+    const row = insertTransaction(testDb.db, id, { ...credit, date: '2026-03-01' });
+    const other = insertTransaction(testDb.db, insertAccount(testDb.db).id, {
+      ...credit,
+      date: '2026-03-01',
+    });
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, other.id)).get()?.needsReview,
+    ).toBe(true);
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, row.id)).get(),
+    ).toMatchObject({ category: 'food', needsReview: false });
+  });
+
+  it('keeps an empty multi-row provider response retryable', async () => {
+    const { id } = insertAccount(testDb.db);
+    insertTransaction(testDb.db, id);
+    insertTransaction(testDb.db, id);
+    llmMock.mockResolvedValue([]);
+    await expect(batchCategorize()).rejects.toThrow('no predictions');
+    expect(
+      testDb.db
+        .select()
+        .from(transactions)
+        .all()
+        .every((row) => row.category === null),
+    ).toBe(true);
   });
 
   it('resumes imports after a failed chunk and sends an empty answer to review', async () => {

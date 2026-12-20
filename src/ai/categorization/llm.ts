@@ -69,7 +69,10 @@ export const categorizeWithLlm: CategorizationAdapter = async ({ transactions, c
   if (!Array.isArray(parsed)) {
     throw new Error('Categorizer returned a non-array JSON response');
   }
-  return (parsed as CategorizationPrediction[]).filter(
+  const predictions = (parsed as CategorizationPrediction[]).filter(
     ({ id, category }) => validIds.has(id) && validCategories.has(category),
   );
+  if (parsed.length && !predictions.length)
+    throw new Error('Categorizer returned only invalid predictions');
+  return predictions;
 };
