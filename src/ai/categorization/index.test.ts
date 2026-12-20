@@ -605,6 +605,29 @@ describe('categorization provider seam', () => {
     ).toMatchObject({ category: 'shopping', needsReview: false });
   });
 
+  it('keeps generic incoming transfers in review after two manual choices', async () => {
+    config.CATEGORIZATION_PROVIDER = 'local';
+    const { id } = insertAccount(testDb.db);
+    const description = 'העברה בנקאית';
+    for (const date of ['2026-01-01', '2026-02-01'])
+      insertTransaction(testDb.db, id, {
+        description,
+        date,
+        chargedAmount: 500,
+        category: 'food',
+        categorySource: 'manual',
+      });
+    const row = insertTransaction(testDb.db, id, {
+      description,
+      date: '2026-03-01',
+      chargedAmount: 200,
+    });
+    await batchCategorize();
+    expect(
+      testDb.db.select().from(transactions).where(eq(transactions.id, row.id)).get()?.needsReview,
+    ).toBe(true);
+  });
+
   it('learns bank reimbursement credits from two manual dates on the same account', async () => {
     const { id } = insertAccount(testDb.db);
     const credit = { description: 'העברה החזר הוצאות', chargedAmount: 500 };

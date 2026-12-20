@@ -119,6 +119,7 @@ export function trainCategorizer(history: Example[]) {
     );
     confirmed.sort((a, b) => b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id);
     const manual = confirmed[0];
+    const descriptiveName = name.split(' ').length >= 3;
     const isPayment = payment(target);
     const ambiguous = isPayment || name.includes('העבר');
     if (manual) {
@@ -140,7 +141,8 @@ export function trainCategorizer(history: Example[]) {
       if (stale || (conflict && dates.size < 3))
         return { category, confidence: 0, suggestions: choices };
       // Transfer credits without memos can recur, but payment channels alone are ambiguous.
-      const repeatedCredit = target.chargedAmount > 0 && !isPayment && dates.size >= 2;
+      const repeatedCredit =
+        target.chargedAmount > 0 && !isPayment && descriptiveName && dates.size >= 2;
       if (!ambiguous || memo || repeatedCredit)
         return {
           category: manual.row.category!,
@@ -167,7 +169,7 @@ export function trainCategorizer(history: Example[]) {
       first &&
       repeats.some((n) => n.row.date !== first.row.date) &&
       repeats.every((n) => n.row.category === first.row.category) &&
-      (memo || name.split(' ').length >= 3)
+      (memo || descriptiveName)
         ? first.row.category!
         : undefined;
     return { category, confidence, suggestions, recurringCategory };
