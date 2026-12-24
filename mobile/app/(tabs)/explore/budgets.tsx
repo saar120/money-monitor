@@ -19,7 +19,7 @@ export default function BudgetsScreen() {
   const colors = useAppColors();
   const { month } = useLocalSearchParams<{ month?: string }>();
   const { home, status } = useMoneyData();
-  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory();
+  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory(month);
   if (status !== 'ready' || !home) return <ConnectionState />;
   if (historyError) return <ConnectionState error={historyError} onRetry={retryHistory} />;
   return (

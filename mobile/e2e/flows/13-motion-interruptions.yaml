@@ -45,6 +45,10 @@ name: Chart range resets and sheet gesture interruptions
     arguments:
       MM_FIXTURE_SCENARIO: category-shift
 - tapOn: 'Explore, tab, 3 of 4'
+- scrollUntilVisible:
+    element:
+      id: explore-card-net-worth
+    direction: DOWN
 - tapOn:
     id: explore-card-net-worth
 # The chart's press activates after a hold, so the drag has to be slow.

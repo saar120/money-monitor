@@ -78,7 +78,7 @@ function AppLayout() {
                 contentStyle: { backgroundColor: colors.background },
                 headerBackButtonDisplayMode: 'minimal',
                 headerStyle: { backgroundColor: colors.background },
-                headerTitle: '',
+                title: '',
                 headerTintColor: colors.accent,
                 headerShadowVisible: false,
               }}
@@ -99,6 +99,7 @@ function AppLayout() {
                   title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
                 })}
               />
+              <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
               <Stack.Screen name="transaction/[id]" options={{ title: t('transaction') }} />
               <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
               <Stack.Screen name="budgets" options={{ title: t('budgets') }} />

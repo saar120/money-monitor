@@ -9,6 +9,38 @@ name: Explore cards open month-aware drill-downs
 - assertVisible:
     id: explore-category-legend
 - assertVisible:
+    id: explore-spending-Housing
+- tapOn: 'Biggest changes'
+- assertVisible:
+    id: explore-changes-Other
+- tapOn:
+    id: explore-expand-categories
+- assertVisible:
+    id: explore-changes-Groceries
+- tapOn:
+    id: explore-expand-categories
+- tapOn:
+    id: explore-changes-Dining
+- assertVisible:
+    id: category-detail
+- assertVisible: 'Sep 2026'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn: 'Spending'
+- tapOn:
+    id: explore-month-picker-previous
+- tapOn:
+    id: explore-spending-Housing
+- assertVisible: 'Aug 2026'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn:
+    id: explore-month-picker-next
+- assertVisible:
     id: explore-card-categories
 - assertVisible:
     id: explore-card-monthly

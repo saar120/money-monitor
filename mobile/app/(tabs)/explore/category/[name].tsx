@@ -29,7 +29,7 @@ export default function CategoryScreen() {
   const colors = useAppColors();
   const { name, month } = useLocalSearchParams<{ name: string; month?: string }>();
   const { home, status } = useMoneyData();
-  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory();
+  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory(month);
   if (status !== 'ready' || !home) return <ConnectionState />;
   if (historyError) return <ConnectionState error={historyError} onRetry={retryHistory} />;
   return (

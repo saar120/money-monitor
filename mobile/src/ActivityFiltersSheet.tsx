@@ -23,19 +23,6 @@ type AccountOption = { id?: string; label: string };
 type ChoiceKey = 'category' | 'account' | 'owner' | 'status' | 'direction' | 'inclusion';
 type ChoiceOption = { label: string; value?: string };
 
-export function activityFilterCount(value: ActivityCriteria) {
-  return [
-    value.startDate || value.endDate,
-    value.category,
-    value.account,
-    value.owner,
-    value.status,
-    value.direction,
-    value.needsReview,
-    value.inclusion && value.inclusion !== 'all',
-  ].filter(Boolean).length;
-}
-
 function validDate(value: string | undefined) {
   if (!value) return true;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

@@ -94,3 +94,77 @@ name: Activity search filters and detail
     duration: 500
 - assertNotVisible:
     id: transaction-txn-superpharm
+
+# Check independent Home filters and editable Advisor suggestions.
+- stopApp
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-activity
+- tapOn:
+    id: activity-quick-pending
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: tab-home
+- tapOn:
+    id: home-expenses
+- assertVisible:
+    id: activity-remove-dates
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: activity-remove-direction
+- assertVisible:
+    id: transaction-txn-salary
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn:
+    id: home-credit
+- assertVisible:
+    id: transaction-txn-salary
+- assertNotVisible:
+    id: transaction-txn-wolt
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn:
+    id: tab-activity
+- assertVisible:
+    id: activity-remove-status
+- tapOn:
+    id: activity-clear-all
+- assertVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: tab-advisor
+- tapOn:
+    id: advisor-history
+- tapOn:
+    id: advisor-history-search
+- inputText: rent
+- assertVisible: 'No matching chats'
+- eraseText
+- inputText: september
+- tapOn:
+    id: advisor-session-fixture
+- assertVisible:
+    id: advisor-chart
+- tapOn:
+    id: advisor-new-chat
+- tapOn:
+    id: advisor-askRecurring
+- assertVisible:
+    id: advisor-input
+    text: 'Which recurring payments have gone up recently[?]'
+- assertNotVisible:
+    id: advisor-askSavings

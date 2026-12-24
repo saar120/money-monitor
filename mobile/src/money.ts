@@ -53,10 +53,10 @@ export function formatMoney(value: number, currencyCode = 'ILS', precise = false
   return formatted;
 }
 
-export function formatUnsignedMoney(value: number, currencyCode = 'ILS'): string {
+export function formatUnsignedMoney(value: number, currencyCode = 'ILS', precise = false): string {
   if (currentLanguage() === 'he')
-    return hebrewCurrency(Math.abs(value), currencyCode, false, false);
-  const formatted = formatMoney(Math.abs(value), currencyCode);
+    return hebrewCurrency(Math.abs(value), currencyCode, precise, false);
+  const formatted = formatMoney(Math.abs(value), currencyCode, precise);
   return formatted.startsWith('+') ? formatted.slice(1) : formatted;
 }
 
@@ -138,4 +138,22 @@ export function formatCompactNumber(value: number): string {
   if (value === 0) return '0';
   if (value >= 1_000) return `${Math.round(value / 1_000)}K`;
   return String(Math.round(value));
+}
+
+export type CategoryRanking = 'spending' | 'changes';
+
+export function rankCategories<T extends { spent: number; previous: number }>(
+  categories: readonly T[],
+  ranking: CategoryRanking,
+) {
+  return categories
+    .map((category) => ({
+      category,
+      value:
+        ranking === 'spending'
+          ? category.spent
+          : (Math.round(category.spent * 100) - Math.round(category.previous * 100)) / 100,
+    }))
+    .filter(({ value }) => (ranking === 'spending' ? value > 0 : value !== 0))
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
 }

@@ -5,6 +5,8 @@ import {
   cashFlowSummary,
   formatCompactNumber,
   formatMoney,
+  formatUnsignedMoney,
+  rankCategories,
   formatSpendingChange,
   monthlyCategoryNames,
   monthlyCategorySpending,
@@ -108,4 +110,23 @@ test('Hebrew signed amounts keep their sign beside the number', () => {
   } finally {
     setActiveLanguage('en');
   }
+});
+
+test('Explore ranks spending and signed changes independently, including refunds and stopped spending', () => {
+  const categories = [
+    { spent: 0, previous: 45 },
+    { spent: 110, previous: 110 },
+    { spent: -20.1, previous: 30.57 },
+    { spent: 60, previous: 0 },
+    { spent: 1.1, previous: 1 },
+  ];
+  assert.deepEqual(
+    rankCategories(categories, 'spending').map((row) => row.value),
+    [110, 60, 1.1],
+  );
+  assert.deepEqual(
+    rankCategories(categories, 'changes').map((row) => row.value),
+    [60, -50.67, -45, 0.1],
+  );
+  assert.equal(formatUnsignedMoney(0.1, 'ILS', true), '₪0.10');
 });

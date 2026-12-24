@@ -22,10 +22,10 @@ Physical-device builds support Xcode 27 through Expo SDK 57's official `ios.enab
 
 Money Monitor for iPhone is a thin, private client of the Mac app. The Mac remains authoritative for financial data, calculations, scraping, AI, credentials, and administration; the phone consumes its authenticated mobile API and stores its device credential in the iOS Keychain.
 
-- **Home** gives a five-second view of spending, income, pace, budgets, and attention items.
-- **Activity** provides searchable, filterable transactions and opens the focused Review workflow.
-- **Explore** follows changes through categories, merchants, transactions, cash flow, budgets, and net worth.
-- **Advisor** streams Mac-generated replies and charts and reopens saved conversations.
+- **Home** gives a five-second view of spending, income, pace, budgets, and attention items. Tap spending, income, or net cash flow to inspect the included transactions through the selected reporting date without replacing your Activity search.
+- **Activity** offers shortcuts for this month, pending transactions, expenses, and credits. Remove individual filters above the list or clear the search and filters together.
+- **Explore** ranks categories by spending or the magnitude of their change from the previous month. Tap a category to see its history, merchants, and transactions for the selected month. Explore also covers cash flow, subscriptions, budgets, and net worth.
+- **Advisor** offers editable questions in new chats, streams Mac-generated replies and charts, and searches past chats by title. Scroll up to pause automatic scrolling and use the down arrow to return to the latest message.
 - `MoneyDataProvider` owns pairing state, shared overview data, fixture selection, and invalidation after review actions. Feature screens call typed API helpers directly; there is no app-wide state framework or client-side financial calculation layer.
 
 ## Saved View and protected edits

@@ -9,11 +9,11 @@ name: Home renders the normal fixture
     id: tab-home
 - assertVisible:
     id: home-screen
-- assertVisible: '₪18,920'
+- assertVisible: '.*₪18,920'
 - assertVisible: '₪700 slower than last month’s pace'
 - assertVisible: 'This month'
 - assertVisible: 'Previous month'
-- assertVisible: '₪50,000'
+- assertVisible: '.*₪50,000'
 - assertVisible:
     id: budget-status
 - scrollUntilVisible:
@@ -45,7 +45,7 @@ name: Home renders the normal fixture
     start: 50%, 20%
     end: 50%, 78%
     duration: 600
-- assertVisible: '₪18,920'
+- assertVisible: '.*₪18,920'
 - tapOn:
     id: home-month-picker-previous
-- assertVisible: '₪19,620'
+- assertVisible: '.*₪19,620'

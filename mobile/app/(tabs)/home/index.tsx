@@ -12,7 +12,14 @@ import { router, type Href } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { ConnectionState } from '@/ConnectionState';
 import { MonthPicker } from '@/MonthPicker';
 import { useMoneyData, useOverviewMonth } from '@/MoneyData';
@@ -36,7 +43,45 @@ export default function HomeScreen() {
   const { error, status, reload } = money;
   const home = selected.overview;
   const [refreshing, setRefreshing] = useState(false);
-  if (status !== 'ready' || !home) return <ConnectionState />;
+  if (status !== 'ready') return <ConnectionState />;
+  const header = (
+    <View style={styles.topBar}>
+      <MonthPicker
+        month={selected.month}
+        months={selected.months}
+        onSelect={selected.selectMonth}
+        testID="home-month-picker"
+      />
+      <Pressable
+        accessibilityLabel={t('settings')}
+        accessibilityRole="button"
+        hitSlop={10}
+        onPress={() => router.push('/settings')}
+        style={({ pressed }) => [
+          styles.settingsButton,
+          { backgroundColor: colors.surface, opacity: pressed ? 0.6 : 1 },
+        ]}
+        testID="open-settings"
+      >
+        <SymbolView name="gearshape" size={20} tintColor={colors.secondary} />
+      </Pressable>
+    </View>
+  );
+  if (!home)
+    return (
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={styles.content}
+      >
+        {header}
+        {selected.error ? (
+          <Text style={[styles.heroComparison, { color: colors.warning }]}>{selected.error}</Text>
+        ) : (
+          <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
+        )}
+      </ScrollView>
+    );
 
   const primaryBudget = home.budgets[0] ?? null;
   const staleAccounts = home.freshness.filter((account) => account.state === 'stale');
@@ -46,8 +91,11 @@ export default function HomeScreen() {
     .sort((a, b) => b.spent - a.spent)
     .slice(0, 4);
   const cashFlow = overviewCashFlow(home.income, home.spent);
-  const openBudgets = () =>
-    router.push({ pathname: '/budgets', params: { month: home.monthKey } });
+  const activity = (flow: 'debit' | 'credit' | 'net') => ({
+    pathname: '/monthly-activity' as const,
+    params: { through: home.currentDate, flow },
+  });
+  const openBudgets = () => router.push({ pathname: '/budgets', params: { month: home.monthKey } });
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -72,27 +120,7 @@ export default function HomeScreen() {
         />
       }
     >
-      <View style={styles.topBar}>
-        <MonthPicker
-          month={home.monthKey}
-          months={selected.months}
-          onSelect={selected.selectMonth}
-          testID="home-month-picker"
-        />
-        <Pressable
-          accessibilityLabel={t('settings')}
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={() => router.push('/settings')}
-          style={({ pressed }) => [
-            styles.settingsButton,
-            { backgroundColor: colors.surface, opacity: pressed ? 0.6 : 1 },
-          ]}
-          testID="open-settings"
-        >
-          <SymbolView name="gearshape" size={20} tintColor={colors.secondary} />
-        </Pressable>
-      </View>
+      {header}
 
       <MonthSwipe
         style={styles.hero}
@@ -119,10 +147,21 @@ export default function HomeScreen() {
             </Text>
           ) : null}
         </View>
-        <RollingAmount
-          style={[styles.heroValue, { color: colors.text }]}
-          value={formatUnsignedMoney(home.spent, home.currencyCode)}
-        />
+        <DetailLink
+          href={activity('debit')}
+          testID="home-expenses"
+          accessibilityLabel={`${t('totalSpending')}, ${formatUnsignedMoney(home.spent, home.currencyCode)}`}
+          accessibilityHint={t('viewTransactions')}
+          style={({ pressed }) => [styles.amountLink, { opacity: pressed ? 0.65 : 1 }]}
+        >
+          <View style={{ flexShrink: 1 }}>
+            <RollingAmount
+              style={[styles.heroValue, { color: colors.text }]}
+              value={formatUnsignedMoney(home.spent, home.currencyCode)}
+            />
+          </View>
+          <DirectionalChevron direction="forward" size={14} tintColor={colors.tertiary} />
+        </DetailLink>
         <Text style={[styles.heroComparison, { color: colors.secondary }]}>
           {home.spent === home.previousSpent
             ? t('inLineWithLastMonth')
@@ -214,13 +253,22 @@ export default function HomeScreen() {
       />
 
       <View style={[styles.cashflowRow, { borderBottomColor: colors.separator }]}>
-        <View style={styles.cashflowItem}>
-          <Text
-            maxFontSizeMultiplier={1.25}
-            style={[styles.supportLabel, { color: colors.secondary }]}
-          >
-            {t('postedIncome')}
-          </Text>
+        <DetailLink
+          href={activity('credit')}
+          testID="home-credit"
+          accessibilityLabel={`${t('income')}, ${formatUnsignedMoney(home.income, home.currencyCode)}`}
+          accessibilityHint={t('viewTransactions')}
+          style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
+        >
+          <View style={styles.amountLink}>
+            <Text
+              maxFontSizeMultiplier={1.25}
+              style={[styles.supportLabel, { color: colors.secondary }]}
+            >
+              {t('income')}
+            </Text>
+            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
+          </View>
           <Text
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.5}
@@ -229,15 +277,24 @@ export default function HomeScreen() {
           >
             {formatUnsignedMoney(home.income, home.currencyCode)}
           </Text>
-        </View>
-        <View style={styles.cashflowItem}>
-          <Text
-            maxFontSizeMultiplier={1.25}
-            numberOfLines={1}
-            style={[styles.supportLabel, { color: colors.secondary }]}
-          >
-            {t('netCashFlow')}
-          </Text>
+        </DetailLink>
+        <DetailLink
+          href={activity('net')}
+          testID="home-net"
+          accessibilityLabel={`${t('netCashFlow')}, ${formatMoney(cashFlow, home.currencyCode)}`}
+          accessibilityHint={t('viewTransactions')}
+          style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
+        >
+          <View style={styles.amountLink}>
+            <Text
+              maxFontSizeMultiplier={1.25}
+              numberOfLines={1}
+              style={[styles.supportLabel, { color: colors.secondary }]}
+            >
+              {t('netCashFlow')}
+            </Text>
+            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
+          </View>
           <Text
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.5}
@@ -249,7 +306,7 @@ export default function HomeScreen() {
           >
             {formatMoney(cashFlow, home.currencyCode)}
           </Text>
-        </View>
+        </DetailLink>
       </View>
 
       {primaryBudget ? (
@@ -593,7 +650,6 @@ function SpendingTrendCard({
       </View>
       <View style={styles.chartAxis}>
         <Text style={[styles.chartAxisText, { color: colors.secondary }]}>{t('day1')}</Text>
-        <Text style={[styles.chartAxisText, { color: colors.secondary }]}>{t('postedOnly')}</Text>
         <Text style={[styles.chartAxisText, { color: colors.secondary }]}>
           {isLatestMonth ? t('todayDay', { count: day }) : t('dayNumber', { count: day })}
         </Text>
@@ -653,10 +709,16 @@ function BudgetPace({
         usedPercent={budget.usedPercent}
       />
       <View style={styles.budgetCaption}>
-        <Text maxFontSizeMultiplier={1.3} style={[styles.budgetCaptionText, { color: colors.secondary }]}>
+        <Text
+          maxFontSizeMultiplier={1.3}
+          style={[styles.budgetCaptionText, { color: colors.secondary }]}
+        >
           {t('percentUsed', { count: Math.round(budget.usedPercent) })}
         </Text>
-        <Text maxFontSizeMultiplier={1.3} style={[styles.budgetCaptionText, { color: colors.secondary }]}>
+        <Text
+          maxFontSizeMultiplier={1.3}
+          style={[styles.budgetCaptionText, { color: colors.secondary }]}
+        >
           {t('monthElapsed', { count: Math.round(budget.elapsedPercent) })}
         </Text>
       </View>
@@ -807,7 +869,13 @@ const styles = StyleSheet.create({
     marginTop: 36,
     marginBottom: 12,
   },
-  categorySectionTitle: { flexShrink: 1, fontSize: 21, lineHeight: 27, fontWeight: '700', letterSpacing: -0.35 },
+  categorySectionTitle: {
+    flexShrink: 1,
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '700',
+    letterSpacing: -0.35,
+  },
   categorySectionAction: { minHeight: 44, paddingTop: 12, fontSize: 14, fontWeight: '600' },
   categoryList: { gap: 10 },
   categoryRow: { minHeight: 64, paddingVertical: 6 },
@@ -831,8 +899,9 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  cashflowItem: { flex: 1, minWidth: 0 },
-  supportLabel: { fontSize: 13, fontWeight: '500' },
+  amountLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cashflowItem: { flex: 1, minWidth: 0, minHeight: 44 },
+  supportLabel: { flexShrink: 1, fontSize: 13, fontWeight: '500' },
   supportValue: {
     marginTop: 3,
     fontSize: 19,
@@ -849,7 +918,13 @@ const styles = StyleSheet.create({
   },
   budgetTitle: { flex: 1, minWidth: 0, fontSize: 17, fontWeight: '600' },
   budgetRemaining: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  budgetCaption: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12, marginTop: 8 },
+  budgetCaption: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+    marginTop: 8,
+  },
   budgetCaptionText: { fontSize: 12.5, fontVariant: ['tabular-nums'] },
   noBudget: { minHeight: 68, marginTop: 28, justifyContent: 'center' },
   noBudgetTitle: { fontSize: 16, fontWeight: '600' },

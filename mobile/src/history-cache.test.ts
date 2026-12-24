@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHistoryCache } from './history-cache.ts';
+import { createHistoryCache, historyWindowStart } from './history-cache.ts';
 
 test('navigation reuses one pending history request and can read its result synchronously', async () => {
   let resolve!: (data: number[]) => void;
@@ -73,4 +73,15 @@ test('retired cache callbacks cannot erase replacements or install stale values'
     }),
   );
   assert.equal(cache.peek(1), undefined);
+});
+
+test('older drill-downs load a bounded window ending at the selected month', () => {
+  const months = ['2026-09', '2026-07', '2026-06', '2026-05', '2026-03'];
+  const window = (month: string) => {
+    const start = historyWindowStart(months, month, 2);
+    return months.slice(start, start + 2);
+  };
+  assert.deepEqual(window('2026-07'), ['2026-09', '2026-07']);
+  assert.deepEqual(window('2026-06'), ['2026-06', '2026-05']);
+  assert.deepEqual(window('2026-03'), ['2026-03']);
 });

@@ -11,7 +11,7 @@ export default function ActivityLayout() {
         headerStyle: { backgroundColor: colors.background },
         headerLargeStyle: { backgroundColor: colors.background },
         headerLargeTitleStyle: { color: colors.text },
-        headerTitle: '',
+        title: '',
         headerTintColor: colors.accent,
         contentStyle: { backgroundColor: colors.background },
       }}

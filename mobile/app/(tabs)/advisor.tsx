@@ -84,8 +84,15 @@ export default function AdvisorScreen() {
     source === 'fixture' && (appHebrew || Settings.get('MM_ADVISOR_HEBREW_PREVIEW') === '1');
   const [sessions, setSessions] = useState<AdvisorSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const fixtureChat = useRef<AdvisorMessage[]>([]);
   const [messages, setMessages] = useState<AdvisorMessage[]>([]);
   const [input, setInput] = useState('');
+  const composer = useRef<TextInput>(null);
+  const [historyQuery, setHistoryQuery] = useState('');
+  const search = historyQuery.trim().normalize('NFKC').toLocaleLowerCase();
+  const matches = sessions.filter((session) =>
+    session.title.normalize('NFKC').toLocaleLowerCase().includes(search),
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   type ConversationOperation =
     | { kind: 'ready' | 'opening' | 'failed-known' }
@@ -106,6 +113,12 @@ export default function AdvisorScreen() {
   const supportsGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
   const GlassSurface = supportsGlass ? GlassView : View;
   const messageScroll = useRef<ScrollView>(null);
+  const readingHistory = useRef(false);
+  const [showLatest, setShowLatest] = useState(false);
+  const followLatest = () => {
+    readingHistory.current = false;
+    setShowLatest(false);
+  };
   const selectionVersion = useRef(0);
   useEffect(
     () => () => {
@@ -157,7 +170,7 @@ export default function AdvisorScreen() {
         label: hebrewPreview ? (fixtureHebrewCategories[item.name] ?? item.name) : item.name,
         value: item.spent,
       }));
-    setMessages([
+    fixtureChat.current = [
       {
         role: 'user',
         content: hebrewPreview
@@ -183,6 +196,11 @@ export default function AdvisorScreen() {
               }
             : undefined,
       },
+    ];
+    const date = home.currentDate + 'T12:00:00Z';
+    setMessages(fixtureChat.current);
+    setSessions([
+      { id: 'fixture', title: fixtureChat.current[0].content, createdAt: date, updatedAt: date },
     ]);
   }, [hebrewPreview, home, source]);
 
@@ -230,10 +248,17 @@ export default function AdvisorScreen() {
   if (status !== 'ready' || (source !== 'fixture' && !credential)) return <ConnectionState />;
 
   async function openSession(id: string) {
+    if (source === 'fixture' && id === 'fixture') {
+      followLatest();
+      setHistoryOpen(false);
+      setMessages(fixtureChat.current);
+      return;
+    }
     if (!credential || busy) return;
     const version = ++selectionVersion.current;
     observation.current?.abort();
     pendingReply.current = null;
+    followLatest();
     setHistoryOpen(false);
     setError('');
     setOperation({ kind: 'opening' });
@@ -295,6 +320,7 @@ export default function AdvisorScreen() {
     const pending = { kind: 'submitting' as const, sessionId: id, replyId, question: text };
     pendingReply.current = pending;
     setOperation(pending);
+    followLatest();
     setInput('');
     setError('');
     const controller = new AbortController();
@@ -392,11 +418,28 @@ export default function AdvisorScreen() {
             !supportsGlass && { backgroundColor: colors.surface, borderColor: colors.separator },
           ]}
         >
+          {showLatest && messages.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('latestReply')}
+              testID="advisor-latest"
+              style={styles.iconButton}
+              onPress={() => {
+                followLatest();
+                messageScroll.current?.scrollToEnd({ animated: true });
+              }}
+            >
+              <SymbolView name="arrow.down" size={19} tintColor={colors.accent} />
+            </Pressable>
+          )}
           <Pressable
             accessibilityLabel={t('advisorPastChats')}
             accessibilityRole="button"
             disabled={busy}
-            onPress={() => setHistoryOpen(true)}
+            onPress={() => {
+              setHistoryQuery('');
+              setHistoryOpen(true);
+            }}
             style={({ pressed }) => [
               styles.iconButton,
               { opacity: busy ? 0.4 : pressed ? 0.55 : 1 },
@@ -411,6 +454,7 @@ export default function AdvisorScreen() {
             disabled={busy}
             onPress={() => {
               ++selectionVersion.current;
+              followLatest();
               setActiveId(null);
               setMessages([]);
               setError('');
@@ -435,8 +479,24 @@ export default function AdvisorScreen() {
         contentContainerStyle={styles.messages}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => messageScroll.current?.scrollToEnd({ animated: true })}
-        onLayout={() => messageScroll.current?.scrollToEnd({ animated: false })}
+        onScrollBeginDrag={() => {
+          readingHistory.current = true;
+        }}
+        scrollEventThrottle={32}
+        onScroll={({ nativeEvent: event }) => {
+          if (!readingHistory.current) return;
+          const gap =
+            event.contentSize.height - event.contentOffset.y - event.layoutMeasurement.height;
+          setShowLatest(gap > 48);
+        }}
+        onContentSizeChange={() => {
+          if (messages.length && !showLatest)
+            messageScroll.current?.scrollToEnd({ animated: false });
+        }}
+        onLayout={() => {
+          if (messages.length && !showLatest)
+            messageScroll.current?.scrollToEnd({ animated: false });
+        }}
         testID="advisor-messages"
       >
         {loading ? <ActivityIndicator color={colors.accent} /> : null}
@@ -448,9 +508,35 @@ export default function AdvisorScreen() {
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
               {t('advisorAskAboutFinances')}
             </Text>
-            <Text style={[styles.emptyText, { color: colors.secondary }]}>
-              {t('advisorEmptyDescription')}
-            </Text>
+            {!input.trim() && !busy && (
+              <View style={styles.questions}>
+                {(['askSpending', 'askRecurring', 'askSavings'] as const).map((key) => (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    testID={`advisor-${key}`}
+                    onPress={() => {
+                      setInput(t(key));
+                      composer.current?.focus();
+                    }}
+                    style={({ pressed }) => [
+                      styles.question,
+                      { backgroundColor: colors.surface, opacity: pressed ? 0.65 : 1 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.questionText,
+                        { color: colors.text, writingDirection: appHebrew ? 'rtl' : 'ltr' },
+                      ]}
+                    >
+                      {t(key)}
+                    </Text>
+                    <SymbolView name="pencil" size={16} tintColor={colors.accent} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
         ) : null}
         {messages.map((message, index) => {
@@ -560,8 +646,9 @@ export default function AdvisorScreen() {
         ]}
       >
         <TextInput
+          ref={composer}
           accessibilityLabel={t('advisorMessage')}
-          editable={!busy && (source === 'live' || hebrewPreview)}
+          editable={!busy}
           multiline
           onChangeText={setInput}
           placeholder={chatHebrew ? 'מה השתנה מהחודש שעבר?' : 'What changed since last month?'}
@@ -617,8 +704,27 @@ export default function AdvisorScreen() {
               <SymbolView name="xmark.circle.fill" size={26} tintColor={colors.secondary} />
             </Pressable>
           </View>
-          <ScrollView>
-            {sessions.map((session) => (
+          {!!sessions.length && (
+            <TextInput
+              accessibilityLabel={t('searchChats')}
+              placeholder={t('searchChats')}
+              placeholderTextColor={colors.secondary}
+              clearButtonMode="while-editing"
+              value={historyQuery}
+              onChangeText={setHistoryQuery}
+              testID="advisor-history-search"
+              style={[
+                styles.historySearch,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  textAlign: appHebrew ? 'right' : 'left',
+                },
+              ]}
+            />
+          )}
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+            {matches.map((session) => (
               <Pressable
                 accessibilityRole="button"
                 key={session.id}
@@ -642,8 +748,10 @@ export default function AdvisorScreen() {
                 </Text>
               </Pressable>
             ))}
-            {!sessions.length ? (
-              <Text style={{ color: colors.secondary }}>{t('advisorNoPastChats')}</Text>
+            {!matches.length ? (
+              <Text style={{ color: colors.secondary }}>
+                {sessions.length ? t('noMatchingChats') : t('advisorNoPastChats')}
+              </Text>
             ) : null}
           </ScrollView>
         </View>
@@ -871,7 +979,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   messages: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24, flexGrow: 1, gap: 24 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   emptyIcon: {
     width: 64,
     height: 64,
@@ -881,7 +989,23 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center' },
-  emptyText: { fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8 },
+  questions: { alignSelf: 'stretch', marginTop: 24, gap: 10 },
+  question: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 16,
+    padding: 16,
+    minHeight: 48,
+  },
+  questionText: { flex: 1, fontSize: 16, lineHeight: 22 },
+  historySearch: {
+    minHeight: 44,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    marginBottom: 12,
+  },
   userBubble: {
     maxWidth: '86%',
     alignSelf: 'flex-end',

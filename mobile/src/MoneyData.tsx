@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { createHistoryCache } from './history-cache';
+import { createHistoryCache, historyWindowStart } from './history-cache';
 import { activityRequestState } from './activity-request-state';
 import { getFixtureRefreshDelay, getFixtureScenario, isFixtureMode } from './fixture-selection';
 import { FIXTURE_REVIEW_CATEGORIES, type HomeData, type Transaction } from './fixtures';
@@ -195,6 +195,7 @@ function fixtureExploreHistory(home: HomeData, count: number): ExploreMonth[] {
             : Math.round(category.previous * 0.94),
       })),
       budgets: home.budgets.map((budget) => {
+        const elapsedPercent = index === last ? budget.elapsedPercent : 100;
         const spent = Math.round(budget.spent * factor);
         const usedPercent = budget.limit > 0 ? Math.round((spent / budget.limit) * 100) : 0;
         return {
@@ -202,10 +203,11 @@ function fixtureExploreHistory(home: HomeData, count: number): ExploreMonth[] {
           spent,
           remaining: budget.limit - spent,
           usedPercent,
+          elapsedPercent,
           status:
             spent > budget.limit
               ? ('over_budget' as const)
-              : usedPercent > budget.elapsedPercent + 10
+              : usedPercent > elapsedPercent + 10
                 ? ('watch' as const)
                 : ('on_track' as const),
         };
@@ -772,30 +774,37 @@ export function useMoneyData(): MoneyDataContextValue {
   return value;
 }
 
-export function useExploreHistory(count = 12) {
-  const { exploreHistory, status } = useMoneyData();
+export function useExploreHistory(month?: string) {
+  const { exploreHistory: recent, status, home, credential } = useMoneyData();
+  const count = 12;
+  const start = historyWindowStart(home?.availableMonths ?? [], month, count);
+  const exploreHistory = useMemo(() => {
+    if (!start || !home || !credential) return recent;
+    const months = home.availableMonths.slice(start, start + count).reverse();
+    return createHistoryCache(() =>
+      Promise.all(months.map((item) => fetchExploreMonth(credential, item))),
+    );
+  }, [recent, start, home, credential]);
   const [retryCount, setRetryCount] = useState(0);
   const [result, setResult] = useState(() => ({
     cache: exploreHistory,
-    count,
-    months: exploreHistory.peek(count),
+    months: exploreHistory.peek(),
     error: null as string | null,
   }));
-  const owned = result.cache === exploreHistory && result.count === count;
-  const months = owned ? result.months : exploreHistory.peek(count);
+  const owned = result.cache === exploreHistory;
+  const months = owned ? result.months : exploreHistory.peek();
   useEffect(() => {
     if (status !== 'ready') return;
     let current = true;
-    void exploreHistory.load(count).then(
+    void exploreHistory.load().then(
       (months) => {
-        if (current) setResult({ cache: exploreHistory, count, months, error: null });
+        if (current) setResult({ cache: exploreHistory, months, error: null });
       },
       (cause) => {
         if (current)
           setResult({
             cache: exploreHistory,
-            count,
-            months: exploreHistory.peek(count),
+            months: exploreHistory.peek(),
             error: cause instanceof Error ? cause.message : t('couldnTLoadYourFinances'),
           });
       },
@@ -803,13 +812,13 @@ export function useExploreHistory(count = 12) {
     return () => {
       current = false;
     };
-  }, [count, exploreHistory, status, retryCount]);
+  }, [exploreHistory, status, retryCount]);
   return {
     months: months ?? [],
     loading: months === undefined && !(owned && result.error),
     error: owned ? result.error : null,
     retry: () => {
-      setResult({ cache: exploreHistory, count, months: exploreHistory.peek(count), error: null });
+      setResult({ cache: exploreHistory, months: exploreHistory.peek(), error: null });
       setRetryCount((value) => value + 1);
     },
   };

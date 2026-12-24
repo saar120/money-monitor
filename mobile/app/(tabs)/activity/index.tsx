@@ -19,8 +19,9 @@ import {
   View,
   type ViewProps,
 } from 'react-native';
+import { activeFilters } from '@/activity-filters';
 import { ConnectionState } from '@/ConnectionState';
-import { ActivityFiltersSheet, activityFilterCount } from '@/ActivityFiltersSheet';
+import { ActivityFiltersSheet } from '@/ActivityFiltersSheet';
 import { CategoryPickerSheet } from '@/CategoryPickerSheet';
 import { useActivityTransactions, useMoneyData, type ActivityCriteria } from '@/MoneyData';
 import { formatMoney } from '@/money';
@@ -29,12 +30,19 @@ import { categoryMarkColor, useAppColors } from '@/theme';
 import { categoryLabel, fixtureCategoryKey } from '@/translations';
 
 export default function ActivityScreen() {
+  return <ActivityList />;
+}
+
+export function ActivityList({ initial }: { initial?: ActivityCriteria }) {
   const colors = useAppColors();
   const { language } = useLanguage();
   const [query, setQuery] = useState('');
-  const [criteria, setCriteria] = useState<ActivityCriteria>({ inclusion: 'all' });
+  const [criteria, setCriteria] = useState<ActivityCriteria>(initial ?? { inclusion: 'all' });
   const [filtersVisible, setFiltersVisible] = useState(false);
-  const [reviewOptions, setReviewOptions] = useState<{ categories: string[]; owners: string[] }>({
+  const [reviewOptions, setReviewOptions] = useState<{
+    categories: string[];
+    owners: string[];
+  }>({
     categories: [],
     owners: [],
   });
@@ -54,7 +62,8 @@ export default function ActivityScreen() {
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const allVisibleSelected =
     transactions.length > 0 && transactions.every((item) => selectedSet.has(item.id));
-  const advancedFilters = activityFilterCount(criteria);
+  const filters = activeFilters(criteria);
+  const advancedFilters = filters.length;
   const isUnfiltered = !query.trim() && advancedFilters === 0;
   const currentDate = money.home?.currentDate ?? new Date().toISOString().slice(0, 10);
   const categories = useMemo(
@@ -167,7 +176,10 @@ export default function ActivityScreen() {
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       exitSelection();
-      setBulkMessage({ kind: 'success', text: t('categorizedCount', { count: updated }) });
+      setBulkMessage({
+        kind: 'success',
+        text: t('categorizedCount', { count: updated }),
+      });
     } catch (cause) {
       setBulkMessage({
         kind: 'error',
@@ -194,8 +206,28 @@ export default function ActivityScreen() {
 
   if (money.status !== 'ready' || !money.home) return <ConnectionState />;
 
+  const shortcuts: { key: string; label: string; apply: ActivityCriteria }[] = [
+    {
+      key: 'month',
+      label: t('thisMonth2'),
+      apply: {
+        startDate: currentDate.slice(0, 8) + '01',
+        endDate: currentDate,
+      },
+    },
+    { key: 'pending', label: t('pending'), apply: { status: 'pending' } },
+    { key: 'debit', label: t('expenses'), apply: { direction: 'debit' } },
+    { key: 'credit', label: t('credits'), apply: { direction: 'credit' } },
+  ];
+  const clearAll = () => {
+    setQuery('');
+    setCriteria({ inclusion: 'all' });
+  };
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView
+      edges={initial ? [] : ['top']}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       <SectionList
         CellRendererComponent={ActivityCell}
         style={{ backgroundColor: colors.background }}
@@ -220,84 +252,92 @@ export default function ActivityScreen() {
         }
         ListHeaderComponent={
           <View>
-            <View style={styles.titleRow}>
-              <Text accessibilityRole="header" style={[styles.pageTitle, { color: colors.text }]}>
-                {t('activity')}
-              </Text>
-              {money.canMutate && (transactions.length > 0 || selecting) ? (
-                <View style={styles.headerActions}>
-                  {selecting && transactions.length > 0 ? (
+            {!initial && (
+              <View style={styles.titleRow}>
+                <Text accessibilityRole="header" style={[styles.pageTitle, { color: colors.text }]}>
+                  {t('activity')}
+                </Text>
+                {money.canMutate && (transactions.length > 0 || selecting) ? (
+                  <View style={styles.headerActions}>
+                    {selecting && transactions.length > 0 ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={bulkBusy !== null}
+                        onPress={toggleSelectAll}
+                        style={({ pressed }) => [
+                          styles.headerActionButton,
+                          {
+                            opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1,
+                          },
+                        ]}
+                        testID="activity-select-all"
+                      >
+                        <Text
+                          maxFontSizeMultiplier={1.35}
+                          style={[styles.headerActionText, { color: colors.accent }]}
+                        >
+                          {allVisibleSelected ? t('deselectAll') : t('selectAll')}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     <Pressable
                       accessibilityRole="button"
                       disabled={bulkBusy !== null}
-                      onPress={toggleSelectAll}
+                      onPress={() => {
+                        if (selecting) exitSelection();
+                        else {
+                          setBulkMessage(null);
+                          setSelecting(true);
+                        }
+                      }}
                       style={({ pressed }) => [
                         styles.headerActionButton,
-                        { opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1 },
+                        {
+                          opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1,
+                        },
                       ]}
-                      testID="activity-select-all"
+                      testID="activity-toggle-select"
                     >
                       <Text
                         maxFontSizeMultiplier={1.35}
                         style={[styles.headerActionText, { color: colors.accent }]}
                       >
-                        {allVisibleSelected ? t('deselectAll') : t('selectAll')}
+                        {selecting ? t('done') : t('select')}
                       </Text>
                     </Pressable>
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={bulkBusy !== null}
-                    onPress={() => {
-                      if (selecting) exitSelection();
-                      else {
-                        setBulkMessage(null);
-                        setSelecting(true);
-                      }
-                    }}
-                    style={({ pressed }) => [
-                      styles.headerActionButton,
-                      { opacity: bulkBusy !== null ? 0.45 : pressed ? 0.65 : 1 },
-                    ]}
-                    testID="activity-toggle-select"
-                  >
-                    <Text
-                      maxFontSizeMultiplier={1.35}
-                      style={[styles.headerActionText, { color: colors.accent }]}
-                    >
-                      {selecting ? t('done') : t('select')}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.searchRow}>
-              <View
-                style={[
-                  styles.search,
-                  { backgroundColor: colors.surface, borderColor: colors.separator },
-                ]}
-              >
-                <SymbolView name="magnifyingglass" size={16} tintColor={colors.tertiary} />
-                <TextInput
-                  ref={searchBar}
-                  accessibilityLabel={t('merchantCategoryOrAccount')}
-                  clearButtonMode="while-editing"
-                  onChangeText={setQuery}
-                  placeholder={t('merchantCategoryOrAccount')}
-                  placeholderTextColor={colors.tertiary}
-                  returnKeyType="search"
-                  style={[
-                    styles.searchInput,
-                    {
-                      color: colors.text,
-                      textAlign: language === 'he' ? 'right' : 'left',
-                      writingDirection: language === 'he' ? 'rtl' : 'ltr',
-                    },
-                  ]}
-                  value={query}
-                />
+                  </View>
+                ) : null}
               </View>
+            )}
+            <View
+              style={[
+                styles.searchRow,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.separator,
+                },
+              ]}
+            >
+              <SymbolView name="magnifyingglass" size={16} tintColor={colors.tertiary} />
+              <TextInput
+                ref={searchBar}
+                accessibilityLabel={t('merchantCategoryOrAccount')}
+                clearButtonMode="while-editing"
+                onChangeText={setQuery}
+                placeholder={t('merchantCategoryOrAccount')}
+                placeholderTextColor={colors.tertiary}
+                returnKeyType="search"
+                style={[
+                  styles.searchInput,
+                  {
+                    color: colors.text,
+                    textAlign: language === 'he' ? 'right' : 'left',
+                    writingDirection: language === 'he' ? 'rtl' : 'ltr',
+                  },
+                ]}
+                value={query}
+              />
+              <View style={[styles.searchDivider, { backgroundColor: colors.separator }]} />
               <Pressable
                 accessibilityLabel={
                   advancedFilters ? t('filtersCount', { count: advancedFilters }) : t('filters')
@@ -307,32 +347,74 @@ export default function ActivityScreen() {
                   searchBar.current?.blur();
                   setFiltersVisible(true);
                 }}
-                style={({ pressed }) => [
-                  styles.filter,
-                  {
-                    backgroundColor: advancedFilters ? colors.accentSoft : colors.surface,
-                    borderColor: advancedFilters ? colors.accent : colors.separator,
-                    opacity: pressed ? 0.76 : 1,
-                  },
-                ]}
+                style={({ pressed }) => [styles.filter, { opacity: pressed ? 0.55 : 1 }]}
                 testID="activity-open-filters"
               >
-                <SymbolView
-                  name="line.3.horizontal.decrease"
-                  size={18}
-                  tintColor={advancedFilters ? colors.accent : colors.secondary}
-                />
-                {advancedFilters ? (
-                  <Text
-                    maxFontSizeMultiplier={1.3}
-                    style={[styles.filterLabel, { color: colors.accent }]}
-                  >
-                    {advancedFilters}
-                  </Text>
-                ) : null}
+                <View
+                  style={[
+                    styles.filterIcon,
+                    advancedFilters > 0 && { backgroundColor: colors.accent },
+                  ]}
+                >
+                  <SymbolView
+                    name="slider.horizontal.3"
+                    size={20}
+                    tintColor={advancedFilters ? colors.onAccent : colors.accent}
+                  />
+                </View>
               </Pressable>
             </View>
-            {money.home.reviewCount > 0 ? (
+            <View style={styles.chips}>
+              {(advancedFilters ? filters : shortcuts).map((item) => {
+                const active = 'clear' in item;
+                return (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      active ? t('removeActivityFilter', { filter: item.label }) : item.label
+                    }
+                    testID={`activity-${active ? 'remove' : 'quick'}-${item.key}`}
+                    onPress={() =>
+                      setCriteria({
+                        ...criteria,
+                        ...(active ? item.clear : item.apply),
+                      })
+                    }
+                    style={({ pressed }) => [styles.chipTarget, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <View
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? colors.accentSoft : colors.surface,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.chipLabel, { color: active ? colors.accent : colors.text }]}
+                      >
+                        {item.label}
+                      </Text>
+                      {active && <SymbolView name="xmark" size={10} tintColor={colors.accent} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+              {!isUnfiltered && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={clearAll}
+                  style={styles.chipTarget}
+                  testID="activity-clear-all"
+                >
+                  <Text style={[styles.chipLabel, { color: colors.accent }]}>
+                    {t('clearActivity')}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            {!initial && money.home.reviewCount > 0 ? (
               <Pressable
                 accessibilityHint={t('opensTheReviewQueue')}
                 accessibilityRole="button"
@@ -340,7 +422,10 @@ export default function ActivityScreen() {
                 testID="activity-start-review"
                 style={({ pressed }) => [
                   styles.reviewBanner,
-                  { backgroundColor: colors.accentSoft, opacity: pressed ? 0.7 : 1 },
+                  {
+                    backgroundColor: colors.accentSoft,
+                    opacity: pressed ? 0.7 : 1,
+                  },
                 ]}
               >
                 <SymbolView name="checkmark.circle" size={20} tintColor={colors.accent} />
@@ -371,7 +456,9 @@ export default function ActivityScreen() {
                 <Text
                   style={[
                     styles.bulkBannerText,
-                    { color: bulkMessage.kind === 'error' ? colors.danger : colors.accent },
+                    {
+                      color: bulkMessage.kind === 'error' ? colors.danger : colors.accent,
+                    },
                   ]}
                 >
                   {bulkMessage.text}
@@ -387,9 +474,6 @@ export default function ActivityScreen() {
               <Text style={[styles.summary, { color: colors.secondary }]}>
                 {t('transactionCount', { count: transactions.length })}
                 {result.hasMore ? '+' : ''}
-                {criteria.startDate || criteria.endDate
-                  ? ` · ${criteria.startDate ? dayLabel(criteria.startDate, currentDate) : t('first')} - ${criteria.endDate ? dayLabel(criteria.endDate, currentDate) : t('today3')}`
-                  : ''}
               </Text>
             )}
           </View>
@@ -398,7 +482,10 @@ export default function ActivityScreen() {
           <View
             style={[
               styles.sectionHeader,
-              { backgroundColor: colors.background, borderBottomColor: colors.separator },
+              {
+                backgroundColor: colors.background,
+                borderBottomColor: colors.separator,
+              },
             ]}
           >
             <Text
@@ -489,7 +576,10 @@ export default function ActivityScreen() {
         <View
           style={[
             styles.selectionBar,
-            { backgroundColor: colors.surface, borderTopColor: colors.separator },
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.separator,
+            },
           ]}
           testID="activity-selection-bar"
         >
@@ -729,21 +819,23 @@ function groupTransactions(transactions: Transaction[], currentDate: string) {
     grouped.set(day, group);
   }
 
-  return [...grouped.entries()].map(([day, data]) => {
-    const currencies = new Set(data.map((transaction) => transaction.currencyCode));
-    return {
-      id: day,
-      title: dayLabel(day, currentDate),
-      total:
-        currencies.size === 1
-          ? {
-              value: data.reduce((sum, transaction) => sum + transaction.amount, 0),
-              currencyCode: data[0]!.currencyCode,
-            }
-          : null,
-      data,
-    };
-  });
+  return [...grouped.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, data]) => {
+      const currencies = new Set(data.map((transaction) => transaction.currencyCode));
+      return {
+        id: day,
+        title: dayLabel(day, currentDate),
+        total:
+          currencies.size === 1
+            ? {
+                value: data.reduce((sum, transaction) => sum + transaction.amount, 0),
+                currencyCode: data[0]!.currencyCode,
+              }
+            : null,
+        data,
+      };
+    });
 }
 
 function dayLabel(day: string, currentDate: string) {
@@ -751,9 +843,10 @@ function dayLabel(day: string, currentDate: string) {
   const previous = new Date(`${currentDate}T12:00:00Z`);
   previous.setUTCDate(previous.getUTCDate() - 1);
   if (day === previous.toISOString().slice(0, 10)) return t('yesterday');
-  return new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(
-    new Date(`${day}T12:00:00Z`),
-  );
+  return new Intl.DateTimeFormat(currentLocale(), {
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(`${day}T12:00:00Z`));
 }
 
 function merchantInitial(merchant: string) {
@@ -832,37 +925,55 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   primaryActionText: { fontSize: 14.5, fontWeight: '700' },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 6,
+    marginHorizontal: 20,
+    marginBottom: 8,
+  },
+  chipTarget: { minHeight: 44, justifyContent: 'center', maxWidth: '100%' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 18,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  chipLabel: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
   searchRow: {
     marginHorizontal: 20,
-    marginBottom: 10,
+    marginBottom: 4,
+    height: 48,
+    paddingStart: 14,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
-  search: {
+  searchInput: {
     flex: 1,
     minWidth: 0,
+    marginStart: 9,
+    marginEnd: 4,
     height: 48,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
+    fontSize: 16,
   },
-  searchInput: { flex: 1, height: 48, fontSize: 16 },
+  searchDivider: { width: 1, height: 22 },
   filter: {
-    minWidth: 48,
+    width: 52,
     height: 48,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
   },
-  filterLabel: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  filterIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   reviewBanner: {
     minHeight: 48,
     marginHorizontal: 20,
@@ -875,7 +986,12 @@ const styles = StyleSheet.create({
   },
   reviewBannerTitle: { flex: 1, fontSize: 15, fontWeight: '600' },
   summary: { paddingHorizontal: 20, paddingBottom: 8, fontSize: 13 },
-  refreshError: { paddingHorizontal: 20, paddingBottom: 8, fontSize: 13, fontWeight: '600' },
+  refreshError: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   sectionHeader: {
     minHeight: 44,
     paddingHorizontal: 20,
@@ -884,7 +1000,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  sectionTitle: { flex: 1, minWidth: 0, marginEnd: 12, fontSize: 14, fontWeight: '700' },
+  sectionTitle: {
+    flex: 1,
+    minWidth: 0,
+    marginEnd: 12,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   sectionTotal: {
     flexShrink: 1,
     fontSize: 12,
@@ -911,7 +1033,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  merchant: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  merchant: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600',
+  },
   amount: {
     flexShrink: 0,
     textAlign: 'right',
@@ -920,7 +1048,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  rowBottom: { minHeight: 22, flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 },
+  rowBottom: {
+    minHeight: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+    gap: 8,
+  },
   metadata: { flex: 1, minWidth: 0, fontSize: 12.5 },
   flags: { flexDirection: 'row', gap: 5 },
   flag: {

@@ -19,7 +19,7 @@ export default function CategoriesScreen() {
   const colors = useAppColors();
   const { month } = useLocalSearchParams<{ month?: string }>();
   const { home, status } = useMoneyData();
-  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory();
+  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory(month);
   const currentMonth = months.find((item) => item.month === month) ?? months.at(-1);
   const selected = months.find((item) => item.month === currentMonth?.month) ?? currentMonth;
   if (status !== 'ready' || !home) return <ConnectionState />;
@@ -63,6 +63,7 @@ function CategoryList({
   const { fontScale } = useWindowDimensions();
   const [selected, setSelected] = useState(selectedMonth);
   const snapshot = months.find((month) => month.month === selected) ?? months.at(-1)!;
+  const trendMonths = months.filter((item) => item.month <= snapshot.month).slice(-6);
   const categories = [...snapshot.categories].sort((a, b) => b.spent - a.spent);
   return (
     <>
@@ -89,11 +90,9 @@ function CategoryList({
       <View style={styles.list}>
         {categories.map((category) => {
           const delta = category.spent - category.previous;
-          const values = months
-            .slice(-6)
-            .map(
-              (month) => month.categories.find((item) => item.name === category.name)?.spent ?? 0,
-            );
+          const values = trendMonths.map(
+            (month) => month.categories.find((item) => item.name === category.name)?.spent ?? 0,
+          );
           return (
             <MotionRow key={category.name}>
               <DetailLink
@@ -135,7 +134,9 @@ function CategoryList({
                     {delta === 0 ? t('noChange') : formatMoney(delta, homeCurrency)}
                   </Text>
                 </View>
-                {fontScale < 1.5 ? <Sparkline color={category.color} values={values} /> : null}
+                {fontScale < 1.5 && values.length > 1 ? (
+                  <Sparkline color={category.color} values={values} />
+                ) : null}
                 <View style={styles.amounts}>
                   <Text maxFontSizeMultiplier={1.4} style={[styles.amount, { color: colors.text }]}>
                     {formatUnsignedMoney(category.spent, homeCurrency)}

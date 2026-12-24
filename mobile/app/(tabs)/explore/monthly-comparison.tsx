@@ -29,7 +29,7 @@ export default function MonthlyComparisonScreen() {
   const colors = useAppColors();
   const { month } = useLocalSearchParams<{ month?: string }>();
   const { home, status } = useMoneyData();
-  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory();
+  const { months, loading, error: historyError, retry: retryHistory } = useExploreHistory(month);
   if (status !== 'ready' || !home) return <ConnectionState />;
   if (historyError) return <ConnectionState error={historyError} onRetry={retryHistory} />;
   return (
@@ -58,7 +58,10 @@ function MonthlyComparison({
 }) {
   const colors = useAppColors();
   const reduced = useReducedMotion();
-  const [range, setRange] = useState<Range>('6');
+  const initialIndex = months.findIndex((item) => item.month === initialMonth);
+  const [range, setRange] = useState<Range>(
+    initialIndex >= 0 && initialIndex < months.length - 6 ? '12' : '6',
+  );
   const series = months.slice(-Number(range));
   const fallback = series.at(-1)!;
   const [selectedMonth, setSelectedMonth] = useState(
@@ -101,9 +104,6 @@ function MonthlyComparison({
             testID="monthly-selected-total"
           />
         </View>
-        <Text style={[styles.summaryNote, { color: colors.secondary }]}>
-          {t('postedSpending2')}
-        </Text>
       </View>
 
       <View
@@ -303,7 +303,6 @@ const styles = StyleSheet.create({
     letterSpacing: -1.1,
     fontVariant: ['tabular-nums'],
   },
-  summaryNote: { paddingBottom: 5, fontSize: 12.5 },
   chart: { height: 214, marginTop: 22, direction: 'ltr', flexDirection: 'row', gap: 9 },
   axis: {
     width: 28,

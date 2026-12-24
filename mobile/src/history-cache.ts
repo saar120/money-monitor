@@ -30,3 +30,9 @@ export function createHistoryCache<T>(fetch: (count: number) => Promise<T[]>, li
     },
   };
 }
+
+// Keep the shared recent window when possible. Older drill-downs end at the requested month.
+export function historyWindowStart(newestFirst: readonly string[], month?: string, count = 12) {
+  const index = month ? newestFirst.indexOf(month) : -1;
+  return index >= count ? index : 0;
+}
