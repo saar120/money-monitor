@@ -1,5 +1,7 @@
 import { parseMeta } from '../../shared/types.js';
 import { evaluateTypeSafe, type TypeSafeQuestion } from '../typesafe/client.js';
+import { config } from '../../config.js';
+import { MissingCategorizationCredentials } from './types.js';
 import type { CategorizationAdapter, CategorizationPrediction } from './types.js';
 
 const CHUNK_SIZE = 10;
@@ -49,6 +51,7 @@ export const categorizeWithTypeSafe: CategorizationAdapter = async ({
   transactions,
   categories,
 }) => {
+  if (!config.TYPESAFE_API_KEY) throw new MissingCategorizationCredentials();
   const criteria = Object.fromEntries(
     categories.map((category) => [
       category.name,

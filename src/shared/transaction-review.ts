@@ -1,6 +1,7 @@
 /** Fields owned by a review decision; bank data is never part of its Undo. */
 export interface TransactionReviewState {
   category: string | null;
+  categorySource?: 'legacy' | 'manual' | 'local' | 'provider';
   effectiveDate: string | null;
   expenseOwnerType: string;
   expenseOwnerMemberId: number | null;
@@ -16,6 +17,7 @@ export interface TransactionReviewState {
 
 export const reviewFields = [
   'category',
+  'categorySource',
   'effectiveDate',
   'expenseOwnerType',
   'expenseOwnerMemberId',
@@ -37,7 +39,9 @@ export function reviewState(
   return Object.fromEntries(
     reviewFields.map((key) => [
       key,
-      key === 'inclusionSource' ? (transaction.inclusionSource ?? 'legacy') : transaction[key],
+      key === 'inclusionSource' || key === 'categorySource'
+        ? (transaction[key] ?? 'legacy')
+        : transaction[key],
     ]),
   ) as unknown as TransactionReviewState;
 }

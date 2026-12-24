@@ -55,8 +55,11 @@ export default function ReviewScreen() {
   }, [sourceIdentity]);
   const [sessionTotal, setSessionTotal] = useState(home?.reviewCount ?? 0);
   const saving = session.phase === 'saving' || session.phase === 'departing';
+  const confirmDisabled = saving || current?.category === 'Uncategorized';
   const [picker, setPicker] = useState<'category' | 'owner' | null>(null);
   const [options, setOptions] = useState({ categories: [] as string[], owners: [] as string[] });
+  const suggestionChoices =
+    current?.categorySuggestions?.filter((label) => options.categories.includes(label)) ?? [];
   const [optionError, setOptionError] = useState<string | null>(null);
   const saveError = session.error ?? optionError;
   const departure = useRef(new Animated.Value(0)).current;
@@ -131,11 +134,24 @@ export default function ReviewScreen() {
       if (activeAction.current === id) activeAction.current = null;
     }
   }
+  function rejected(cause: unknown) {
+    return (
+      cause instanceof MobileRequestError &&
+      cause.kind === 'api' &&
+      (cause.status ?? 500) < 500 &&
+      cause.code !== 'mutation_conflict'
+    );
+  }
   async function complete(update: TransactionUpdate) {
     if (!current || activeAction.current !== null || saving) return;
     const id = ++actionId.current;
     activeAction.current = id;
-    dispatch({ type: 'save', cardId: current.id, actionId: id });
+    dispatch({
+      type: 'save',
+      cardId: current.id,
+      actionId: id,
+      patch: update.category ? { category: update.category } : undefined,
+    });
     try {
       const accepted = await saveTransaction(
         current.id,
@@ -154,6 +170,9 @@ export default function ReviewScreen() {
           actionId: id,
           message: t('thisTransactionCouldNotBeSaved'),
           current: cause instanceof MobileRequestError ? cause.current : undefined,
+          ...(update.category && rejected(cause)
+            ? { rejectedPatch: { category: update.category } }
+            : {}),
         });
       }
     } finally {
@@ -180,12 +199,7 @@ export default function ReviewScreen() {
           actionId: id,
           message: t('thisTransactionCouldNotBeSaved'),
           current: cause instanceof MobileRequestError ? cause.current : undefined,
-          ...(cause instanceof MobileRequestError &&
-          cause.kind === 'api' &&
-          (cause.status ?? 500) < 500 &&
-          cause.code !== 'mutation_conflict'
-            ? { rejectedPatch: update }
-            : {}),
+          ...(rejected(cause) ? { rejectedPatch: update } : {}),
         });
     } finally {
       if (activeAction.current === id) activeAction.current = null;
@@ -453,6 +467,33 @@ export default function ReviewScreen() {
                     </Text>
                   ) : null}
 
+                  {suggestionChoices.length ? (
+                    <View style={styles.suggestions}>
+                      {suggestionChoices.map((label) => (
+                        <Pressable
+                          key={label}
+                          accessibilityRole="button"
+                          disabled={saving}
+                          onPress={() =>
+                            void complete(
+                              reviewConfirmation(
+                                label,
+                                session.draft.included ?? (current.included ? undefined : false),
+                              ),
+                            )
+                          }
+                          style={({ pressed }) => [
+                            styles.suggestion,
+                            { backgroundColor: colors.accentSoft, opacity: pressed ? 0.65 : 1 },
+                          ]}
+                        >
+                          <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                            ✓ {categoryLabel(label)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
                   <View style={[styles.fields, { borderTopColor: colors.separator }]}>
                     <Field
                       symbol="tag"
@@ -513,7 +554,7 @@ export default function ReviewScreen() {
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                disabled={saving}
+                disabled={confirmDisabled}
                 onPress={() =>
                   void complete(
                     reviewConfirmation(
@@ -527,7 +568,7 @@ export default function ReviewScreen() {
                   styles.primaryButton,
                   {
                     backgroundColor: colors.accent,
-                    opacity: saving ? 0.5 : pressed ? 0.76 : 1,
+                    opacity: confirmDisabled ? 0.5 : pressed ? 0.76 : 1,
                   },
                 ]}
               >
@@ -692,6 +733,8 @@ function relativeDate(value: string, currentDate?: string) {
 }
 
 const styles = StyleSheet.create({
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  suggestion: { minHeight: 44, justifyContent: 'center', borderRadius: 14, paddingHorizontal: 12 },
   screen: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   progressHeader: {

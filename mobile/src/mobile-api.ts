@@ -1007,6 +1007,13 @@ function mapTransaction(value: unknown): Transaction {
     accountId: text(account.id, 'transaction account ID'),
     account: `${text(account.displayName, 'account name')} · ${text(account.identifierMask, 'account mask').replace(/^(?:••••|\*{4})\s*/, '')}`,
     pending: status === 'pending',
+    ...(Array.isArray(item.categorySuggestions)
+      ? {
+          categorySuggestions: item.categorySuggestions
+            .slice(0, 3)
+            .map((value) => text(value, 'category suggestion')),
+        }
+      : {}),
     needsReview: boolean(item.needsReview, 'review state'),
     owner,
     included: !boolean(item.excludedFromReports, 'inclusion state'),

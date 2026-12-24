@@ -218,6 +218,20 @@
       "when": 1794096000005,
       "tag": "0030_transaction_note",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1794096000006,
+      "tag": "0031_category_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1794096000007,
+      "tag": "0032_merchant_review",
+      "breakpoints": true
     }
   ]
 }

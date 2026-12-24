@@ -1,6 +1,7 @@
 import type { Transaction } from '../../shared/types.js';
 import type { TypeSafeResponse } from '../typesafe/client.js';
 
+vi.mock('../../config.js', () => ({ config: { TYPESAFE_API_KEY: 'test' } }));
 const { evaluateTypeSafeMock } = vi.hoisted(() => ({ evaluateTypeSafeMock: vi.fn() }));
 vi.mock('../typesafe/client.js', () => ({ evaluateTypeSafe: evaluateTypeSafeMock }));
 
@@ -26,6 +27,11 @@ function transaction(id: number): Transaction {
     installmentNumber: 2,
     installmentTotal: 4,
     category: null,
+    note: null,
+    categorySource: 'legacy',
+    categorySuggestions: null,
+    inclusionSource: 'category',
+    resourceVersion: 1,
     expenseOwnerType: 'unassigned',
     expenseOwnerMemberId: null,
     ownerSource: 'unassigned',

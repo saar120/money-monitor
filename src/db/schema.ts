@@ -48,6 +48,10 @@ export const transactions = sqliteTable(
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
     category: text('category'),
+    categorySuggestions: text('category_suggestions', { mode: 'json' }).$type<string[]>(),
+    categorySource: text('category_source', { enum: ['legacy', 'manual', 'local', 'provider'] })
+      .notNull()
+      .default('legacy'),
     expenseOwnerType: text('expense_owner_type').notNull().default('unassigned'),
     expenseOwnerMemberId: integer('expense_owner_member_id').references(() => members.id, {
       onDelete: 'set null',

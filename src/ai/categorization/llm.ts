@@ -1,8 +1,9 @@
+import { MissingCategorizationCredentials } from './types.js';
 import { completeSimple } from '@earendil-works/pi-ai/compat';
 import { getBatchModelSpec, getConfiguredBatchThinkingLevel } from '../../config.js';
 import { parseMeta } from '../../shared/types.js';
 import { buildBatchCategorizerPrompt } from '../prompts.js';
-import { resolveApiKey } from '../auth.js';
+import { hasEnvApiKey, resolveApiKey } from '../auth.js';
 import { resolveModel } from '../ai-utils.js';
 import type { CategorizationAdapter, CategorizationPrediction } from './types.js';
 
@@ -29,6 +30,7 @@ export const categorizeWithLlm: CategorizationAdapter = async ({ transactions, c
   const { model, provider } = resolveModel(getBatchModelSpec());
   const reasoning = getConfiguredBatchThinkingLevel(model.reasoning);
   const apiKey = await resolveApiKey(provider);
+  if (!apiKey && !hasEnvApiKey(provider)) throw new MissingCategorizationCredentials();
   const response = await completeSimple(
     model,
     {
@@ -67,7 +69,10 @@ export const categorizeWithLlm: CategorizationAdapter = async ({ transactions, c
   if (!Array.isArray(parsed)) {
     throw new Error('Categorizer returned a non-array JSON response');
   }
-  return (parsed as CategorizationPrediction[]).filter(
+  const predictions = (parsed as CategorizationPrediction[]).filter(
     ({ id, category }) => validIds.has(id) && validCategories.has(category),
   );
+  if (parsed.length && !predictions.length)
+    throw new Error('Categorizer returned only invalid predictions');
+  return predictions;
 };

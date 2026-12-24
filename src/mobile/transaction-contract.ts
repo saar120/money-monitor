@@ -105,6 +105,7 @@ export const mobileTransactionItemSchema = z
         identifierMask: identifierMaskSchema,
       })
       .strict(),
+    categorySuggestions: z.array(z.string().trim().min(1).max(80)).max(3).optional(),
     needsReview: z.boolean(),
     excludedFromReports: z.boolean(),
     effectiveOn: bootstrapFinancialDateSchema.nullable().optional(),

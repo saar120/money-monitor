@@ -266,6 +266,12 @@ async function reload() {
   if (results[2].status === 'fulfilled') accounts.value = results[2].value.accounts;
   await load(undefined, true);
 }
+const suggestions = computed(() =>
+  (selected.value?.categorySuggestions ?? []).flatMap((name) => {
+    const category = categories.value.find((item) => item.name === name);
+    return category ? [category] : [];
+  }),
+);
 function chooseCategory(category: string) {
   draftCategory.value = category;
   if (inclusionTouched.value || !selected.value || selected.value.inclusionSource !== 'category')
@@ -625,6 +631,23 @@ onUnmounted(() => {
                 >{{ copy.suggested }}</small
               >
             </div>
+            <div v-if="suggestions.length" class="review-suggestions">
+              <Button
+                v-for="choice in suggestions"
+                :key="choice.name"
+                :disabled="
+                  loading ||
+                  !!metadataError ||
+                  (!!draftDate && !/^\d{4}-\d{2}-\d{2}$/.test(draftDate))
+                "
+                @click="
+                  chooseCategory(choice.name);
+                  confirm();
+                "
+              >
+                <Check :size="14" />{{ choice.label }}
+              </Button>
+            </div>
             <SelectField
               id="review-category"
               :model-value="draftCategory"
@@ -983,6 +1006,11 @@ onUnmounted(() => {
 .review-category-label small {
   font-size: 11px;
   color: var(--text-secondary);
+}
+.review-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .review-two-fields {
   display: grid;

@@ -22,3 +22,5 @@ export interface CategorizationInput {
 export type CategorizationAdapter = (
   input: CategorizationInput,
 ) => Promise<CategorizationPrediction[]>;
+
+export class MissingCategorizationCredentials extends Error {}
