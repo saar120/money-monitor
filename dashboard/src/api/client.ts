@@ -183,6 +183,8 @@ export function commitOneZeroImport(accountId: number, file: File, commandId: st
 export interface Transaction {
   id: number;
   resourceVersion?: number;
+  categorySuggestions?: string[] | null;
+  categorySource?: 'legacy' | 'manual' | 'local' | 'provider';
   inclusionSource?: 'category' | 'manual' | 'legacy';
   accountId: number;
   identifier: number | null;

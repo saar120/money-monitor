@@ -17,6 +17,7 @@ A self-hosted personal finance platform that automatically scrapes transaction d
 - **Scheduled Scraping** — Configurable cron-based background scraping with live progress via SSE
 - **Encrypted Credentials** — Bank login details encrypted with AES-256-GCM, never stored in plaintext
 - **Demo Mode** — Try the app with seeded sample data, no bank credentials required
+- **Offline categorization** — The desktop app includes an Israeli merchant directory and learns from your own reviews. Under Settings → Advanced → Unmatched transactions, select Review locally to keep categorization offline. [Directory, attribution and benchmarks](docs/categorization-research.md).
 - **Local-First** — The Mac stores the authoritative financial database. The paired iPhone uses its private API; configured AI providers receive the context needed for their requests.
 
 ## Tech Stack

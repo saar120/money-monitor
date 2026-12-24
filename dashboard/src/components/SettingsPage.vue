@@ -139,6 +139,7 @@ const form = ref({
   SCRAPE_CRON: '0 6 * * *',
   SCRAPE_TIMEZONE: 'Asia/Jerusalem',
   SCRAPE_START_DATE_MONTHS_BACK: '3',
+  ISRACARD_SECTORS: false,
   SCRAPE_TIMEOUT: '120000',
   SCRAPE_SHOW_BROWSER: false,
   TELEGRAM_BOT_TOKEN: '',
@@ -165,12 +166,6 @@ const batchModel = computed(() =>
   batchProvider.value?.models.find((model) => model.id === form.value.AI_BATCH_MODEL_ID),
 );
 const supportsBatchModelThinking = computed(() => batchModel.value?.reasoning ?? false);
-const useTypeSafeCategorization = computed({
-  get: () => form.value.CATEGORIZATION_PROVIDER === 'typesafe',
-  set: (enabled: boolean) => {
-    form.value.CATEGORIZATION_PROVIDER = enabled ? 'typesafe' : 'llm';
-  },
-});
 const currentApiKeyField = computed(
   () => (currentProvider.value?.apiKeyField ?? 'ANTHROPIC_API_KEY') as keyof typeof form.value,
 );
@@ -216,6 +211,7 @@ async function loadSettings() {
     form.value.SCRAPE_CRON = String(s.SCRAPE_CRON || '0 6 * * *');
     form.value.SCRAPE_TIMEZONE = String(s.SCRAPE_TIMEZONE || 'Asia/Jerusalem');
     form.value.SCRAPE_START_DATE_MONTHS_BACK = String(s.SCRAPE_START_DATE_MONTHS_BACK || '3');
+    form.value.ISRACARD_SECTORS = s.ISRACARD_SECTORS === true || s.ISRACARD_SECTORS === 'true';
     form.value.SCRAPE_TIMEOUT = String(s.SCRAPE_TIMEOUT || '120000');
     form.value.SCRAPE_SHOW_BROWSER =
       s.SCRAPE_SHOW_BROWSER === true || s.SCRAPE_SHOW_BROWSER === 'true';
@@ -446,6 +442,7 @@ async function save() {
       SCRAPE_CRON: form.value.SCRAPE_CRON,
       SCRAPE_TIMEZONE: form.value.SCRAPE_TIMEZONE,
       SCRAPE_START_DATE_MONTHS_BACK: form.value.SCRAPE_START_DATE_MONTHS_BACK,
+      ISRACARD_SECTORS: form.value.ISRACARD_SECTORS,
       SCRAPE_TIMEOUT: form.value.SCRAPE_TIMEOUT,
       SCRAPE_SHOW_BROWSER: form.value.SCRAPE_SHOW_BROWSER,
       TELEGRAM_ALLOWED_USERS: form.value.TELEGRAM_ALLOWED_USERS,
@@ -981,20 +978,31 @@ async function save() {
             </Select>
           </SettingsRow>
 
-          <SettingsRow
-            :label="localized('TypeSafe Categorization', 'סיווג באמצעות TypeSafe')"
-            :description="
-              localized(
-                'Use TypeSafe instead of the configured AI batch model for transaction categorization',
-                'סיווג תנועות באמצעות TypeSafe במקום המודל שהוגדר למשימות רקע',
-              )
-            "
-          >
-            <Switch v-model="useTypeSafeCategorization" />
+          <SettingsRow :label="localized('Offline merchant directory', 'מדריך בתי עסק מקומי')">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              >© OpenStreetMap contributors · ODbL</a
+            >
+          </SettingsRow>
+          <SettingsRow :label="localized('Unmatched transactions', 'תנועות ללא התאמה')">
+            <Select v-model="form.CATEGORIZATION_PROVIDER">
+              <SelectTrigger :aria-label="localized('Unmatched transactions', 'תנועות ללא התאמה')"
+                ><SelectValue
+              /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="local">{{
+                  localized('Review locally', 'בדיקה מקומית')
+                }}</SelectItem>
+                <SelectItem value="llm">{{ localized('AI model', 'מודל AI') }}</SelectItem>
+                <SelectItem value="typesafe">TypeSafe</SelectItem>
+              </SelectContent>
+            </Select>
           </SettingsRow>
 
           <SettingsRow
-            v-if="useTypeSafeCategorization"
+            v-if="form.CATEGORIZATION_PROVIDER === 'typesafe'"
             :label="localized('TypeSafe API Key', 'מפתח API של TypeSafe')"
           >
             <Input
@@ -1011,13 +1019,13 @@ async function save() {
           </SettingsRow>
 
           <SettingsRow
-            v-if="!useTypeSafeCategorization"
+            v-if="form.CATEGORIZATION_PROVIDER === 'llm'"
             :label="localized('Separate Batch Model', 'מודל נפרד למשימות רקע')"
           >
             <Switch v-model="useSeparateBatch" />
           </SettingsRow>
 
-          <template v-if="!useTypeSafeCategorization && useSeparateBatch">
+          <template v-if="form.CATEGORIZATION_PROVIDER === 'llm' && useSeparateBatch">
             <SettingsRow :label="localized('Batch Provider', 'ספק למשימות רקע')">
               <Select v-model="form.AI_BATCH_PROVIDER">
                 <SelectTrigger>
@@ -1176,6 +1184,16 @@ async function save() {
             "
           >
             <Input v-model="form.SCRAPE_TIMEOUT" type="number" class="w-28" />
+          </SettingsRow>
+          <SettingsRow
+            :label="
+              localized(
+                'Isracard and Amex sectors (slower sync)',
+                'ענפי עסקים בישראכרט ובאמריקן אקספרס (סנכרון איטי יותר)',
+              )
+            "
+          >
+            <Switch v-model="form.ISRACARD_SECTORS" />
           </SettingsRow>
           <SettingsRow
             :label="

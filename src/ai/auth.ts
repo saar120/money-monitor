@@ -198,6 +198,18 @@ export const PROVIDER_KEY_MAP: Record<string, keyof Config> = {
   openrouter: 'OPENROUTER_API_KEY',
 };
 
+const environmentKeys: Record<string, string> = {
+  ...PROVIDER_KEY_MAP,
+  groq: 'GROQ_API_KEY',
+  xai: 'XAI_API_KEY',
+  mistral: 'MISTRAL_API_KEY',
+};
+
+export function hasEnvApiKey(provider: string): boolean {
+  const key = environmentKeys[provider];
+  return !!key && !!process.env[key];
+}
+
 /**
  * Get API key for a provider, auto-refreshing OAuth tokens if needed.
  * Falls back through: OAuth → manual OAuth token → config API key → undefined (pi-ai checks env vars).

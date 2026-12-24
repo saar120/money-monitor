@@ -6,12 +6,16 @@ vi.mock('@earendil-works/pi-ai/compat', () => ({ completeSimple: completeSimpleM
 vi.mock('../ai-utils.js', () => ({
   resolveModel: () => ({ model: { reasoning: false }, provider: 'anthropic' }),
 }));
-vi.mock('../auth.js', () => ({ resolveApiKey: vi.fn().mockResolvedValue('test-key') }));
+vi.mock('../auth.js', () => ({
+  hasEnvApiKey: () => false,
+  resolveApiKey: vi.fn().mockResolvedValue('test-key'),
+}));
 vi.mock('../../config.js', () => ({
   getBatchModelSpec: () => 'anthropic:test',
   getConfiguredBatchThinkingLevel: () => undefined,
 }));
 
+const { resolveApiKey } = await import('../auth.js');
 const { categorizeWithLlm } = await import('./llm.js');
 
 describe('LLM categorization adapter', () => {
@@ -96,5 +100,25 @@ describe('LLM categorization adapter', () => {
         ],
       }),
     ).rejects.toThrow('Categorizer returned invalid JSON');
+  });
+  it('rejects a response made entirely of invalid predictions', async () => {
+    completeSimpleMock.mockResolvedValue({
+      content: [{ type: 'text', text: '[{"id":1,"category":"invented"}]' }],
+    });
+    await expect(
+      categorizeWithLlm({
+        transactions: [{ id: 1, description: 'Example', meta: null } as never],
+        categories: [],
+      }),
+    ).rejects.toThrow('only invalid predictions');
+  });
+
+  it('does not send anything without credentials', async () => {
+    vi.mocked(resolveApiKey).mockResolvedValueOnce(undefined);
+    completeSimpleMock.mockClear();
+    await expect(categorizeWithLlm({ transactions: [], categories: [] })).rejects.toBeInstanceOf(
+      (await import('./types.js')).MissingCategorizationCredentials,
+    );
+    expect(completeSimpleMock).not.toHaveBeenCalled();
   });
 });

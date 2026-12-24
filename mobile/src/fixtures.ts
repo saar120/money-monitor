@@ -23,6 +23,7 @@ export type Transaction = {
   account: string;
   accountId?: string;
   pending?: boolean;
+  categorySuggestions?: string[];
   needsReview?: boolean;
   owner: string;
   included: boolean;
