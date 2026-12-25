@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { createMember, listMembers, updateMember } from '../services/members.js';
+import type { MembersResponse } from '../shared/api/members.js';
 import { createMemberSchema, updateMemberSchema } from './validation.js';
 import { parseIntParam, sendServiceError, validateBody } from './helpers.js';
 
 export async function membersRoutes(app: FastifyInstance) {
-  app.get('/api/members', async (_request, reply) => {
+  app.get<{ Reply: MembersResponse }>('/api/members', async (_request, reply) => {
     return reply.send({ members: listMembers(true) });
   });
 

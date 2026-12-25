@@ -23,6 +23,9 @@ export default tseslint.config(
     ],
   },
 
+  // desktop-ui has its own config, with type information; ESLint uses the nearest one.
+  { languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } } },
+
   // Backend TypeScript files
   js.configs.recommended,
   ...tseslint.configs.recommended,

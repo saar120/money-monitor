@@ -1,0 +1,117 @@
+/* source('./') keeps Tailwind from reading build output and logs. */
+@import 'tailwindcss' source('./');
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Plain placeholder tokens. Stage 2 replaces the values and adds to the list.
+ * Components use the names below, never raw colours, so both themes stay in step.
+ */
+:root {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --panel: #f6f6f7;
+  --raised: #ffffff;
+  --line: #e3e3e6;
+  --ink: #17181a;
+  --muted: #63656c;
+  --accent: var(--system-accent, #3b5bdb);
+  --on-accent: #ffffff;
+  --positive: #1a7f4b;
+  --critical: #b3261e;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #161719;
+  --panel: #1e1f22;
+  --raised: #26272b;
+  --line: #34363b;
+  --ink: #f1f2f4;
+  --muted: #a4a7ae;
+  --accent: var(--system-accent, #7c95ff);
+  --on-accent: #101114;
+  --positive: #5cc98d;
+  --critical: #ff8a80;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-positive: var(--positive);
+  --color-critical: var(--critical);
+}
+
+@theme {
+  --font-sans: system-ui, 'Segoe UI', sans-serif;
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --text-money: 1.5rem;
+  --text-money--line-height: 1.2;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 13px;
+    /* The window is an app: only its scroll areas move, and nothing bounces behind them. */
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* Labels and controls are not selectable text; amounts, names and notes are (`select-text`). */
+  #root {
+    isolation: isolate;
+    user-select: none;
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+/* The strip the window is dragged by. Controls inside it stay clickable. */
+@utility drag-region {
+  -webkit-app-region: drag;
+
+  & :is(button, a, input, [role='combobox']) {
+    -webkit-app-region: no-drag;
+  }
+}
+
+/*
+ * Room for the window's own buttons: traffic lights on a Mac, captions on Windows and Linux.
+ * They sit on the same physical side in Hebrew too, so these are left and right, not start and end.
+ */
+:root {
+  --window-controls-left: 0px;
+  --window-controls-right: 0px;
+}
+
+[data-platform='mac'] {
+  --window-controls-left: 84px;
+}
+
+[data-platform='windows'],
+[data-platform='linux'] {
+  --window-controls-right: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+  );
+}

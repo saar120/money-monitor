@@ -1,3 +1,4 @@
+import type { SettingsResponse } from '../shared/api/settings.js';
 import type { FastifyInstance } from 'fastify';
 import { getModels } from '@earendil-works/pi-ai/compat';
 import type { KnownProvider } from '@earendil-works/pi-ai';
@@ -57,7 +58,7 @@ function redact(value: string): string {
 }
 
 export async function settingsRoutes(app: FastifyInstance) {
-  app.get('/api/settings', async (_request, reply) => {
+  app.get<{ Reply: SettingsResponse }>('/api/settings', async (_request, reply) => {
     if (!isElectronMode) {
       return reply.send({
         needsSetup: false,

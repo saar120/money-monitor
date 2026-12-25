@@ -5,12 +5,13 @@ import {
   updateCategory,
   deleteCategory,
 } from '../services/categories.js';
+import type { CategoriesResponse } from '../shared/api/categories.js';
 import { createCategorySchema, updateCategorySchema } from './validation.js';
 import { parseIntParam, validateBody, sendServiceError } from './helpers.js';
 import { applyOwnership } from '../services/ownership.js';
 
 export async function categoriesRoutes(app: FastifyInstance) {
-  app.get('/api/categories', async (_request, reply) => {
+  app.get<{ Reply: CategoriesResponse }>('/api/categories', async (_request, reply) => {
     return reply.send({ categories: listCategories() });
   });
 

@@ -7,18 +7,18 @@ import { randomUUID } from 'node:crypto';
 import { createAccountSchema, updateAccountSchema } from './validation.js';
 import { parseIntParam, validateBody } from './helpers.js';
 import { getAccountType } from '../shared/types.js';
-import type { CompanyId } from '../shared/types.js';
+import type { Account, AccountsResponse } from '../shared/api/accounts.js';
+import type { Account as AccountRow, CompanyId } from '../shared/types.js';
 import { MANUAL_LOGIN_COMPANIES } from '../scraper/scraper.service.js';
 import { getDefaultMemberId } from '../services/members.js';
 import { applyOwnership } from '../services/ownership.js';
 
-function stripCredentialsRef(account: Record<string, unknown>) {
-  const { credentialsRef, ...safe } = account;
+function stripCredentialsRef({ credentialsRef: _, ...safe }: AccountRow): Account {
   return safe;
 }
 
 export async function accountsRoutes(app: FastifyInstance) {
-  app.get('/api/accounts', async (_request, reply) => {
+  app.get<{ Reply: AccountsResponse }>('/api/accounts', async (_request, reply) => {
     const rows = db.select().from(accounts).all();
     return reply.send({ accounts: rows.map(stripCredentialsRef) });
   });

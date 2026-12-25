@@ -1,6 +1,8 @@
 dist
 node_modules
 dashboard/dist
+desktop-ui/dist
+desktop-ui/src/routeTree.gen.ts
 dashboard/node_modules
 data
 backups
