@@ -2,6 +2,7 @@ import { and, eq, gte, lte, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { budgets, transactions } from '../db/schema.js';
 import type { Budget, BudgetProgress, TransferBudgetInput } from '../shared/api/budgets.js';
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -230,6 +231,7 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
         gte(transactions.reportingDate, startDate),
         lte(transactions.reportingDate, endDate),
         eq(transactions.ignored, false),
+        inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
         sql`${transactions.chargedAmount} < 0`,
       ),
     )
@@ -252,6 +254,7 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
           gte(transactions.reportingDate, startDate),
           lte(transactions.reportingDate, endDate),
           eq(transactions.ignored, false),
+          inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
           sql`${transactions.chargedAmount} < 0`,
         ),
       )

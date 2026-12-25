@@ -2,9 +2,8 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { db } from '../db/connection.js';
 import { accountBalanceHistory, accounts, transactions } from '../db/schema.js';
 import type { AccountBalanceHistoryResponse, AccountNextCharge } from '../shared/api/accounts.js';
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { todayInIsrael } from '../shared/dates.js';
-
-const SHEKEL_CURRENCIES = ['ILS', '₪'] as const;
 
 function round2(n: number): number {
   const rounded = Math.round(n * 100) / 100;

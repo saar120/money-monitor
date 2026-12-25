@@ -274,13 +274,10 @@ export async function getNetWorthHistory(opts: {
     let assetsValue = 0;
     let liquidAssetsValue = 0;
     for (const asset of activeAssets) {
-      const entries = snapshotByAsset.get(asset.id);
-      if (entries && entries.length > 0) {
-        const entry = entries.findLast((e) => e.date <= date);
-        const val = (entry ?? entries[0]).totalValueIls;
-        assetsValue += val;
-        if (!lockedAssetIds.has(asset.id)) liquidAssetsValue += val;
-      }
+      const entry = snapshotByAsset.get(asset.id)?.findLast((e) => e.date <= date);
+      if (!entry) continue;
+      assetsValue += entry.totalValueIls;
+      if (!lockedAssetIds.has(asset.id)) liquidAssetsValue += entry.totalValueIls;
     }
 
     let liabilitiesValue = 0;

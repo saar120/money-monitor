@@ -18,7 +18,7 @@ const payment = (currencyCode: string, ...charges: Array<[string, number, string
 const payments = [
   payment('ILS', ['2026-12-02', 12, 'charged'], ['2027-01-02', 12.5, 'expected']),
   payment('ILS', ['2026-11-18', 20, 'charged'], ['2026-12-18', 21, 'expected']),
-  payment('USD', ['2027-01-24', 9, 'expected']),
+  payment('USD', ['2027-01-24', 19, 'expected']),
 ];
 
 describe('subscription calendar', () => {
@@ -31,7 +31,7 @@ describe('subscription calendar', () => {
       kind: 'due',
       totals: [
         { currencyCode: 'ILS', amount: 12.5 },
-        { currencyCode: 'USD', amount: 9 },
+        { currencyCode: 'USD', amount: 19 },
       ],
     });
     expect(calendarHeadline(payments, '2026-11', today)).toEqual({

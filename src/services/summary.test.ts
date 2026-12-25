@@ -120,13 +120,14 @@ describe('summary service', () => {
     it('gives the same parts as the transactions behind it', () => {
       const account = insertAccount(testDb.db);
       const rows = [
-        { category: 'food', chargedAmount: -100.1, ignored: false },
-        { category: 'food', chargedAmount: 30.05, ignored: false },
+        { category: 'food', chargedAmount: -100.1 },
+        { category: 'food', chargedAmount: 30.05, chargedCurrency: '₪' },
         { category: 'food', chargedAmount: -9, ignored: true },
-        { category: 'income', chargedAmount: 500, ignored: false },
-        { category: null, chargedAmount: 50, ignored: false },
-        { category: null, chargedAmount: -20.2, ignored: false },
-      ];
+        { category: 'food', chargedAmount: -70, chargedCurrency: 'USD' },
+        { category: 'income', chargedAmount: 500 },
+        { category: null, chargedAmount: 50 },
+        { category: null, chargedAmount: -20.2 },
+      ].map((row) => ({ chargedCurrency: 'ILS', ignored: false, ...row }));
       for (const row of rows) insertTransaction(testDb.db, account.id, row);
       const detail = getSpendingSummary({}, 'cashflow-detail').summary as CashflowDetailData;
       expect(spendingParts(detail)).toEqual(spendingParts(flowOf(rows)));

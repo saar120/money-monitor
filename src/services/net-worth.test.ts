@@ -374,6 +374,12 @@ describe('net-worth service', () => {
       });
 
       const result = await getNetWorthChanges({ from: '2026-01-01', to: '2026-04-01' });
+
+      // The line on the chart moves by exactly what the rows under it add up to.
+      const history = await getNetWorthHistory({ startDate: '2026-01-01', endDate: '2026-04-01' });
+      if ('error' in history || 'error' in result) throw new Error('unexpected');
+      const totals = history.series.map(({ total }) => total);
+      expect(totals.at(-1)! - totals[0]).toBeCloseTo(result.total, 2);
       expect('error' in result).toBe(false);
       if ('error' in result) return;
 

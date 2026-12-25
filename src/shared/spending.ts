@@ -1,4 +1,5 @@
 import type { CashflowDetailData } from './api/summary.js';
+import { isShekel } from './currency.js';
 
 /** Shared by the desktop and the iPhone, so the parts of a month always add up to its headline. */
 export interface SpendingParts {
@@ -40,6 +41,7 @@ export function spendingParts(flow: Flow): SpendingParts {
 interface Movement {
   category: string | null;
   chargedAmount: number;
+  chargedCurrency: string;
   ignored: boolean;
 }
 
@@ -47,8 +49,8 @@ interface Movement {
 export function flowOf(transactions: readonly Movement[]): Flow {
   const income = new Map<string, number>();
   const expenses = new Map<string, number>();
-  for (const { category, chargedAmount, ignored } of transactions) {
-    if (ignored || chargedAmount === 0) continue;
+  for (const { category, chargedAmount, chargedCurrency, ignored } of transactions) {
+    if (ignored || chargedAmount === 0 || !isShekel(chargedCurrency)) continue;
     const side = chargedAmount > 0 ? income : expenses;
     const key = category ?? 'uncategorized';
     side.set(key, (side.get(key) ?? 0) + Math.abs(chargedAmount));

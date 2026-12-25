@@ -86,7 +86,12 @@ export function calendarHeadline(
       );
   const totals = [...amounts]
     .map(([currencyCode, amount]) => ({ currencyCode, amount: Math.round(amount * 100) / 100 }))
-    .sort((a, b) => b.amount - a.amount || a.currencyCode.localeCompare(b.currencyCode));
+    .sort(
+      (a, b) =>
+        Number(b.currencyCode === 'ILS') - Number(a.currencyCode === 'ILS') ||
+        b.amount - a.amount ||
+        a.currencyCode.localeCompare(b.currencyCode),
+    );
   const due = totals.filter((total) => total.amount > 0);
   return { kind, totals: due.length ? due : totals.slice(0, 1) };
 }

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { flowOf, spendingParts } from './spending.js';
 
-const row = (category: string | null, chargedAmount: number, ignored = false) => ({
+const row = (
+  category: string | null,
+  chargedAmount: number,
+  ignored = false,
+  chargedCurrency = 'ILS',
+) => ({
   category,
   chargedAmount,
+  chargedCurrency,
   ignored,
 });
 const parts = (...rows: ReturnType<typeof row>[]) => spendingParts(flowOf(rows));
@@ -23,6 +29,7 @@ describe('spending parts', () => {
       row(null, -18.9),
       row(null, 70),
       row('dining', -55, true),
+      row('dining', -40, false, 'USD'),
     );
 
     expect(month.categories).toEqual([
