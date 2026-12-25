@@ -38,13 +38,22 @@ npm ci
 npm --prefix mobile ci
 ```
 
-Keep dependencies local to each checkout. Normal installs run patch-package and native package setup. An install with `--ignore-scripts` is incomplete for native QA: Skia binaries and SQLite bindings may be absent. Rerun the normal install before a native build. Scraper upgrades also need the matching patch in `patches/`.
+Keep dependencies local to each checkout. Normal installs run patch-package and native package setup. A mobile install with `--ignore-scripts` lacks the Skia binaries; rerun the normal install before a native build. Scraper upgrades also need the matching patch in `patches/`.
 
-Run `npm run dev:all` for backend and dashboard; standalone configuration comes from `.env.example`. `npm run dashboard:dev` is sufficient for the synthetic browser smoke test below. Run `npm run electron:dev` for Electron; its prebuild compiles the backend/dashboard and rebuilds SQLite for Electron.
+Run `npm run dev:all` for backend and dashboard; standalone configuration comes from `.env.example`. `npm run dashboard:dev` is sufficient for the synthetic browser smoke test below. Run `npm run electron:dev` for Electron; its prebuild compiles the backend, dashboard and shell. Read [electron/README.md](../electron/README.md) before running or testing the desktop app: a plain run opens your real data.
 
 ### SQLite runtime
 
-Electron and standalone Node use different native ABIs. `npm run electron:rebuild` targets Electron. After an Electron build, run `npm rebuild better-sqlite3` before Node tests or the standalone server. Switching back to Electron requires its rebuild again. Keep this sequence within the same checkout.
+better-sqlite3 ships one ready Node-API binary per platform, and the same file runs in Node, in Electron and in the packaged app. Nothing needs a rebuild when you switch between them.
+
+npm still runs `node-gyp` for the package during a normal install. On Windows that fails without Visual Studio, so install the way CI does:
+
+```bash
+npm ci --ignore-scripts
+npx patch-package
+```
+
+Packages contain only the binary of their target. `electron:build:win` builds x64 on every host; pass `--x64` when you call electron-builder with `--dir`, which otherwise takes the architecture of your machine.
 
 ### Native iPhone builds
 
@@ -65,7 +74,7 @@ npm --prefix mobile run typecheck
 npm --prefix mobile test
 ```
 
-Root `check` runs lint, documentation link/script checks, backend/Electron/dashboard typechecks, the bootstrap schema drift check, backend tests, and Electron tests. The desktop/backend typecheck emits backend declarations because Electron imports `dist/` modules. Mobile checks use its separate package. CI runs these on pushes and PRs targeting `main` or `mm_revamped`. Native UI E2E remains a macOS check.
+Root `check` runs lint, documentation link/script checks, backend/Electron/dashboard typechecks, the bootstrap schema drift check, backend tests, and Electron tests. The desktop/backend typecheck emits backend declarations because Electron imports `dist/` modules. Mobile checks use its separate package. CI runs the root checks and the build on Linux, macOS and Windows, and the browser journeys and the real Electron shell on macOS and Windows, for pushes and PRs targeting `main` or `mm_revamped`. PRs also build the unsigned Windows installer and test the packaged app. iPhone UI E2E remains a local macOS check.
 
 Commit hooks run the desktop/backend typecheck, staged lint/format, and gitleaks. Fix failing checks before retrying the commit.
 
