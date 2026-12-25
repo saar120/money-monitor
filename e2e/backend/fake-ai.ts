@@ -17,13 +17,21 @@ const knownMerchants: [RegExp, string][] = [
 
 export const ADVISOR_ANSWER = 'Groceries are your largest flexible category this month.';
 
+/** A merchant can put anything in its name, so an answer can carry it too. */
+const UNSAFE_ANSWER = `Safe **words** <img src="/icon-192.png" onload="document.body.remove()">
+
+<script>document.body.remove()</script>
+`;
+
 /**
  * Replaces only the model. The real agent, tools, charts, streaming and storage still run.
- * What it says depends on the question: "chart" calls the chart tool first, "fail" errors.
+ * What it says depends on the question: "chart" and "trend" call the chart tool first, "fail" errors,
+ * "fail once" errors only the first time, and "markup" answers with HTML that must never run.
  */
 export function installFakeModel() {
   let gate = Promise.withResolvers<void>();
   gate.resolve();
+  const failedOnce = new Set<string>();
 
   const respond: FauxResponseFactory = async (context) => {
     faux.appendResponses([respond]);
@@ -34,16 +42,21 @@ export function installFakeModel() {
 
     await gate.promise;
     if (last?.role === 'toolResult') return fauxAssistantMessage(answer());
-    if (/\bfail\b/i.test(text))
+    if (/\bfail\b/i.test(text) && !failedOnce.has(text)) {
+      if (/\bfail once\b/i.test(text)) failedOnce.add(text);
       return fauxAssistantMessage([], {
         stopReason: 'error',
         errorMessage: 'Fake provider overloaded',
       });
-    if (/\bchart\b/i.test(text))
-      return fauxAssistantMessage(
-        [fauxToolCall('show_financial_chart', { kind: 'category_spending' })],
-        { stopReason: 'toolUse' },
-      );
+    }
+    const kind = /\btrend\b/i.test(text)
+      ? 'spending_trend'
+      : /\bchart\b/i.test(text) && 'category_spending';
+    if (kind)
+      return fauxAssistantMessage([fauxToolCall('show_financial_chart', { kind })], {
+        stopReason: 'toolUse',
+      });
+    if (/\bmarkup\b/i.test(text)) return fauxAssistantMessage([fauxText(UNSAFE_ANSWER)]);
     return fauxAssistantMessage(answer());
   };
   const faux = registerFauxProvider({ api: 'anthropic-messages', provider: 'anthropic' });

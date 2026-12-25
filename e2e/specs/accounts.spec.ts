@@ -126,12 +126,13 @@ test.describe('an account', () => {
     // The failure keeps what was typed, so saving again is enough.
     expect(await app.accounts.details()).toMatchObject({ name: 'Family Card', owner: 'Member 2' });
 
+    const renamed = async () =>
+      (await app.accounts.accounts()).find((row) => row.name === 'Family Card');
     await app.accounts.retrySave();
-    await expect.poll(() => app.accounts.error()).toBeNull();
+    await expect.poll(renamed).toMatchObject({ owner: 'Member 2' });
+    expect(await app.accounts.error()).toBeNull();
     await app.shell.reload();
-    await expect
-      .poll(async () => (await app.accounts.accounts()).find((row) => row.name === 'Family Card'))
-      .toMatchObject({ owner: 'Member 2' });
+    await expect.poll(renamed).toMatchObject({ owner: 'Member 2' });
 
     await app.activity.open();
     await app.activity.openTransaction(known.coffee.description);

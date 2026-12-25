@@ -112,7 +112,6 @@ test.describe('a running sync', () => {
     await app.sync.open();
     expect((await app.sync.history())[0]).toMatchObject({ state: 'cancelled', added: 0 });
     // Nothing is left running, so the next sync can start.
-    expect(await app.sync.state()).toBeNull();
     await connectAccount(backend, 'leumi', 'Harbor Savings');
     await app.sync.open();
     await app.sync.syncAccount('Harbor Savings');

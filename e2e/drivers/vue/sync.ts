@@ -32,7 +32,8 @@ export function vueSync(page: Page, shell: ShellDriver): SyncDriver {
   return {
     async open() {
       await shell.visit('/scraping');
-      await page.locator('.sync-skeleton').first().waitFor({ state: 'detached' });
+      // Waits for content: the placeholders are also absent before the page itself has loaded.
+      await page.locator('.sync-account-row, .sync-empty-inline, .ledger-notice').first().waitFor();
     },
     accounts: async () =>
       (

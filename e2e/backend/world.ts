@@ -62,6 +62,9 @@ export const bank = {
 /** Shekels per unit, served in place of the Bank of Israel and CoinGecko. */
 export const rates = { USD: 3.6, EUR: 3.9, BTC: 220_000 } as const;
 
+/** The bot the fake Telegram accepts, and the only person who ever wrote to it. */
+export const telegram = { token: '1234567890:e2e-telegram-bot-token', userId: 4242 } as const;
+
 function tx(
   description: string,
   amount: number,

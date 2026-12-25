@@ -1,9 +1,10 @@
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import tls from 'node:tls';
+import { startFakeTelegram } from './fake-telegram.ts';
 import { rates } from './world.ts';
 
-/** Answers the two exchange rate services and refuses every other outbound request. */
+/** Answers the exchange rate services and Telegram, and refuses every other outbound request. */
 export function blockNetwork(): void {
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -21,7 +22,11 @@ export function blockNetwork(): void {
   const refuse = () => {
     throw refused('a TLS socket');
   };
-  https.request = refuse as unknown as typeof https.request;
+  const fakeTelegram = startFakeTelegram();
+  https.request = ((options: https.RequestOptions) =>
+    options.hostname === 'api.telegram.org'
+      ? fakeTelegram.request(options)
+      : refuse()) as unknown as typeof https.request;
   https.get = refuse as unknown as typeof https.get;
   tls.connect = refuse as unknown as typeof tls.connect;
   syncBuiltinESMExports();
