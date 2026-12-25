@@ -101,6 +101,7 @@ test.describe('navigation and addresses', () => {
     await expect.poll(() => app.shell.reviewBadge()).toBe(start);
 
     await app.shell.goTo('activity');
+    await expect.poll(() => app.shell.currentDestination()).toBe('activity');
     await expect.poll(() => app.shell.busy()).toBe(false);
     await app.activity.openTransaction(workshop.description);
     await app.activity.confirmReview();
@@ -225,11 +226,11 @@ test.describe('keyboard only', () => {
     await expect.poll(() => app.shell.currentDestination()).toBe('activity');
     await expect.poll(() => app.shell.busy()).toBe(false);
 
-    await tabUntil(app, (name) => /^Search all activity/.test(name));
+    await tabUntil(app, () => app.activity.searchFocused());
     await app.shell.type(books.description);
     await expect.poll(async () => (await app.activity.rows()).length).toBe(1);
 
-    await tabUntil(app, (name) => name.includes(books.description) && !name.startsWith('Select'));
+    await tabUntil(app, () => app.activity.rowFocused(books.description));
     await app.shell.press('Enter');
     await expect
       .poll(async () => (await app.activity.details())?.description)
@@ -249,7 +250,7 @@ test.describe('keyboard only', () => {
 
     await app.shell.press('Escape');
     await expect.poll(() => app.activity.details()).toBeNull();
-    await expect.poll(() => app.shell.focused()).toContain(books.description);
+    await expect.poll(() => app.activity.rowFocused(books.description)).toBe(true);
     expect((await app.activity.rows())[0]?.category).toBe(updated);
   });
 
@@ -325,13 +326,13 @@ for (const { platform, modifier } of [
 
       // Find focuses search, and typing there does not trigger view shortcuts.
       await app.shell.press(`${modifier}+f`);
-      await expect.poll(() => app.shell.focused()).toMatch(/^Search all activity/);
+      await expect.poll(() => app.activity.searchFocused()).toBe(true);
       await app.shell.type(books.description);
       await expect.poll(async () => (await app.activity.rows()).length).toBe(1);
       await app.shell.press(`${modifier}+1`);
       expect(await app.shell.currentDestination()).toBe('activity');
       await app.shell.press('Escape');
-      await expect.poll(() => app.shell.focused()).toMatch(/^Search all activity/);
+      await expect.poll(() => app.activity.searchFocused()).toBe(true);
       await expect.poll(() => app.activity.month()).toBe(THIS_MONTH);
 
       // Leave the input so global shortcuts apply again.
@@ -437,10 +438,14 @@ test.describe('losing the server', () => {
   });
 });
 
-/** Presses Tab until the focused control's accessible name matches, bounded to avoid spinning. */
-async function tabUntil(app: App, matches: (name: string) => boolean, limit = 80) {
+/** Presses Tab until `reached` returns true, bounded to avoid spinning. */
+async function tabUntil(
+  app: App,
+  reached: (name: string) => boolean | Promise<boolean>,
+  limit = 80,
+) {
   for (let step = 0; step < limit; step++) {
-    if (matches(await app.shell.focused())) return;
+    if (await reached(await app.shell.focused())) return;
     await app.shell.press('Tab');
   }
   throw new Error(

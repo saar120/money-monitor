@@ -1,4 +1,13 @@
 import type { Page } from '@playwright/test';
+import type {
+  AppCommand,
+  Appearance,
+  DesktopBridge,
+  LanguageChoice,
+  MobileAccessControlSnapshot,
+  ThemeChoice,
+  UpdateSnapshot,
+} from '../../src/shared/desktop-bridge.ts';
 
 /** What the simulated desktop shell reports. Tailscale and the update server are never contacted. */
 export interface DesktopOptions {
@@ -20,7 +29,7 @@ type UpdateProgress =
 interface DesktopEvents {
   reportUpdate(state: UpdateProgress): void;
   requestPairing(deviceName: string): void;
-  sendCommand(command: string): void;
+  sendCommand(command: AppCommand): void;
   installed: boolean;
 }
 
@@ -46,7 +55,7 @@ export function scanPairingCode(page: Page, deviceName: string): Promise<void> {
 }
 
 /** Sends a desktop menu command to the page, such as `settings` (`Cmd/Ctrl+,`). */
-export function sendDesktopCommand(page: Page, command: string): Promise<void> {
+export function sendDesktopCommand(page: Page, command: AppCommand): Promise<void> {
   return page.evaluate(
     (name) => (globalThis as unknown as { e2e: DesktopEvents }).e2e.sendCommand(name),
     command,
@@ -61,17 +70,42 @@ export function installDesktopBridge(options: DesktopOptions): void {
   const { platform, update } = options;
   const inFiveMinutes = () => new Date(Date.now() + 300_000).toISOString();
   let { failedUpdateCheck, tailscaleMissing } = options;
-  let onUpdate: ((status: object) => void) | undefined;
+  let onUpdate: ((status: UpdateSnapshot) => void) | undefined;
   const openSettingsListeners = new Set<() => void>();
-  const commandListeners = new Set<(command: string) => void>();
+  const commandListeners = new Set<(command: AppCommand) => void>();
+  const appearanceListeners = new Set<(appearance: Appearance) => void>();
+  const resolveDark = (theme: ThemeChoice) =>
+    theme === 'system'
+      ? (globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
+      : theme === 'dark';
+  const storedTheme = localStorage.getItem('money-monitor-theme');
+  const storedLanguage = localStorage.getItem('money-monitor-language');
+  const initialTheme: ThemeChoice =
+    storedTheme === 'system' || storedTheme === 'light' || storedTheme === 'dark'
+      ? storedTheme
+      : 'light';
+  const initialLanguage: LanguageChoice =
+    storedLanguage === 'system' || storedLanguage === 'en' || storedLanguage === 'he'
+      ? storedLanguage
+      : 'en';
+  const appearance: Appearance = {
+    theme: initialTheme,
+    dark: resolveDark(initialTheme),
+    accent: '#0a84ff',
+    language: initialLanguage,
+  };
+  const notifyAppearance = () => {
+    const snapshot = { ...appearance };
+    for (const listener of appearanceListeners) listener(snapshot);
+  };
   let revision = 0;
-  let updateState: object = { status: 'idle', operationId: 0, revision };
+  let updateState: UpdateSnapshot = { status: 'idle', operationId: 0, revision };
   let autoUpdate = true;
-  let mobile = {
+  let mobile: MobileAccessControlSnapshot = {
     enabled: false,
-    transport: { status: 'stopped', diagnostic: 'disabled' } as Record<string, string>,
+    transport: { status: 'stopped', diagnostic: 'disabled' },
     pairingAvailable: false,
-    pendingRequests: [] as { pairingId: string; deviceName: string }[],
+    pendingRequests: [],
     devices: [device('device-1', 'Old iPhone')],
   };
 
@@ -87,12 +121,19 @@ export function installDesktopBridge(options: DesktopOptions): void {
       revokedAt: null as string | null,
     };
   }
-  const publish = (state: object) => {
+  const publish = (
+    state:
+      | { status: 'idle' | 'checking' | 'up-to-date' | 'unavailable' }
+      | { status: 'available'; version: string }
+      | { status: 'downloading'; version: string; percent: number }
+      | { status: 'ready'; version: string; warning?: string }
+      | { status: 'error'; error: string },
+  ): UpdateSnapshot => {
     updateState = { ...state, operationId: 1, revision: ++revision };
     onUpdate?.(updateState);
     return updateState;
   };
-  function connect() {
+  function connect(): MobileAccessControlSnapshot {
     const ready = mobile.enabled && !tailscaleMissing;
     mobile = {
       ...mobile,
@@ -133,82 +174,103 @@ export function installDesktopBridge(options: DesktopOptions): void {
     installed: false,
   };
 
-  Object.assign(globalThis, {
-    e2e,
-    electronAPI: {
-      platform,
-      getAuthToken: () => '',
-      getAppVersion: () => '9.9.9-e2e',
-      getDataPath: () => '/e2e/data',
-      onCommand: (listener: (command: string) => void) => {
-        commandListeners.add(listener);
-        return () => commandListeners.delete(listener);
-      },
-      onOpenSettings: (listener: () => void) => {
-        openSettingsListeners.add(listener);
-        return () => openSettingsListeners.delete(listener);
-      },
-      getAutoUpdateEnabled: async () => autoUpdate,
-      setAutoUpdateEnabled: async (enabled: boolean) => {
-        autoUpdate = enabled;
-        return { success: true };
-      },
-      getUpdateState: async () => updateState,
-      onUpdateStatus: (listener: (status: object) => void) => {
-        onUpdate = listener;
-        return () => (onUpdate = undefined);
-      },
-      checkForUpdates: async () => {
-        if (failedUpdateCheck) {
-          const error = failedUpdateCheck;
-          failedUpdateCheck = undefined;
-          publish({ status: 'error', error });
-          throw new Error(error);
-        }
-        return publish(
-          update ? { status: 'available', version: update } : { status: 'up-to-date' },
-        );
-      },
-      installUpdate: async () => {
-        e2e.installed = true;
-      },
-      getMobileAccessState: async () => mobile,
-      setMobileAccessEnabled: async (enabled: boolean) => {
-        mobile = { ...mobile, enabled };
-        return connect();
-      },
-      retryMobileAccess: async () => {
-        tailscaleMissing = false;
-        return connect();
-      },
-      createMobilePairing: async () => ({
-        status: 'created',
-        encodedPayload: 'e2e-pairing',
-        expiresAt: inFiveMinutes(),
-      }),
-      approveMobilePairing: async (id: string) => {
-        const request = settle(id);
-        if (request)
-          mobile = {
-            ...mobile,
-            devices: [
-              ...mobile.devices,
-              device(`device-${mobile.devices.length + 1}`, request.deviceName),
-            ],
-          };
-        return { status: request ? 'approved' : 'pairing_not_found' };
-      },
-      rejectMobilePairing: async (id: string) => ({
-        status: settle(id) ? 'rejected' : 'pairing_not_found',
-      }),
-      revokeMobileDevice: async (id: string) => {
-        const revokedAt = new Date().toISOString();
+  const electronAPI: DesktopBridge = {
+    platform,
+    getAuthToken: () => '',
+    getAppVersion: () => '9.9.9-e2e',
+    getDataPath: () => '/e2e/data',
+    getAppearance: () => ({ ...appearance }),
+    onAppearanceChange: (listener) => {
+      appearanceListeners.add(listener);
+      return () => {
+        appearanceListeners.delete(listener);
+      };
+    },
+    setTheme: async (theme) => {
+      appearance.theme = theme;
+      appearance.dark = resolveDark(theme);
+      notifyAppearance();
+    },
+    setLanguage: async (language) => {
+      appearance.language = language;
+      notifyAppearance();
+    },
+    onCommand: (listener) => {
+      commandListeners.add(listener);
+      return () => {
+        commandListeners.delete(listener);
+      };
+    },
+    onOpenSettings: (listener) => {
+      openSettingsListeners.add(listener);
+      return () => {
+        openSettingsListeners.delete(listener);
+      };
+    },
+    showContextMenu: async () => null,
+    notify: async () => {},
+    getAutoUpdateEnabled: async () => autoUpdate,
+    setAutoUpdateEnabled: async (enabled) => {
+      autoUpdate = enabled;
+      return { success: true };
+    },
+    getUpdateState: async () => updateState,
+    onUpdateStatus: (listener) => {
+      onUpdate = listener;
+      return () => {
+        onUpdate = undefined;
+      };
+    },
+    checkForUpdates: async () => {
+      if (failedUpdateCheck) {
+        const error = failedUpdateCheck;
+        failedUpdateCheck = undefined;
+        publish({ status: 'error', error });
+        throw new Error(error);
+      }
+      return publish(update ? { status: 'available', version: update } : { status: 'up-to-date' });
+    },
+    installUpdate: async () => {
+      e2e.installed = true;
+    },
+    getMobileAccessState: async () => mobile,
+    setMobileAccessEnabled: async (enabled) => {
+      mobile = { ...mobile, enabled };
+      return connect();
+    },
+    retryMobileAccess: async () => {
+      tailscaleMissing = false;
+      return connect();
+    },
+    createMobilePairing: async () => ({
+      status: 'created',
+      encodedPayload: 'e2e-pairing',
+      expiresAt: inFiveMinutes(),
+    }),
+    approveMobilePairing: async (id) => {
+      const request = settle(id);
+      if (request)
         mobile = {
           ...mobile,
-          devices: mobile.devices.map((item) => (item.id === id ? { ...item, revokedAt } : item)),
+          devices: [
+            ...mobile.devices,
+            device(`device-${mobile.devices.length + 1}`, request.deviceName ?? 'Phone'),
+          ],
         };
-        return mobile;
-      },
+      return { status: request ? 'approved' : 'pairing_not_found' };
     },
-  });
+    rejectMobilePairing: async (id) => ({
+      status: settle(id) ? 'rejected' : 'pairing_not_found',
+    }),
+    revokeMobileDevice: async (id) => {
+      const revokedAt = new Date().toISOString();
+      mobile = {
+        ...mobile,
+        devices: mobile.devices.map((item) => (item.id === id ? { ...item, revokedAt } : item)),
+      };
+      return mobile;
+    },
+  };
+
+  Object.assign(globalThis, { e2e, electronAPI });
 }

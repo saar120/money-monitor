@@ -153,6 +153,7 @@ export function vueSettings(page: Page, shell: ShellDriver): SettingsDriver {
     },
 
     async members() {
+      await show('general');
       const items = await household.locator('.household-member').evaluateAll((rows) =>
         rows.map((row) => {
           const [name, inactive] = [...row.children].map((part) => part.textContent ?? '');

@@ -115,8 +115,8 @@ export interface NetWorthDriver {
   recordMovement(movement: NewMovement): Promise<void>;
   /** Opens the movement form and fills it in without saving. */
   startMovement(movement: NewMovement): Promise<void>;
-  /** Warning shown while typing in the open movement form, if any. */
-  movementWarning(): Promise<string | null>;
+  /** Available quantity warned about when the open movement asks to sell more than owned, or `null`. */
+  availableQuantityWarning(): Promise<number | null>;
   /** Submits the open movement form. */
   submitMovement(): Promise<void>;
   /** Newest first. */

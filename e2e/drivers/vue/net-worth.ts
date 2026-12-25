@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import type { NetWorthDriver } from '../contract/net-worth.ts';
+import type { NetWorthDriver, NewMovement } from '../contract/net-worth.ts';
 import type { ShellDriver } from '../contract/shell.ts';
 import { clean, optionalText, parseAmount, textOf } from '../text.ts';
 import { choose } from './controls.ts';
@@ -28,6 +28,16 @@ export function vueNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
   async function hide(name: string, button: string) {
     await page.getByRole('button', { name: `Delete: ${name}`, exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: button }).click();
+  }
+  async function startMovement(movement: NewMovement) {
+    await page.getByRole('button', { name: 'Add movement', exact: true }).first().click();
+    await choose(page, field('Type'), movement.type);
+    await choose(page, field(/^(Holding|Coin)/), movement.holding);
+    await field(/^Quantity/).fill(String(movement.quantity));
+    if (movement.pricePerUnit !== undefined)
+      await field(/^Price per Unit/).fill(String(movement.pricePerUnit));
+    if (movement.paidInShekels !== undefined)
+      await field(/^ILS Cost Basis/).fill(String(movement.paidInShekels));
   }
 
   return {
@@ -207,27 +217,15 @@ export function vueNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
     closeDialog: () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click(),
 
     async recordMovement(movement) {
-      await page.getByRole('button', { name: 'Add movement', exact: true }).first().click();
-      await choose(page, field('Type'), movement.type);
-      await choose(page, field(/^(Holding|Coin)/), movement.holding);
-      await field(/^Quantity/).fill(String(movement.quantity));
-      if (movement.pricePerUnit !== undefined)
-        await field(/^Price per Unit/).fill(String(movement.pricePerUnit));
-      if (movement.paidInShekels !== undefined)
-        await field(/^ILS Cost Basis/).fill(String(movement.paidInShekels));
+      await startMovement(movement);
       await submit('Record Movement');
     },
-    async startMovement(movement) {
-      await page.getByRole('button', { name: 'Add movement', exact: true }).first().click();
-      await choose(page, field('Type'), movement.type);
-      await choose(page, field(/^(Holding|Coin)/), movement.holding);
-      await field(/^Quantity/).fill(String(movement.quantity));
-      if (movement.pricePerUnit !== undefined)
-        await field(/^Price per Unit/).fill(String(movement.pricePerUnit));
-      if (movement.paidInShekels !== undefined)
-        await field(/^ILS Cost Basis/).fill(String(movement.paidInShekels));
+    startMovement,
+    async availableQuantityWarning() {
+      const text = await optionalText(dialog.locator('p', { hasText: 'Max available:' }));
+      const match = text?.match(/Max available:\s*([\d.,]+)/);
+      return match ? parseAmount(match[1]!) : null;
     },
-    movementWarning: () => optionalText(dialog.locator('p', { hasText: 'Max available:' })),
     submitMovement: () => submit('Record Movement'),
     movements: async () =>
       (

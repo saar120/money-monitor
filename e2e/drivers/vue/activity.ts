@@ -5,13 +5,17 @@ import { clean, optionalText, parseAmount, textOf, whileShown } from '../text.ts
 import { choose } from './controls.ts';
 
 export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
-  const table = page.locator('.proto-shell');
   const row = (description: string) =>
     page
       .locator('.proto-table tbody tr')
       .filter({ has: page.locator('.proto-merchant bdi', { hasText: description }) });
+  const searchInput = page.getByLabel(/^Search all activity/);
   const popover = page.locator('.proto-filter-popover');
   const inspector = page.locator('.proto-inspector');
+  const ledgerAlerts = page.locator('.proto-ledger-column > .proto-error');
+  const loadAlert = ledgerAlerts.filter({ hasNot: page.locator('bdi') });
+  const saveBanner = ledgerAlerts.filter({ has: page.locator('bdi') });
+  const saveAlert = saveBanner.or(inspector.locator('.proto-error'));
   const field = (label: string) =>
     inspector.locator('label').filter({ has: page.locator(`span:text-is("${label}")`) });
 
@@ -50,7 +54,9 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
       }));
     },
     async count() {
-      const [, total] = (await textOf(page.locator('.activity-table-footer'))).match(/of (\d+)/)!;
+      const [, total] = (
+        await textOf(page.locator('.proto-shell[aria-busy="false"] .activity-table-footer'))
+      ).match(/of (\d+)/)!;
       return Number(total);
     },
     async totals() {
@@ -69,7 +75,16 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
     },
     month: () => page.locator('.month-stepper-input').inputValue(),
     previousMonth: () => page.locator('.month-stepper').getByLabel('Previous').click(),
-    search: (text) => page.getByLabel(/^Search all activity/).fill(text),
+    search: (text) => searchInput.fill(text),
+    searchFocused: () =>
+      searchInput.evaluateAll((elements) =>
+        elements.some((item) => item === document.activeElement),
+      ),
+    rowFocused: (description) =>
+      // Closing details returns focus to the row itself.
+      row(description)
+        .or(row(description).locator('.proto-row-open'))
+        .evaluateAll((elements) => elements.some((item) => item === document.activeElement)),
     filter: (filters) =>
       inFilters(async () => {
         const pick = (label: string, value: string | undefined) =>
@@ -100,9 +115,8 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
     clearFilters: () => inFilters(() => popover.locator('.proto-clear').click()),
     sortBy: (column) => page.locator('.table-sort', { hasText: column }).click(),
     loadMore: () => page.locator('.proto-more').click(),
-    retryLoading: () =>
-      page.locator('.proto-ledger-column > .proto-error').getByRole('button').click(),
-    loadError: () => optionalText(page.locator('.proto-ledger-column > .proto-error')),
+    retryLoading: () => loadAlert.first().getByRole('button').click(),
+    loadError: () => optionalText(loadAlert),
 
     setCategory: (description, category) =>
       choose(page, row(description).first().locator('.proto-category [role="combobox"]'), category),
@@ -151,28 +165,30 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
         await field('Effective date').locator('input').fill(changes.effectiveDate);
     },
     async saveState() {
-      if (await table.locator('.proto-error').count()) return 'failed';
+      if (await saveAlert.count()) return 'failed';
       return (await inspector.locator('.proto-saved').count()) ? 'saved' : 'none';
     },
     async failedSaves() {
-      const names = await page.locator('.proto-ledger-column > .proto-error bdi').allTextContents();
+      const names = await saveBanner.locator('bdi').allTextContents();
       return names.map(clean);
     },
     retrySave: (description) => {
       const alert = description
-        ? page
-            .locator('.proto-ledger-column > .proto-error')
-            .filter({ has: page.locator('bdi', { hasText: description }) })
-            .first()
-        : table.locator('.proto-error').first();
+        ? saveBanner.filter({ has: page.locator('bdi', { hasText: description }) }).first()
+        : saveAlert.first();
       return alert.getByRole('button').click();
+    },
+    discardSave: () => {
+      throw new Error('Vue Activity does not support discarding failed edits');
     },
     confirmReview: () => inspector.getByRole('button', { name: 'Confirm review' }).click(),
 
     async select(...descriptions) {
-      for (const description of descriptions)
-        for (const box of await row(description).locator('.proto-row-checkbox').all())
-          await box.click();
+      for (const description of descriptions) {
+        const boxes = row(description).locator('.proto-row-checkbox');
+        await boxes.first().waitFor();
+        for (const box of await boxes.all()) await box.click();
+      }
     },
     selectWithShift: (description) =>
       row(description)

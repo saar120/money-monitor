@@ -50,9 +50,7 @@ test.describe('the total', () => {
     await expect.poll(() => app.netWorth.newestTrendValue()).toBeCloseTo(newest.total, 1);
 
     await app.netWorth.showTrend({ months: 3, liquid: true });
-    await expect
-      .poll(() => app.netWorth.newestTrendValue())
-      .toBeCloseTo(Math.abs(newest.liquidTotal), 1);
+    await expect.poll(() => app.netWorth.newestTrendValue()).toBeCloseTo(newest.liquidTotal, 1);
   });
 
   test('comes back after it could not load', async ({ app, network }) => {
@@ -422,7 +420,7 @@ test.describe('investments', () => {
       quantity: 15,
       pricePerUnit: 110,
     });
-    await expect.poll(() => app.netWorth.movementWarning()).toBe('Max available: 10');
+    await expect.poll(() => app.netWorth.availableQuantityWarning()).toBe(10);
 
     await app.netWorth.submitMovement();
     await expect.poll(() => app.netWorth.assetError()).toContain('Cannot sell more');

@@ -18,13 +18,14 @@ export interface AdvisorMessage {
  * again. `unresolved`: the question was sent, but this window does not know yet what became of it.
  */
 export type AdvisorState = 'ready' | 'answering' | 'unresolved' | 'failed';
+export type AdvisorActivity = 'thinking' | 'net-worth' | 'other';
 
 export interface AdvisorDriver {
   open(): Promise<void>;
   messages(): Promise<AdvisorMessage[]>;
   state(): Promise<AdvisorState>;
-  /** What the Advisor says it is doing while answering, or `null` when idle. */
-  activity(): Promise<string | null>;
+  /** What the Advisor is doing while answering, or `null` when idle. */
+  activity(): Promise<AdvisorActivity | null>;
 
   /** Types a question and sends it. */
   ask(question: string): Promise<void>;

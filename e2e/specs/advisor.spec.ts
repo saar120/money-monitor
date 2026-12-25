@@ -125,10 +125,10 @@ test.describe('asking', () => {
     await backend.holdAi();
     await backend.holdAiAfterTool();
     await app.advisor.ask(question);
-    await expect.poll(() => app.advisor.activity()).toBe('Reviewing your finances…');
+    await expect.poll(() => app.advisor.activity()).toBe('thinking');
 
     await backend.releaseAi();
-    await expect.poll(() => app.advisor.activity()).toBe('Calculating net worth...');
+    await expect.poll(() => app.advisor.activity()).toBe('net-worth');
 
     await backend.releaseAiAfterTool();
     await expect.poll(() => app.advisor.messages()).toEqual([asked(question), answered]);
@@ -152,6 +152,7 @@ test.describe('leaving while a reply is on its way', () => {
     await expect.poll(() => replyStates(backend)).toEqual(['completed']);
 
     await app.shell.goTo('advisor');
+    await expect.poll(() => app.shell.currentDestination()).toBe('advisor');
     await app.advisor.openChat(QUESTION);
     await expect.poll(() => app.advisor.messages()).toEqual([asked(QUESTION), answered]);
     expect(await app.advisor.state()).toBe('ready');

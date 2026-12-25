@@ -6,6 +6,7 @@ import { choose } from './controls.ts';
 
 export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
   const main = page.getByRole('main');
+  const searchInput = page.getByRole('searchbox', { name: 'Search all activity' });
   const row = (description: string) =>
     page
       .locator('li[data-transaction]')
@@ -13,6 +14,8 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
   const filterButton = page.getByRole('button', { name: /^Filter/ });
   const popover = page.getByRole('dialog', { name: 'Filter' });
   const inspector = page.getByRole('complementary', { name: 'Details' });
+  const ledgerFooter = main.locator('footer span').first();
+  const emptyState = main.locator('p:not(aside p)');
   const ledgerAlerts = page.locator('main [role="alert"]:not(aside [role="alert"])');
   const loadAlert = ledgerAlerts.filter({ hasNot: page.locator('bdi') });
   const saveAlert = ledgerAlerts.filter({ has: page.locator('bdi') });
@@ -31,7 +34,10 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
     async open(query = {}) {
       const search = new URLSearchParams(query).toString();
       await shell.visit(`/transactions${search ? `?${search}` : ''}`);
-      await main.locator('footer, [role="alert"], p').first().waitFor({ state: 'attached' });
+      await main
+        .locator('footer, [role="alert"]:not(aside [role="alert"]), p:not(aside p)')
+        .first()
+        .waitFor({ state: 'attached' });
     },
     async rows() {
       const raw = await page.locator('li[data-transaction]').evaluateAll((rows) =>
@@ -54,17 +60,28 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       }));
     },
     async count() {
-      const [, total] = (await textOf(main.locator('footer span').first())).match(/of (\d+)/)!;
-      return Number(total);
+      const shown = await textOf(ledgerFooter.or(emptyState).first());
+      return Number(shown.match(/of (\d+)/)?.[1] ?? 0);
     },
     async totals() {
-      const cells = main.locator('dl[data-currency="ILS"] dd');
-      const [income, spending] = await cells.allInnerTexts();
+      const shekels = main.locator('dl[data-currency="ILS"]').first();
+      await shekels.locator('dd').nth(1).waitFor();
+      const [income, spending] = await shekels
+        .locator('dd')
+        .evaluateAll((cells) => cells.map((cell) => cell.textContent ?? ''));
       return { income: parseAmount(income!), spending: parseAmount(spending!) };
     },
     month: () => page.getByLabel('Month', { exact: true }).inputValue(),
     previousMonth: () => page.getByRole('button', { name: 'Previous month' }).click(),
-    search: (text) => page.getByRole('searchbox', { name: 'Search all activity' }).fill(text),
+    search: (text) => searchInput.fill(text),
+    searchFocused: () =>
+      searchInput.evaluateAll((elements) =>
+        elements.some((item) => item === document.activeElement),
+      ),
+    rowFocused: (description) =>
+      row(description)
+        .getByRole('button')
+        .evaluateAll((elements) => elements.some((item) => item === document.activeElement)),
     filter: (filters) =>
       inFilters(async () => {
         const pick = (label: string, value: string | undefined) =>
@@ -158,11 +175,20 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         : saveAlert.first();
       return alert.getByRole('button', { name: 'Retry' }).click();
     },
+    discardSave: (description) => {
+      const alert = description
+        ? saveAlert.filter({ has: page.locator('bdi', { hasText: description }) }).first()
+        : saveAlert.first();
+      return alert.getByRole('button', { name: 'Discard' }).click();
+    },
     confirmReview: () => inspector.getByRole('button', { name: 'Confirm review' }).click(),
 
     async select(...descriptions) {
-      for (const description of descriptions)
-        for (const box of await row(description).getByRole('checkbox').all()) await box.click();
+      for (const description of descriptions) {
+        const boxes = row(description).getByRole('checkbox');
+        await boxes.first().waitFor();
+        for (const box of await boxes.all()) await box.click();
+      }
     },
     selectWithShift: (description) =>
       row(description)

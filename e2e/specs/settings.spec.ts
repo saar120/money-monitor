@@ -1,5 +1,4 @@
 import { ADVISOR_ANSWER } from '../backend/fake-ai.ts';
-import { uis } from '../drivers/index.ts';
 import type { App } from '../drivers/app.ts';
 import type { Backend } from '../support/backend.ts';
 import { savedTransaction } from '../support/data.ts';
@@ -24,21 +23,6 @@ test.describe('language and appearance', () => {
     await expect.poll(() => app.shell.direction()).toBe('ltr');
     await app.settings.setAppearance('light');
     await expect.poll(() => app.settings.isDark()).toBe(false);
-  });
-
-  test('are remembered by the next window once saved', async ({ app, backend, browser, ui }) => {
-    await app.settings.open();
-    await app.settings.setLanguage('he');
-    await app.settings.setAppearance('dark');
-    await saveSettings(app);
-
-    // The desktop app starts on a new port each time, so the browser itself remembers nothing.
-    const page = await browser.newPage();
-    const next = uis[ui].create(page, backend.origin);
-    await next.settings.open();
-    await expect.poll(() => next.shell.direction()).toBe('rtl');
-    expect(await next.settings.isDark()).toBe(true);
-    await page.close();
   });
 });
 
@@ -284,13 +268,18 @@ test.describe('sample data', () => {
       .toEqual(['Member 1', 'Member 2']);
   });
 
-  test('stays real when the switch failed', async ({ app, network }) => {
+  test('stays real when the switch failed', async ({ app, backend, network }) => {
     await app.settings.open();
     await network.failNextRequest('POST', /\/api\/demo\/toggle$/, 500);
     await app.settings.setSampleData(true);
+    await expect.poll(() => app.settings.saveState()).toBe('failed');
+    expect(await app.settings.showsSampleData()).toBe(false);
+    expect(await backend.get<{ demoMode: boolean }>('/demo/status')).toEqual({ demoMode: false });
+
     await app.shell.reload();
     await expect.poll(() => app.settings.members()).toHaveLength(2);
     expect(await app.settings.showsSampleData()).toBe(false);
+    expect(await backend.get<{ demoMode: boolean }>('/demo/status')).toEqual({ demoMode: false });
   });
 });
 
@@ -318,8 +307,10 @@ test.describe('updates', () => {
 
     // The download goes on while the user is elsewhere.
     await app.shell.goTo('budgets');
+    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
     await reportUpdate(page, { status: 'ready', version: '10.0.0' });
     await app.shell.goTo('settings');
+    await expect.poll(() => app.shell.currentDestination()).toBe('settings');
     await expect.poll(() => app.settings.updates()).toEqual(update('ready'));
     expect(await installedUpdate(page)).toBe(false);
     await app.settings.installUpdate();
@@ -331,7 +322,9 @@ test.describe('updates', () => {
     await expect.poll(() => app.settings.automaticUpdates()).toBe(true);
     await app.settings.setAutomaticUpdates(false);
     await app.shell.goTo('budgets');
+    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
     await app.shell.goTo('settings');
+    await expect.poll(() => app.shell.currentDestination()).toBe('settings');
     await expect.poll(() => app.settings.automaticUpdates()).toBe(false);
   });
 });

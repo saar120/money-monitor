@@ -1,4 +1,5 @@
 import { editElsewhere, savedTransaction, savedTransactions } from '../support/data.ts';
+import { sendDesktopCommand } from '../support/desktop.ts';
 import { expect, known, LAST_MONTH, test, THIS_MONTH } from '../support/test.ts';
 
 const { coffee, market, books, refund, bulk } = known;
@@ -44,6 +45,7 @@ test.describe('finding transactions', () => {
 
     await app.activity.search('nothing is called this');
     await expect.poll(() => app.activity.rows()).toEqual([]);
+    expect(await app.activity.count()).toBe(0);
   });
 
   test('narrows the list with filters and clears them', async ({ app }) => {
@@ -93,6 +95,7 @@ test.describe('finding transactions', () => {
     await network.failNextRequest('GET', /\/api\/transactions$/, 500);
     await app.activity.open();
     await expect.poll(() => app.activity.loadError()).not.toBeNull();
+    expect(await app.activity.saveState()).toBe('none');
 
     await app.activity.retryLoading();
     await expect.poll(async () => (await app.activity.rows()).length).toBeGreaterThan(0);
@@ -171,21 +174,72 @@ test.describe('editing one transaction', () => {
     expect((await savedTransaction(backend, books.description)).date).toContain(books.date);
   });
 
-  test('saves once when the reply to an edit is lost', async ({ app, backend, network }) => {
+  test('saves once when the reply to an edit is lost', async ({ app, backend, network, page }) => {
     await app.activity.open();
     const { resourceVersion } = await savedTransaction(backend, coffee.description);
+    const commandIds: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && /\/transactions\/\d+\/commands$/.test(request.url()))
+        commandIds.push((request.postDataJSON() as { commandId: string }).commandId);
+    });
     await network.loseNextResponse('POST', /\/api\/transactions\/\d+\/commands$/);
 
     await app.activity.setCategory(coffee.description, 'Restaurants');
     await expect.poll(() => app.activity.saveState()).toBe('failed');
     await app.activity.retrySave();
 
+    await expect.poll(() => commandIds).toHaveLength(2);
+    expect(commandIds[1]).toBe(commandIds[0]);
     await expect.poll(() => app.activity.saveState()).not.toBe('failed');
-    const saved = await savedTransaction(backend, coffee.description);
-    expect(saved).toMatchObject({
+    expect(await savedTransaction(backend, coffee.description)).toMatchObject({
       category: 'restaurants',
       resourceVersion: resourceVersion + 1,
     });
+  });
+
+  test('saves after retry when an edit never reached the server', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.activity.open();
+    const before = await savedTransaction(backend, coffee.description);
+    await network.dropNextRequest('POST', /\/api\/transactions\/\d+\/commands$/);
+
+    await app.activity.setCategory(coffee.description, 'Restaurants');
+    await expect.poll(() => app.activity.saveState()).toBe('failed');
+    expect((await savedTransaction(backend, coffee.description)).category).toBe(before.category);
+
+    await app.activity.retrySave();
+    await expect.poll(() => app.activity.saveState()).not.toBe('failed');
+    await expect
+      .poll(async () => (await savedTransaction(backend, coffee.description)).category)
+      .toBe('restaurants');
+    await expect.poll(() => categoryOf(app, coffee.description)).toBe('Restaurants');
+  });
+
+  test('discards a failed edit without claiming it was saved', async ({
+    app,
+    backend,
+    network,
+    ui,
+  }) => {
+    test.skip(ui === 'vue', 'Vue has no Discard button');
+    await app.activity.open();
+    const before = await savedTransaction(backend, coffee.description);
+    const beforeCategory = await categoryOf(app, coffee.description);
+    await app.activity.openTransaction(coffee.description);
+    await network.failNextRequest('POST', /\/api\/transactions\/\d+\/commands$/, 500);
+
+    await app.activity.edit({ category: 'Restaurants' });
+    await expect.poll(() => app.activity.saveState()).toBe('failed');
+    await app.activity.discardSave();
+
+    await expect.poll(() => app.activity.failedSaves()).toEqual([]);
+    await expect.poll(() => categoryOf(app, coffee.description)).toBe(beforeCategory);
+    expect((await app.activity.details())?.category).toBe(beforeCategory);
+    expect(await app.activity.saveState()).toBe('none');
+    expect((await savedTransaction(backend, coffee.description)).category).toBe(before.category);
   });
 
   test('keeps both edits after a conflict with another device', async ({ app, backend, guard }) => {
@@ -196,6 +250,7 @@ test.describe('editing one transaction', () => {
 
     await app.activity.edit({ category: 'Restaurants' });
     await expect.poll(() => app.activity.saveState()).toBe('failed');
+    expect(await app.activity.loadError()).toBeNull();
     await app.activity.retrySave();
 
     await expect.poll(() => app.activity.saveState()).toBe('saved');
@@ -270,6 +325,7 @@ test.describe('editing one transaction', () => {
 
     await app.activity.edit({ category: 'Restaurants' });
     await expect.poll(() => app.activity.saveState()).toBe('failed');
+    expect(await app.activity.loadError()).toBeNull();
 
     await app.activity.openTransaction(books.description);
     await expect
@@ -419,6 +475,30 @@ test.describe('categorizing several transactions', () => {
     expect(await categoryOf(app, bakery.description)).toBe('Uncategorized');
   });
 });
+
+for (const { platform, modifier } of [
+  { platform: 'darwin' as const, modifier: 'Meta' },
+  { platform: 'win32' as const, modifier: 'Control' },
+]) {
+  test.describe(`in the desktop app on ${platform}`, () => {
+    test.use({ desktop: { platform } });
+
+    test('focuses search with Find and opens Settings from the menu', async ({ app, page }) => {
+      await app.activity.open();
+      await app.shell.press(`${modifier}+f`);
+      await expect.poll(() => app.activity.searchFocused()).toBe(true);
+      await app.shell.type(books.description);
+      await expect.poll(async () => (await app.activity.rows()).length).toBe(1);
+
+      await app.shell.press('Escape');
+      await expect.poll(() => app.activity.searchFocused()).toBe(true);
+      await expect.poll(() => app.activity.month()).toBe(THIS_MONTH);
+
+      await sendDesktopCommand(page, 'settings');
+      await expect.poll(() => app.shell.currentDestination()).toBe('settings');
+    });
+  });
+}
 
 type App = Parameters<Parameters<typeof test>[2]>[0]['app'];
 

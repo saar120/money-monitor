@@ -30,13 +30,13 @@ Two runs at the same time need their own `--output .e2e/<name>`, or they delete 
 - Wait with `expect.poll(() => app.area.read())`. Never sleep. Drivers do not assert.
 - Driver reads return plain values: numbers for money (negative is spending), ISO dates, labels as shown. Read a list in one `evaluateAll`, so a render in the middle cannot mix two states.
 - Arrange special data in the spec through `backend.send`, as another device would. `backend/world.ts` holds the named records every test starts with.
-- `network` breaks one request: never sent, reply lost, or refused. `guard` fails the test on page errors, requests that leave the app, and failed responses the spec did not announce with `guard.expectFailure`.
-- Options per test: `test.use({ world: 'firstRun', language: 'he', theme: 'dark', desktop: {} })`.
+- `network` breaks or holds requests: never sent, reply lost, held until released, refused, or disconnected. `guard` fails the test on page errors, requests that leave the app, and failed responses the spec did not announce with `guard.expectFailure`.
+- Options per test: `test.use({ world: 'firstRun', language: 'he', theme: 'dark', desktop: { platform: 'darwin' } })`.
 - The clock starts at 10:00 on 15 September 2026, in both the server and the page, and keeps ticking.
 
 ## What is real
 
-Everything in this repository: routes, services, database, migrations, streaming, the Advisor agent and its tools. Fakes replace only the AI model, the bank scraper library, and outgoing network calls (exchange rates answer, anything else is refused). A test cannot reach a real service, and keys in your shell are not passed on.
+Everything in this repository: routes, services, database, migrations, streaming, the Advisor agent and its tools. Fakes replace only the AI model, the bank scraper library, Telegram, and outgoing network calls (exchange rates answer, anything else is refused). A test cannot reach a real service, and keys in your shell are not passed on.
 
 ## Speed
 
