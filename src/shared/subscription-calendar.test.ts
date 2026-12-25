@@ -3,6 +3,7 @@ import {
   calendarHeadline,
   calendarRange,
   chargesInMonth,
+  isLate,
   monthGrid,
   pageCurl,
   shiftMonth,
@@ -40,6 +41,16 @@ describe('subscription calendar', () => {
     expect(calendarHeadline(payments, '2027-02', today).totals).toEqual([
       { currencyCode: 'ILS', amount: 0 },
     ]);
+  });
+
+  it('keeps a late charge in what is left, and knows it is late', () => {
+    const late = payment('ILS', ['2026-12-12', 50, 'expected']);
+    const dueToday = payment('ILS', ['2026-12-17', 7, 'expected']);
+    expect(calendarHeadline([...payments, late, dueToday], '2026-12', today).totals).toEqual([
+      { currencyCode: 'ILS', amount: 78 },
+    ]);
+    const charges = [late, dueToday, ...payments].flatMap((entry) => entry.charges);
+    expect(charges.filter((charge) => isLate(charge, today))).toEqual(late.charges);
   });
 
   it('lists upcoming charges first and bounds navigation to months with charges', () => {

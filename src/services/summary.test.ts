@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { insertAccount, insertTransaction } from '../__tests__/helpers/fixtures.js';
+import type { CashflowDetailData } from '../shared/api/summary.js';
+import { flowOf, spendingParts } from '../shared/spending.js';
 
 let testDb: TestDb;
 
@@ -113,6 +115,22 @@ describe('summary service', () => {
       const history = getSpendingSummary({ category: 'food' }, 'spending-category-month')
         .summary as Array<{ totalAmount: number }>;
       expect(history).toMatchObject([{ totalAmount: -70 }]);
+    });
+
+    it('gives the same parts as the transactions behind it', () => {
+      const account = insertAccount(testDb.db);
+      const rows = [
+        { category: 'food', chargedAmount: -100.1, ignored: false },
+        { category: 'food', chargedAmount: 30.05, ignored: false },
+        { category: 'food', chargedAmount: -9, ignored: true },
+        { category: 'income', chargedAmount: 500, ignored: false },
+        { category: null, chargedAmount: 50, ignored: false },
+        { category: null, chargedAmount: -20.2, ignored: false },
+      ];
+      for (const row of rows) insertTransaction(testDb.db, account.id, row);
+      const detail = getSpendingSummary({}, 'cashflow-detail').summary as CashflowDetailData;
+      expect(spendingParts(detail)).toEqual(spendingParts(flowOf(rows)));
+      expect(spendingParts(detail)).toMatchObject({ spent: 120.3, refunded: 30.05 });
     });
 
     it('groups daily spending by effective reporting date', () => {

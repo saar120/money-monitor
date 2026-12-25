@@ -10,24 +10,21 @@ function stableNumber(name: string): number {
   return hash;
 }
 
+/** What belongs to no category. */
+export const neutralColor = '#8a9099';
+
 /** A category's stored colour, or a steady one of the palette while it has none. */
 export function categoryColor(name: string, stored?: string | null): string {
   if (stored) return stored;
-  if (name === uncategorized) return '#8a9099';
+  if (name === uncategorized) return neutralColor;
   return categoryPalette[stableNumber(name) % categoryPalette.length] ?? categoryPalette[0];
-}
-
-/** The hue behind the first letter of a merchant without a logo or a category. */
-export function merchantHue(name: string): number {
-  return stableNumber(name.toLocaleLowerCase()) % 360;
 }
 
 /** A merchant's colour for the light of its page. Black and white brands give no light. */
 export function merchantColor(description: string, category?: string | null): string {
-  const name = merchantName(description);
-  const brand = brandMark(name)?.color;
+  const brand = brandMark(merchantName(description))?.color;
   if (brand && !isNeutral(brand)) return brand;
-  return category ?? `oklch(0.68 0.14 ${merchantHue(name)})`;
+  return category ?? neutralColor;
 }
 
 function isNeutral(hex: string): boolean {

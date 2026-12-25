@@ -4,11 +4,10 @@ import { Mark, type MarkProps } from '@/ui/Mark';
 import { uncategorized } from '@/lib/category';
 import { categoryPictogram } from './category-icons';
 import { CategoryMark } from './CategoryMark';
-import { merchantHue } from './colors';
 
 export interface MerchantMarkProps extends Omit<
   MarkProps,
-  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter' | 'hue'
+  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter'
 > {
   description: string;
   /** Slug of its category when known: the picture of a merchant without a bundled logo. */
@@ -17,8 +16,8 @@ export interface MerchantMarkProps extends Omit<
 }
 
 /**
- * Bundled brand logo, else category pictogram on the category colour, else first letter on a
- * stable pastel. Never fetched: that would reveal where the person shops.
+ * Bundled brand logo, else category pictogram on the category colour, else first letter on
+ * neutral. Never fetched: that would reveal where the person shops.
  */
 export function MerchantMark({
   description,
@@ -39,5 +38,5 @@ export function MerchantMark({
     return <CategoryMark size={size} category={category} color={categoryColor} {...props} />;
   }
 
-  return <Mark size={size} letter={merchantInitial(name)} hue={merchantHue(name)} {...props} />;
+  return <Mark size={size} letter={merchantInitial(name)} {...props} />;
 }

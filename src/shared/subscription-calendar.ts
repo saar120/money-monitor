@@ -62,6 +62,13 @@ export function chargesInMonth<P extends CalendarPayment>(
     .sort((a, b) => b.status.localeCompare(a.status) || a.date.localeCompare(b.date));
 }
 
+/**
+ * Expected on a day that has passed. It is still to come, so it stays in every "still coming"
+ * total: the money has not left the account.
+ */
+export const isLate = (charge: Pick<RecurringCharge, 'date' | 'status'>, today: string): boolean =>
+  charge.status === 'expected' && charge.date < today;
+
 export function calendarHeadline(
   payments: readonly CalendarPayment[],
   month: string,

@@ -8,10 +8,13 @@ import {
   withEdit,
   type Transaction,
 } from '@/api/transactions';
+import { categoryColor } from '@/domain/colors';
+import { LateLabel } from '@/domain/LateLabel';
 import { MerchantMark } from '@/domain/MerchantMark';
 import { formatAmountParts, useFormat } from '@/i18n/format';
 import { useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
+import { uncategorized } from '@/lib/category';
 import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import type { OwnerKey } from '@/lib/owner';
@@ -27,7 +30,6 @@ export interface HomeColumnProps {
   today: string;
   scope: OwnerKey | null;
   selectedDay: number;
-  columnWidth: number;
   cardHeight: number;
   categories: readonly Category[];
   attentionItems: readonly AttentionItem[];
@@ -47,7 +49,6 @@ export function HomeColumn({
   today,
   scope,
   selectedDay,
-  columnWidth,
   cardHeight,
   categories,
   attentionItems,
@@ -68,7 +69,6 @@ export function HomeColumn({
   const [showAllAttention, setShowAllAttention] = useState(false);
 
   const categoryByName = new Map(categories.map((cat) => [cat.name, cat]));
-  const compactChip = columnWidth < 320;
   const range = monthPeriods(state.month, today).current;
 
   // Apply live optimistic edits so confirming a review slides the next one in immediately.
@@ -136,6 +136,7 @@ export function HomeColumn({
   }
 
   function formatShortDate(dateIso: string): string {
+    if (dateIso === today) return text.today;
     return language === 'he' ? format.date(dateIso) : format.weekdayDay(dateIso, { short: true });
   }
 
@@ -162,6 +163,8 @@ export function HomeColumn({
   }
 
   const trimmedFeedGroups = fitFeed(feedGroups, feedRows);
+  const cutDay = trimmedFeedGroups.find((group) => group.hidden > 0);
+  const moreComing = state.upcomingCharges.length - upcomingPreview.length;
 
   return (
     <div className="min-w-0 flex flex-col">
@@ -258,7 +261,6 @@ export function HomeColumn({
           {visibleReviewRows.map((tx) => {
             const cat = tx.category ? categoryByName.get(tx.category) : undefined;
             const catLabel = cat?.label ?? (tx.category ? tx.category : text.uncategorized);
-            const catColor = cat?.color ?? '#8a9099';
             const cleanName = merchantName(tx.description);
 
             return (
@@ -278,25 +280,20 @@ export function HomeColumn({
                     categoryColor={cat?.color}
                     size={30}
                   />
-                  <Name className="text-body font-medium text-ink">{cleanName}</Name>
-                </Link>
-
-                {/* Category chip: dot + label, or dot only under 320px */}
-                <span
-                  title={catLabel}
-                  className="inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-item bg-fill px-1.5 text-small font-medium text-ink"
-                >
-                  <span
-                    aria-hidden
-                    className="size-2 shrink-0 rounded-[3px]"
-                    style={{ backgroundColor: catColor }}
-                  />
-                  {!compactChip && (
-                    <span className="max-w-[68px] truncate">
-                      <bdi>{catLabel}</bdi>
+                  <span className="min-w-0 grow">
+                    <Name className="text-body font-medium text-ink">{cleanName}</Name>
+                    <span className="flex items-center gap-1.5 text-small text-muted">
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-[3px]"
+                        style={{
+                          backgroundColor: categoryColor(tx.category ?? uncategorized, cat?.color),
+                        }}
+                      />
+                      <Name>{catLabel}</Name>
                     </span>
-                  )}
-                </span>
+                  </span>
+                </Link>
 
                 {/* Ink check button that confirms immediately */}
                 <button
@@ -308,7 +305,7 @@ export function HomeColumn({
                   <Check size={14} strokeWidth={2.4} aria-hidden />
                 </button>
 
-                <span className="min-w-[60px] shrink-0 text-end">
+                <span className="min-w-[74px] shrink-0 text-end">
                   <Amount
                     value={tx.chargedAmount}
                     currency={tx.chargedCurrency}
@@ -405,6 +402,11 @@ export function HomeColumn({
                     ghost
                   />
                   <Name className="grow text-body font-medium text-ink">{item.name}</Name>
+                  {item.late && (
+                    <span className="text-small">
+                      <LateLabel />
+                    </span>
+                  )}
                   <span className="ms-3 shrink-0">
                     <Amount value={-item.amount} currency={item.currency} size="body" />
                   </span>
@@ -413,7 +415,22 @@ export function HomeColumn({
             </div>
           ))}
 
-          <div className="mt-1">
+          <div className="mt-1 flex justify-between gap-3">
+            {cutDay && (
+              <Link
+                to="/transactions"
+                search={{
+                  startDate: cutDay.date,
+                  endDate: cutDay.date,
+                  owner: scope ?? undefined,
+                }}
+                data-home-day-more=""
+                aria-label={`${text.moreCount(cutDay.hidden)}, ${formatDayHeading(cutDay.date)}`}
+                className="focus-ring inline-flex h-7 items-center rounded-small text-small font-medium text-muted hover:text-ink"
+              >
+                {text.moreCount(cutDay.hidden)}
+              </Link>
+            )}
             <Link
               to="/transactions"
               search={{
@@ -460,13 +477,23 @@ export function HomeColumn({
               />
               <Name className="grow text-body font-medium text-ink">{item.name}</Name>
               <span className="shrink-0 text-small text-muted tabular-nums">
-                {formatShortDate(item.date)}
+                {item.late ? <LateLabel /> : formatShortDate(item.date)}
               </span>
               <span className="min-w-[74px] shrink-0 text-end">
                 <Amount value={-item.amount} currency={item.currency} size="body" />
               </span>
             </Link>
           ))}
+
+          {moreComing > 0 && (
+            <Link
+              to="/recurring-payments"
+              search={{ month: state.month }}
+              className="focus-ring mt-1 inline-flex h-7 items-center rounded-small text-small font-medium text-muted hover:text-ink"
+            >
+              {text.moreCount(moreComing)}
+            </Link>
+          )}
         </section>
       )}
     </div>

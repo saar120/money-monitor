@@ -1,7 +1,7 @@
 import { Link, linkOptions } from '@tanstack/react-router';
+import { MonthComparison } from '@/domain/MonthComparison';
 import { formatAmountParts, useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
-import { cn } from '@/lib/cn';
 import type { OwnerKey } from '@/lib/owner';
 import { monthPeriods } from '@/lib/month';
 import { Amount } from '@/ui/Amount';
@@ -37,7 +37,6 @@ export function HomeHero({
 
   const range = monthPeriods(state.month, today).current;
   const monthName = format.monthParts(state.month).month;
-  const prevMonthName = format.monthParts(state.prevMonth).month;
   const endDateLong = format.longDate(state.budgetsLeft.lastDate);
 
   const isScrubbing = scrubDay !== null;
@@ -86,9 +85,6 @@ export function HomeHero({
       : null;
 
   const comparison = !summaryFailed && !isScrubbing ? state.comparison : null;
-  const comparisonAmount = comparison
-    ? formatAmountParts(comparison.delta, 'ILS', { sign: 'never', decimals: 0 }).text
-    : '';
 
   const showLeftOver = !isLeftMode && state.monthKind === 'past';
   const showStillComing = isLeftMode || state.monthKind !== 'past';
@@ -144,24 +140,7 @@ export function HomeHero({
               )
             : comparison && (
                 <span className="text-muted">
-                  {comparison.kind === 'same' ? (
-                    text.sameAs(prevMonthName)
-                  ) : (
-                    <>
-                      <span
-                        className={cn(
-                          'font-[550]',
-                          comparison.kind === 'less' ? 'text-positive' : 'text-ink',
-                        )}
-                      >
-                        <bdi dir="ltr" className="inline-block tabular-nums">
-                          {comparisonAmount}
-                        </bdi>{' '}
-                        {comparison.kind === 'less' ? text.lessWord : text.moreWord}
-                      </span>{' '}
-                      <span>{text.thanMonth(prevMonthName)}</span>
-                    </>
-                  )}
+                  <MonthComparison {...comparison} />
                 </span>
               )}
         </div>
@@ -204,26 +183,8 @@ export function HomeHero({
             ) : (
               <Amount value={state.spent} currency="ILS" size="sm" sign="never" />
             )}
-            <div className="h-4 text-small text-muted">
-              {comparison &&
-                (comparison.kind === 'same' ? (
-                  <span>{text.sameAs(prevMonthName)}</span>
-                ) : (
-                  <span>
-                    <span
-                      className={cn(
-                        'font-[550]',
-                        comparison.kind === 'less' ? 'text-positive' : 'text-ink',
-                      )}
-                    >
-                      <bdi dir="ltr" className="inline-block tabular-nums">
-                        {comparisonAmount}
-                      </bdi>{' '}
-                      {comparison.kind === 'less' ? text.lessWord : text.moreWord}
-                    </span>{' '}
-                    <span>{text.thanMonth(prevMonthName)}</span>
-                  </span>
-                ))}
+            <div className="h-4 text-small whitespace-nowrap text-muted">
+              {comparison && <MonthComparison {...comparison} />}
             </div>
           </Link>
         )}
@@ -255,7 +216,7 @@ export function HomeHero({
           </Link>
         )}
 
-        {/* Still coming (expected ILS subscription charges after today in this month) */}
+        {/* Still coming (what the month still expects in ILS, late charges included) */}
         {showStillComing && (
           <Link
             to="/recurring-payments"

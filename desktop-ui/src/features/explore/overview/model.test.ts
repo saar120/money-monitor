@@ -2,22 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { computeExploreOverview } from './model';
 
 describe('computeExploreOverview', () => {
-  it('computes shares adding cleanly, net received rows, largest change, and 6 chronological months', () => {
+  it('adds up to its headline with refunds, and finds the largest change and the last six months', () => {
     const model = computeExploreOverview({
       month: '2026-09',
       today: '2026-09-15',
-      cashflow: [{ month: '2026-09', income: 10000, expense: 3000 }],
-      prevCashflow: [{ month: '2026-08', income: 10000, expense: 2460 }],
-      currentCategories: [
-        { category: 'groceries', totalAmount: -2000, transactionCount: 8 },
-        { category: 'shopping', totalAmount: -1000, transactionCount: 3 },
-        { category: 'utilities', totalAmount: 150, transactionCount: 1 },
-        { category: 'income', totalAmount: 10000, transactionCount: 1 },
-      ],
-      prevCategories: [
-        { category: 'groceries', totalAmount: -1950, transactionCount: 7 },
-        { category: 'shopping', totalAmount: -460, transactionCount: 2 },
-      ],
+      flow: {
+        income: [
+          { category: 'income', amount: 10000 },
+          { category: 'utilities', amount: 150 },
+          { category: 'shopping', amount: 60 },
+        ],
+        expenses: [
+          { category: 'groceries', amount: 2000 },
+          { category: 'shopping', amount: 1060 },
+        ],
+        totalIncome: 10210,
+        totalExpenses: 3060,
+        surplus: 7150,
+      },
+      prevFlow: {
+        income: [],
+        expenses: [
+          { category: 'groceries', amount: 1950 },
+          { category: 'shopping', amount: 460 },
+        ],
+        totalIncome: 0,
+        totalExpenses: 2410,
+        surplus: -2410,
+      },
       monthlyHistory: [
         { month: '2026-09', totalAmount: -3000, transactionCount: 12 },
         { month: '2026-08', totalAmount: -2460, transactionCount: 10 },
@@ -54,16 +66,24 @@ describe('computeExploreOverview', () => {
       uncategorizedLabel: 'Uncategorized',
     });
 
-    expect(model.spent).toBe(3000);
-    expect(model.comparison).toEqual({ kind: 'more', delta: 540 });
+    expect(model.spent).toBe(3060);
+    expect(model.comparison).toEqual({
+      kind: 'more',
+      delta: 650,
+      prevMonth: '2026-08',
+      samePoint: true,
+    });
     expect(model.largestChange).toMatchObject({ id: 'shopping', label: 'Shopping', change: 540 });
+    expect(model.categories.map(({ id, amount, share }) => [id, amount, share])).toEqual([
+      ['groceries', 2000, 65],
+      ['shopping', 1000, 33],
+      ['utilities', -150, 0],
+    ]);
 
-    // Shares of spending categories (2000 + 1000 = 3000) -> 67% and 33%
-    expect(model.spendingCategories.map((c) => c.share)).toEqual([67, 33]);
-    // Net received row has no share and is marked isNetReceived
-    const refundRow = model.categories.find((c) => c.id === 'utilities');
-    expect(refundRow?.isNetReceived).toBe(true);
-    expect(refundRow?.share).toBe(0);
+    // The tiles are the categories with spending and what was refunded: together, the headline.
+    expect(model.refunded).toBe(60);
+    const tiles = model.categories.filter(({ amount }) => amount > 0);
+    expect(tiles.reduce((sum, { amount }) => sum + amount, model.refunded)).toBe(model.spent);
 
     // 6 latest months ordered oldest -> newest
     expect(model.recentMonths.map((m) => m.month)).toEqual([

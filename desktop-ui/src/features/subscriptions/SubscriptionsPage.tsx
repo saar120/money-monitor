@@ -1,4 +1,5 @@
 import type { RecurringPayment } from '@shared/api/recurring';
+import { isLate } from '@shared/subscription-calendar';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { CalendarClock } from 'lucide-react';
@@ -143,6 +144,7 @@ function SubscriptionsContent() {
     const markSize = isPair ? 31 : 38;
     calendarMarks[day] = {
       done: group.allCharged,
+      late: group.charges.some((entry) => isLate(entry, data.asOfDate)),
       extraCount: Math.max(0, group.charges.length - 2),
       label: group.charges
         .map(
@@ -312,6 +314,7 @@ function SubscriptionsContent() {
                     <ChargesList
                       charges={visibleCharges}
                       month={viewedMonth}
+                      today={data.asOfDate}
                       selectedDay={selectedDay}
                       onClearDay={() => handleSelectDay(null)}
                       onOpen={handleOpenFromCalendar}
@@ -348,6 +351,7 @@ function SubscriptionsContent() {
 
         <AllSubscriptionsSection
           payments={data.payments}
+          today={data.asOfDate}
           busy={decision.isSaving}
           onOpen={handleOpenFromList}
           onDecide={decision.decide}

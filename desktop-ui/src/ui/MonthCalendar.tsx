@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -33,6 +33,8 @@ export interface CalendarDayMark {
   extraCount?: number;
   /** Every charge on this day is done/paid: shows a positive check in the day chip. */
   done?: boolean;
+  /** Something expected on this day has not come: shows a warning clock in the day chip. */
+  late?: boolean;
   /** Accessible summary appended to the day's label. */
   label?: string;
 }
@@ -497,6 +499,9 @@ export function MonthCalendar({
                           strokeWidth={3.5}
                           className={isToday ? 'text-on-ink' : 'text-positive'}
                         />
+                      )}
+                      {dayMark?.late && (
+                        <Clock size={10} strokeWidth={3} className="text-warning" />
                       )}
                       <span>{cell.day}</span>
                       {extra > 0 && (

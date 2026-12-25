@@ -1,10 +1,13 @@
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
+import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { categoryQueries } from '@/api/categories';
 import { summaryQueries } from '@/api/summary';
 import { CategoryGlyph, CategoryMark } from '@/domain/CategoryMark';
+import { neutralColor } from '@/domain/colors';
+import { MonthComparison } from '@/domain/MonthComparison';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { formatAmountParts, useFormat } from '@/i18n/format';
 import { useLanguage } from '@/i18n/language';
@@ -16,6 +19,7 @@ import type { MonthAndOwner } from '@/lib/search-params';
 import { Amount } from '@/ui/Amount';
 import { ColumnChart, type ColumnItem } from '@/ui/charts/ColumnChart';
 import { ShareBar } from '@/ui/charts/ShareBar';
+import { Mark } from '@/ui/Mark';
 import { MonthTitle } from '@/ui/MonthTitle';
 import { Mosaic, type MosaicItem } from '@/ui/Mosaic';
 import { Name } from '@/ui/Name';
@@ -29,6 +33,13 @@ import { computeExploreOverview } from './model';
 import { exploreTexts } from './texts';
 
 const route = getRouteApi('/explore/');
+
+const rowClass =
+  'row-hover focus-ring -mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]';
+
+function Share({ value }: { value: number }) {
+  return <bdi dir="ltr">{value > 0 ? `${value}%` : '<1%'}</bdi>;
+}
 
 type ExploreTab = 'categories' | 'monthly' | 'cash-flow';
 
@@ -84,33 +95,19 @@ export function ExploreOverviewPage() {
   const { owner } = search;
   const [instantRoll, setInstantRoll] = useState(false);
 
-  const { current, previous, prevMonth, samePoint } = monthPeriods(month, today);
+  const { current, previous } = monthPeriods(month, today);
   const whose = ownerFilters(owner);
 
   const categoriesQuery = useQuery(categoryQueries.all());
-  const cashflowQuery = useQuery(
-    summaryQueries.cashflow({
+  const flowQuery = useQuery(
+    summaryQueries.cashflowDetail({
       startDate: current.startDate,
       endDate: current.endDate,
       ...whose,
     }),
   );
-  const prevCashflowQuery = useQuery(
-    summaryQueries.cashflow({
-      startDate: previous.startDate,
-      endDate: previous.endDate,
-      ...whose,
-    }),
-  );
-  const currentCatQuery = useQuery(
-    summaryQueries.byGroup('spending-category', {
-      startDate: current.startDate,
-      endDate: current.endDate,
-      ...whose,
-    }),
-  );
-  const prevCatQuery = useQuery(
-    summaryQueries.byGroup('spending-category', {
+  const prevFlowQuery = useQuery(
+    summaryQueries.cashflowDetail({
       startDate: previous.startDate,
       endDate: previous.endDate,
       ...whose,
@@ -153,30 +150,34 @@ export function ExploreOverviewPage() {
 
   const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
 
-  const isLoading = cashflowQuery.isPending && currentCatQuery.isPending && historyQuery.isPending;
-  const isFailed = cashflowQuery.isError || currentCatQuery.isError || historyQuery.isError;
+  const isLoading = flowQuery.isPending;
+  const isFailed = flowQuery.isError || historyQuery.isError;
 
   const model = computeExploreOverview({
     month,
     today,
-    cashflow: cashflowQuery.data ?? [],
-    prevCashflow: prevCashflowQuery.data ?? [],
-    currentCategories: currentCatQuery.data ?? [],
-    prevCategories: prevCatQuery.data ?? [],
+    flow: flowQuery.data,
+    prevFlow: prevFlowQuery.data,
     monthlyHistory: historyQuery.data ?? [],
     categories: categoriesQuery.data ?? [],
     uncategorizedLabel: text.uncategorized,
   });
 
   const monthName = format.monthParts(month).month;
-  const prevMonthName = format.monthParts(prevMonth).month;
 
-  const maxCategorySpent = model.spendingCategories[0]?.spent ?? 1;
+  const spending = model.categories.filter(({ amount }) => amount > 0);
+  const maxCategorySpent = spending[0]?.amount ?? 1;
 
-  const mosaicItems: MosaicItem[] = model.spendingCategories.map((cat) => ({
+  function showList() {
+    document
+      .getElementById('explore-categories-list')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  const mosaicItems: MosaicItem[] = spending.map((cat) => ({
     id: cat.id,
     label: cat.label,
-    value: cat.spent,
+    value: cat.amount,
     color: cat.color,
     icon: <CategoryGlyph category={cat.id} label={cat.label} />,
     mark: <CategoryMark category={cat.id} label={cat.label} color={cat.color} size={30} />,
@@ -189,6 +190,16 @@ export function ExploreOverviewPage() {
       });
     },
   }));
+  if (model.refunded > 0) {
+    mosaicItems.push({
+      id: '__refunded__',
+      label: text.refunded,
+      value: model.refunded,
+      color: neutralColor,
+      icon: <Undo2 />,
+      onSelect: showList,
+    });
+  }
 
   const shortMonthFormatter = new Intl.DateTimeFormat(language === 'he' ? 'he-IL' : 'en-US', {
     month: 'short',
@@ -265,34 +276,7 @@ export function ExploreOverviewPage() {
                   />
                 </div>
                 <div className="mt-1 min-h-5 text-body text-muted">
-                  {model.comparison &&
-                    (model.comparison.kind === 'same' ? (
-                      <span>{text.sameAs(prevMonthName)}</span>
-                    ) : (
-                      <span>
-                        <span
-                          className={cn(
-                            'font-[550]',
-                            model.comparison.kind === 'less' ? 'text-positive' : 'text-ink',
-                          )}
-                        >
-                          <bdi dir="ltr" className="inline-block tabular-nums">
-                            {
-                              formatAmountParts(model.comparison.delta, 'ILS', {
-                                sign: 'never',
-                                decimals: 0,
-                              }).text
-                            }
-                          </bdi>{' '}
-                          {model.comparison.kind === 'less' ? text.lessWord : text.moreWord}
-                        </span>{' '}
-                        <span>
-                          {samePoint
-                            ? text.thanSamePoint(prevMonthName)
-                            : text.thanMonth(prevMonthName)}
-                        </span>
-                      </span>
-                    ))}
+                  {model.comparison && <MonthComparison {...model.comparison} />}
                 </div>
               </div>
 
@@ -334,11 +318,7 @@ export function ExploreOverviewPage() {
                   items={mosaicItems}
                   maxVisible={8}
                   className="h-[300px]"
-                  onSelectOther={() => {
-                    document
-                      .getElementById('explore-categories-list')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
+                  onSelectOther={showList}
                 />
               </div>
             )}
@@ -362,6 +342,7 @@ export function ExploreOverviewPage() {
                 ) : (
                   <div role="list" className="grid grid-cols-1">
                     {model.categories.map((row) => {
+                      const received = row.amount < 0;
                       const changeAbs =
                         row.change !== null && Math.abs(row.change) >= 1
                           ? formatAmountParts(Math.abs(row.change), 'ILS', {
@@ -377,7 +358,7 @@ export function ExploreOverviewPage() {
                           to="/explore/category/$name"
                           params={{ name: row.id }}
                           search={{ month, owner }}
-                          className="row-hover focus-ring -mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]"
+                          className={rowClass}
                         >
                           <CategoryMark
                             category={row.id}
@@ -389,11 +370,11 @@ export function ExploreOverviewPage() {
                           <Name className="text-body font-medium text-ink">{row.label}</Name>
 
                           <span className="max-[640px]:hidden">
-                            {row.isNetReceived ? (
+                            {received ? (
                               <span className="text-small text-positive">{text.netReceived}</span>
                             ) : (
                               <ShareBar
-                                value={row.spent}
+                                value={row.amount}
                                 max={maxCategorySpent}
                                 color={row.color}
                                 height={6}
@@ -402,7 +383,7 @@ export function ExploreOverviewPage() {
                           </span>
 
                           <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
-                            {row.isNetReceived ? '' : `${row.share}%`}
+                            {received ? '' : <Share value={row.share} />}
                           </span>
 
                           <span
@@ -421,16 +402,44 @@ export function ExploreOverviewPage() {
 
                           <span className="text-end">
                             <Amount
-                              value={row.isNetReceived ? row.netAmount : row.spent}
+                              value={Math.abs(row.amount)}
                               currency="ILS"
                               size="body"
-                              sign={row.isNetReceived ? 'always' : 'never'}
-                              tone={row.isNetReceived ? 'positive' : 'default'}
+                              sign={received ? 'always' : 'never'}
+                              tone={received ? 'positive' : 'default'}
                             />
                           </span>
                         </Link>
                       );
                     })}
+
+                    {model.refunded > 0 && (
+                      <Link
+                        role="listitem"
+                        to="/transactions"
+                        search={{ ...current, direction: 'income', owner }}
+                        data-explore-refunded=""
+                        className={rowClass}
+                      >
+                        <Mark color={neutralColor} icon={Undo2} size={30} />
+                        <Name className="text-body font-medium text-ink">{text.refunded}</Name>
+                        <span className="max-[640px]:hidden">
+                          <ShareBar
+                            value={model.refunded}
+                            max={maxCategorySpent}
+                            color={neutralColor}
+                            height={6}
+                          />
+                        </span>
+                        <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
+                          <Share value={model.refundedShare} />
+                        </span>
+                        <span className="max-[640px]:hidden" />
+                        <span className="text-end">
+                          <Amount value={model.refunded} currency="ILS" size="body" sign="never" />
+                        </span>
+                      </Link>
+                    )}
                   </div>
                 )}
               </section>

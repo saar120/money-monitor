@@ -32,12 +32,7 @@ export const Route = createFileRoute('/')({
         categoryQueries.all(),
         memberQueries.all(),
         budgetQueries.progress({ referenceDate: range.endDate }),
-        summaryQueries.cashflow({
-          startDate: range.startDate,
-          endDate: range.endDate,
-          ...whose,
-        }),
-        summaryQueries.byGroup('spending-category', {
+        summaryQueries.cashflowDetail({
           startDate: range.startDate,
           endDate: range.endDate,
           ...whose,

@@ -13,10 +13,8 @@ export interface MarkProps {
   brandPath?: string;
   /** Lucide icon component for a category or institution pictogram. */
   icon?: LucideIcon;
-  /** Single fallback initial shown on a stable pastel when uncategorised. */
+  /** First letter, for what has neither a logo nor a pictogram. */
   letter?: string;
-  /** Hue in degrees (0-359) for letter pastel marks. */
-  hue?: number;
   /** Cut-out ring, tilt and soft shadow for pickable things (calendar, chart, details, review). */
   sticker?: boolean;
   /** Surface behind a sticker so the cut-out ring matches it. */
@@ -52,7 +50,6 @@ export function Mark({
   brandPath,
   icon: Icon,
   letter,
-  hue,
   sticker = false,
   surface = 'canvas',
   index = 0,
@@ -71,7 +68,6 @@ export function Mark({
   };
   if (color) style['--k'] = color;
   if (glyph) style['--gl'] = glyph;
-  if (kind === 'letter' && hue !== undefined) style['--h'] = String(((hue % 360) + 360) % 360);
   if (sticker) {
     style['--tilt'] = `${tiltAngle}deg`;
     if (surface === 'raised') style['--ring'] = 'var(--raised)';

@@ -62,7 +62,7 @@ function NavLink(props: Destination & { label: string; count: number }) {
       to={to}
       // Home is a prefix of every address, so it is current only on itself.
       activeOptions={{ exact: to === '/', includeSearch: false }}
-      activeProps={{ className: 'bg-raised font-medium' }}
+      activeProps={{ className: 'bg-raised font-medium dark:bg-press' }}
       aria-label={label}
       aria-keyshortcuts={shortcut && bridge ? ariaShortcut(shortcut) : undefined}
       draggable={false}

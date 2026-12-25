@@ -1,7 +1,8 @@
 import type { RecurringPayment } from '@shared/api/recurring';
-import type { CalendarEntry } from '@shared/subscription-calendar';
+import { isLate, type CalendarEntry } from '@shared/subscription-calendar';
 import { Check } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { LateLabel } from '@/domain/LateLabel';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
@@ -22,6 +23,7 @@ function prefersReducedMotion(): boolean {
 interface ChargesListProps {
   charges: readonly CalendarEntry<RecurringPayment>[];
   month: Month;
+  today: string;
   selectedDay: number | null;
   onClearDay: () => void;
   onOpen: (payment: RecurringPayment) => void;
@@ -31,6 +33,7 @@ interface ChargesListProps {
 export function ChargesList({
   charges,
   month,
+  today,
   selectedDay,
   onClearDay,
   onOpen,
@@ -76,14 +79,16 @@ export function ChargesList({
         <ul data-charges-list="" className="grid grid-cols-1">
           {charges.map((entry) => {
             const charged = entry.status === 'charged';
-            const check = charged && (
+            const state = isLate(entry, today) ? (
+              <LateLabel />
+            ) : charged ? (
               <Check
                 size={12}
                 strokeWidth={3}
                 aria-label={text.charged}
                 className="shrink-0 text-positive"
               />
-            );
+            ) : null;
             const key = `${paymentKey(entry.payment)}:${entry.date}:${entry.status}`;
             return (
               <li
@@ -110,13 +115,13 @@ export function ChargesList({
                       >
                         {entry.payment.name}
                       </Name>
-                      {selectedIso && check}
+                      {selectedIso && <span className="text-small">{state}</span>}
                     </span>
                     {/* The day's own heading already says the date. */}
                     {!selectedIso && (
-                      <span className="mt-0.5 inline-flex max-w-full items-center gap-1 text-small text-muted">
+                      <span className="mt-0.5 inline-flex max-w-full items-center gap-1.5 text-small text-muted">
                         <span className="truncate">{format.weekdayDate(entry.date)}</span>
-                        {check}
+                        {state}
                       </span>
                     )}
                   </span>

@@ -4,7 +4,7 @@ export const subscriptionsTexts = defineText({
   en: {
     title: 'Subscriptions',
     landmark: 'Subscriptions & services',
-    remainingThisMonth: 'Remaining this month',
+    remainingThisMonth: 'Still coming this month',
     dueIn: (month: string) => `Due in ${month}`,
     chargedIn: (month: string) => `Charged in ${month}`,
     estimatedMonthly: 'Estimated monthly',
@@ -60,7 +60,7 @@ export const subscriptionsTexts = defineText({
   he: {
     title: 'מנויים',
     landmark: 'מנויים ושירותים',
-    remainingThisMonth: 'נותר לחיוב החודש',
+    remainingThisMonth: 'עוד צפוי החודש',
     dueIn: (month: string) => `צפוי לחיוב ב${month}`,
     chargedIn: (month: string) => `חויב ב${month}`,
     estimatedMonthly: 'הערכה חודשית',

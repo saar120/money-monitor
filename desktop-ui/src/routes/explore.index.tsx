@@ -26,22 +26,12 @@ export const Route = createFileRoute('/explore/')({
     return preload(
       categoryQueries.all(),
       memberQueries.all(),
-      summaryQueries.cashflow({
+      summaryQueries.cashflowDetail({
         startDate: current.startDate,
         endDate: current.endDate,
         ...whose,
       }),
-      summaryQueries.cashflow({
-        startDate: previous.startDate,
-        endDate: previous.endDate,
-        ...whose,
-      }),
-      summaryQueries.byGroup('spending-category', {
-        startDate: current.startDate,
-        endDate: current.endDate,
-        ...whose,
-      }),
-      summaryQueries.byGroup('spending-category', {
+      summaryQueries.cashflowDetail({
         startDate: previous.startDate,
         endDate: previous.endDate,
         ...whose,

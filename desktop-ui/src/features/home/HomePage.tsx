@@ -1,6 +1,7 @@
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
+import { Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountQueries } from '@/api/accounts';
 import { budgetQueries } from '@/api/budgets';
@@ -9,6 +10,7 @@ import { recurringQueries } from '@/api/recurring';
 import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
 import { CategoryGlyph } from '@/domain/CategoryMark';
+import { neutralColor } from '@/domain/colors';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
 import { monthPeriods, monthRange, shiftMonth, thisMonth, type Month } from '@/lib/month';
@@ -96,15 +98,8 @@ export function HomePage() {
   const accountsQuery = useQuery(accountQueries.all());
   const categoriesQuery = useQuery(categoryQueries.all());
   const budgetsQuery = useQuery(budgetQueries.progress({ referenceDate: range.endDate }));
-  const cashflowQuery = useQuery(
-    summaryQueries.cashflow({
-      startDate: range.startDate,
-      endDate: range.endDate,
-      ...whose,
-    }),
-  );
-  const categorySummaryQuery = useQuery(
-    summaryQueries.byGroup('spending-category', {
+  const flowQuery = useQuery(
+    summaryQueries.cashflowDetail({
       startDate: range.startDate,
       endDate: range.endDate,
       ...whose,
@@ -177,13 +172,8 @@ export function HomePage() {
   const isInitialLoading =
     accountsQuery.isPending &&
     monthTxQuery.isPending &&
-    cashflowQuery.isPending &&
+    flowQuery.isPending &&
     budgetsQuery.isPending;
-
-  const cashflowRow = cashflowQuery.data?.find((item) => item.month === month);
-  const summaryTotals = cashflowQuery.isSuccess
-    ? { spent: cashflowRow?.expense ?? 0, income: cashflowRow?.income ?? 0 }
-    : null;
 
   const state = computeHomeState({
     month,
@@ -195,8 +185,7 @@ export function HomePage() {
     prevMonthDaily: prevDailyQuery.data ?? [],
     categories: categoriesQuery.data ?? [],
     recurring: recurringQuery.data?.payments ?? [],
-    summaryTotals,
-    categorySummary: categorySummaryQuery.data ?? null,
+    flow: flowQuery.data,
   });
 
   const selectedDay =
@@ -217,9 +206,6 @@ export function HomePage() {
   const cardWidth = stacked
     ? layoutBox.width
     : Math.max(360, Math.round(Math.min(layoutBox.width - baseColWidth - gap, cardHeight * 1.55)));
-  const columnWidth = stacked
-    ? layoutBox.width
-    : Math.max(baseColWidth, layoutBox.width - cardWidth - gap);
 
   // Category strip items: click opens Explore category, Cmd/Ctrl-click opens its transactions.
   const stripItems: CategoryStripItem[] = state.categories.map((cat) => ({
@@ -251,8 +237,19 @@ export function HomePage() {
       }
     },
   }));
+  if (state.refunded > 0) {
+    stripItems.push({
+      id: '__refunded__',
+      label: text.refunded,
+      value: state.refunded,
+      color: neutralColor,
+      icon: <Undo2 />,
+      onSelect: () =>
+        void navigate({ to: '/explore', search: { month, owner: scope ?? undefined } }),
+    });
+  }
 
-  const summaryFailed = cashflowQuery.isError;
+  const summaryFailed = flowQuery.isError;
   const budgetsFailed = budgetsQuery.isError;
   const boardFailed = monthTxQuery.isError;
   const figuresFailed = summaryFailed || budgetsFailed;
@@ -364,7 +361,6 @@ export function HomePage() {
                 today={today}
                 scope={scope}
                 selectedDay={selectedDay}
-                columnWidth={columnWidth}
                 cardHeight={cardHeight}
                 categories={categoriesQuery.data ?? []}
                 attentionItems={attentionItems}

@@ -7,7 +7,7 @@ import {
   type CalendarHeadline,
 } from '@shared/subscription-calendar';
 import type { Category } from '@/api/categories';
-import { merchantColor } from '@/domain/colors';
+import { merchantColor, neutralColor } from '@/domain/colors';
 import type { Month } from '@/lib/month';
 
 export type PaymentIdentity = Pick<RecurringPayment, 'accountId' | 'currencyCode' | 'merchantKey'>;
@@ -141,6 +141,7 @@ export function subscriptionsPageLight(
   const colors = new Set(
     sortPaymentsByYearlyCost(payments).map((payment) => paymentColor(payment, categories)),
   );
+  colors.delete(neutralColor);
   const [first, second] = colors;
   return first ? { first, second } : undefined;
 }

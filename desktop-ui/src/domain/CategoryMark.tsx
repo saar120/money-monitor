@@ -7,7 +7,7 @@ import { categoryColor } from './colors';
 
 export interface CategoryMarkProps extends Omit<
   MarkProps,
-  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter' | 'hue'
+  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter'
 > {
   /** Category slug (e.g. 'groceries'). */
   category: string;

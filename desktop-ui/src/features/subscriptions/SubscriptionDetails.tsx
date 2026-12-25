@@ -1,10 +1,13 @@
 import type { RecurringPayment } from '@shared/api/recurring';
+import { todayInIsrael } from '@shared/dates';
+import { isLate } from '@shared/subscription-calendar';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronRight, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { categoryQueries } from '@/api/categories';
 import { recurringQueries } from '@/api/recurring';
+import { LateLabel } from '@/domain/LateLabel';
 import { useFormat } from '@/i18n/format';
 import { useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
@@ -190,7 +193,13 @@ function SubscriptionDetailsBody({ payment }: { payment: RecurringPayment }) {
         <div>
           <dt className="text-small text-muted">{text.nextAround}</dt>
           <dd className="mt-1 text-body font-[550] text-ink">
-            {format.date(detail.payment.nextExpectedDate)}
+            <span className="inline-flex items-center gap-2">
+              {format.date(detail.payment.nextExpectedDate)}
+              {isLate(
+                { date: detail.payment.nextExpectedDate, status: 'expected' },
+                todayInIsrael(),
+              ) && <LateLabel />}
+            </span>
           </dd>
         </div>
       </dl>

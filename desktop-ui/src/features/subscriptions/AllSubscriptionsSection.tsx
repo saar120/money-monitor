@@ -1,5 +1,7 @@
 import type { RecurringDecision, RecurringPayment } from '@shared/api/recurring';
+import { isLate } from '@shared/subscription-calendar';
 import { MoreHorizontal } from 'lucide-react';
+import { LateLabel } from '@/domain/LateLabel';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { Amount } from '@/ui/Amount';
@@ -12,6 +14,7 @@ import { subscriptionsTexts } from './texts';
 
 interface AllSubscriptionsSectionProps {
   payments: readonly RecurringPayment[];
+  today: string;
   busy: boolean;
   onOpen: (payment: RecurringPayment) => void;
   onDecide: (payment: RecurringPayment, decision: RecurringDecision) => void;
@@ -19,6 +22,7 @@ interface AllSubscriptionsSectionProps {
 
 export function AllSubscriptionsSection({
   payments,
+  today,
   busy,
   onOpen,
   onDecide,
@@ -46,7 +50,11 @@ export function AllSubscriptionsSection({
         {sorted.map((payment) => {
           const frequency =
             payment.frequency === 'everyTwoMonths' ? text.everyTwoMonths : text.monthly;
-          const nextShort = format.date(payment.nextExpectedDate);
+          const next = isLate({ date: payment.nextExpectedDate, status: 'expected' }, today) ? (
+            <LateLabel />
+          ) : (
+            text.nextDate(format.date(payment.nextExpectedDate))
+          );
 
           return (
             <li
@@ -67,14 +75,14 @@ export function AllSubscriptionsSection({
                   <span className="flex gap-1 text-small text-muted @[860px]:hidden">
                     <span className="shrink-0">{frequency} ·</span>
                     <Name>{payment.accountName}</Name>
-                    <span className="shrink-0">· {text.nextDate(nextShort)}</span>
+                    <span className="shrink-0">· {next}</span>
                   </span>
                 </span>
 
                 <span className="hidden shrink-0 items-center gap-4 text-small text-muted @[860px]:flex">
                   <span className="w-28 truncate">{frequency}</span>
                   <Name className="w-40">{payment.accountName}</Name>
-                  <span className="w-24 truncate">{text.nextDate(nextShort)}</span>
+                  <span className="w-24 truncate">{next}</span>
                 </span>
 
                 <span className="flex shrink-0 items-baseline gap-4 ps-3">

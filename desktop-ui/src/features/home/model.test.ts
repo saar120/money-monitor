@@ -236,6 +236,32 @@ describe('Home PaceLine equals Hero to the agora', () => {
   });
 });
 
+const payment = (
+  merchantKey: string,
+  amount: number,
+  memberId: number | null,
+  date = '2026-12-21',
+) => ({
+  accountId: 1,
+  merchantKey,
+  name: merchantKey,
+  accountName: 'Card',
+  expenseOwnerType: memberId ? ('member' as const) : ('shared' as const),
+  expenseOwnerMemberId: memberId,
+  currencyCode: 'ILS',
+  usualAmount: amount,
+  monthlyCost: amount,
+  annualCost: amount * 12,
+  frequency: 'monthly' as const,
+  occurrences: 6,
+  lastChargeDate: '2026-11-21',
+  nextExpectedDate: '2026-12-21',
+  confidence: 'likely' as const,
+  kind: 'subscription' as const,
+  source: 'automatic' as const,
+  charges: [{ date, amount, status: 'expected' as const }],
+});
+
 describe('Hero mode switching and comparisons', () => {
   it('switches to Spent mode for past months, one-person scope, or no monthly budgets', () => {
     const tx = makeTx({ reportingDate: '2026-11-10', chargedAmount: -500, category: 'groceries' });
@@ -315,31 +341,52 @@ describe('Hero mode switching and comparisons', () => {
     expect(state.upcomingCharges).toHaveLength(2);
   });
 
+  it('adds up to what was spent, with refunds beside the categories', () => {
+    const transactions = [
+      makeTx({ reportingDate: '2026-12-02', chargedAmount: -200, category: 'dining' }),
+      makeTx({ reportingDate: '2026-12-03', chargedAmount: 80, category: 'dining' }),
+      makeTx({ reportingDate: '2026-12-04', chargedAmount: -45.5, category: 'groceries' }),
+      makeTx({ reportingDate: '2026-12-05', chargedAmount: -12.25, category: null }),
+      makeTx({ reportingDate: '2026-12-06', chargedAmount: 9000, category: 'income' }),
+    ];
+    const state = computeHomeState(baseInput({ transactions }));
+    expect(state).toMatchObject({ spent: 257.75, income: 9080, refunded: 80 });
+    expect(state.categories.map(({ id, value }) => [id, value])).toEqual([
+      ['dining', 120],
+      ['groceries', 45.5],
+      ['uncategorized', 12.25],
+    ]);
+    const strip = state.categories.reduce((sum, { value }) => sum + value, state.refunded);
+    expect(strip).toBe(state.spent);
+  });
+
   it("counts only the chosen person's coming charges", () => {
-    const payment = (merchantKey: string, amount: number, memberId: number | null) => ({
-      accountId: 1,
-      merchantKey,
-      name: merchantKey,
-      accountName: 'Card',
-      expenseOwnerType: memberId ? ('member' as const) : ('shared' as const),
-      expenseOwnerMemberId: memberId,
-      currencyCode: 'ILS',
-      usualAmount: amount,
-      monthlyCost: amount,
-      annualCost: amount * 12,
-      frequency: 'monthly' as const,
-      occurrences: 6,
-      lastChargeDate: '2026-11-21',
-      nextExpectedDate: '2026-12-21',
-      confidence: 'likely' as const,
-      kind: 'subscription' as const,
-      source: 'automatic' as const,
-      charges: [{ date: '2026-12-21', amount, status: 'expected' as const }],
-    });
     const recurring = [payment('a', 30, 1), payment('b', 50, 2), payment('c', 7, null)];
     const coming = (scope: string | null) =>
       computeHomeState(baseInput({ recurring, scope })).stillComing;
     expect([coming(null), coming('member:2'), coming('shared')]).toEqual([87, 50, 7]);
+  });
+
+  it('keeps a late charge in what is still coming, listed first and off the calendar', () => {
+    const state = computeHomeState(
+      baseInput({
+        recurring: [
+          payment('today', 5, null, '2026-12-17'),
+          payment('late', 50, null, '2026-12-12'),
+          payment('next', 30, null),
+        ],
+      }),
+    );
+    expect(state.stillComing).toBe(85);
+    expect(state.upcomingCharges.map(({ name, late }) => [name, late])).toEqual([
+      ['late', true],
+      ['today', false],
+      ['next', false],
+    ]);
+    expect(state.dayMarks.map(({ day, kind }) => [day, kind])).toEqual([
+      [17, 'upcoming'],
+      [21, 'upcoming'],
+    ]);
   });
 
   it('compares with nothing when the month before has no data', () => {
@@ -392,22 +439,23 @@ describe('day feed', () => {
     fitFeed(buildDayFeed('2026-12', transactions, [], selectedDay, 17), rows).map((group) => [
       group.day,
       group.transactions.length,
+      group.hidden,
     ]);
 
-  it('fills the room with earlier days at rest, and never shows more than fits', () => {
+  it('fills the room with earlier days at rest, and counts the rows that do not fit', () => {
     expect(shape(17, 3)).toEqual([
-      [17, 1],
-      [16, 1],
+      [17, 1, 0],
+      [16, 1, 1],
     ]);
     expect(shape(17, 6)).toEqual([
-      [17, 1],
-      [16, 2],
-      [14, 1],
+      [17, 1, 0],
+      [16, 2, 0],
+      [14, 1, 0],
     ]);
   });
 
   it('shows only the picked day, also when it is empty', () => {
-    expect(shape(16, 6)).toEqual([[16, 2]]);
-    expect(shape(15, 6)).toEqual([[15, 0]]);
+    expect(shape(16, 6)).toEqual([[16, 2, 0]]);
+    expect(shape(15, 6)).toEqual([[15, 0, 0]]);
   });
 });

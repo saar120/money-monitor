@@ -2,22 +2,19 @@ import type { Account } from '@/api/accounts';
 import type { BudgetProgress } from '@/api/budgets';
 import type { Category } from '@/api/categories';
 import type { RecurringPayment } from '@/api/recurring';
-import type { CategorySummaryItem, DaySummaryItem } from '@/api/summary';
+import type { CashflowDetailData, DaySummaryItem } from '@/api/summary';
 import type { Transaction } from '@/api/transactions';
 import { monthlyBudgetsLeft, type MonthlyBudgetsLeft } from '@/domain/budget-left';
-import { uncategorized } from '@/lib/category';
 import { categoryColor } from '@/domain/colors';
+import type { Comparison } from '@/domain/MonthComparison';
 import { daysInMonth, shiftMonth, type Month } from '@/lib/month';
 import { ownerKey, type OwnerKey } from '@/lib/owner';
 import { daysElapsedSince } from '@shared/dates';
+import { flowOf, spendingParts } from '@shared/spending';
+import { calendarHeadline, chargesInMonth, isLate } from '@shared/subscription-calendar';
 
 export type HeroMode = 'left' | 'spent';
 export type MonthKind = 'past' | 'current' | 'future';
-
-export interface HomeSummaryTotals {
-  readonly spent: number;
-  readonly income: number;
-}
 
 export interface HomeModelInput {
   readonly month: Month;
@@ -31,18 +28,8 @@ export interface HomeModelInput {
   readonly prevMonthDaily: readonly DaySummaryItem[];
   readonly categories: readonly Category[];
   readonly recurring: readonly RecurringPayment[];
-  /** Authoritative summary figures for the live day when available. */
-  readonly summaryTotals?: HomeSummaryTotals | null;
-  /** Authoritative category net breakdown for the live day when available. */
-  readonly categorySummary?: readonly CategorySummaryItem[] | null;
-}
-
-export interface HomeComparison {
-  readonly kind: 'more' | 'less' | 'same';
-  /** Absolute difference in shekels (`0` when `same`). */
-  readonly delta: number;
-  readonly prevMonth: Month;
-  readonly samePoint: boolean;
+  /** The server's figures for the live day, once they are here. */
+  readonly flow?: CashflowDetailData | null;
 }
 
 export interface HomeCategorySlice {
@@ -59,6 +46,8 @@ export interface UpcomingChargeItem {
   readonly name: string;
   readonly amount: number;
   readonly currency: string;
+  /** Its day has passed without a charge. */
+  readonly late: boolean;
   readonly accountName: string;
   readonly category: string | null;
   readonly categoryColor: string | null;
@@ -92,8 +81,10 @@ export interface HomeDayFeedGroup {
   readonly date: string;
   readonly transactions: readonly Transaction[];
   readonly upcoming: readonly UpcomingChargeItem[];
-  /** Net signed sum in ILS (`null` when there are no ILS items). */
+  /** Net signed sum in ILS of the whole day (`null` when there are no ILS items). */
   readonly totalIls: number | null;
+  /** Rows of the day left out for lack of room. */
+  readonly hidden: number;
 }
 
 export interface HomeModelState {
@@ -110,8 +101,10 @@ export interface HomeModelState {
   readonly income: number;
   readonly leftOver: number;
   readonly stillComing: number;
-  readonly comparison: HomeComparison | null;
+  readonly comparison: Comparison | null;
   readonly categories: readonly HomeCategorySlice[];
+  /** The part of `spent` that came back: with it, the slices add up to `spent`. */
+  readonly refunded: number;
   readonly pageLight: { readonly first: string; readonly second?: string } | undefined;
   readonly dayMarks: readonly HomeDayMark[];
   /** Daily series for the active Pace line (`day = 0..day` in Left, `0..day` in Spent). */
@@ -293,33 +286,26 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
 
   // Daily cumulative reported spending and income from transactions.
   const dailyExpense = Array.from({ length: day + 1 }, () => 0);
-  let txSpent = 0;
-  let txIncome = 0;
+  const counted = monthTransactions.filter((tx) => {
+    const txDay = dayOfIso(tx.reportingDate);
+    return !tx.ignored && txDay >= 1 && txDay <= day;
+  });
   const expensesByDay = new Map<number, Transaction[]>();
 
-  for (const tx of monthTransactions) {
-    if (tx.ignored) continue;
+  for (const tx of counted) {
+    if (tx.chargedAmount >= 0) continue;
     const txDay = dayOfIso(tx.reportingDate);
-    if (txDay < 1 || txDay > day) continue;
-    if (tx.chargedAmount < 0) {
-      const abs = Math.abs(tx.chargedAmount);
-      txSpent += abs;
-      dailyExpense[txDay] = (dailyExpense[txDay] ?? 0) + abs;
-      let list = expensesByDay.get(txDay);
-      if (!list) {
-        list = [];
-        expensesByDay.set(txDay, list);
-      }
-      list.push(tx);
-    } else if (tx.chargedAmount > 0) {
-      txIncome += tx.chargedAmount;
+    dailyExpense[txDay] = (dailyExpense[txDay] ?? 0) + Math.abs(tx.chargedAmount);
+    let list = expensesByDay.get(txDay);
+    if (!list) {
+      list = [];
+      expensesByDay.set(txDay, list);
     }
+    list.push(tx);
   }
 
-  const spent =
-    isLiveDay && data.summaryTotals ? round2(data.summaryTotals.spent) : round2(txSpent);
-  const income =
-    isLiveDay && data.summaryTotals ? round2(data.summaryTotals.income) : round2(txIncome);
+  const parts = spendingParts(isLiveDay && data.flow ? data.flow : flowOf(counted));
+  const { spent, income, refunded } = parts;
   const leftOver = round2(income - spent);
 
   // Cumulative spending by day (`0..day`).
@@ -351,7 +337,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   }
   prevSpentCompare = round2(prevSpentCompare);
 
-  let comparison: HomeComparison | null = null;
+  let comparison: Comparison | null = null;
   // A month without any data is not a month without spending.
   if (monthKind !== 'future' && hasPrevSpending) {
     const diff = round2(spent - prevSpentCompare);
@@ -365,72 +351,47 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
     }
   }
 
-  // Upcoming expected recurring charges strictly after `day` within `month`.
-  const upcomingCharges: UpcomingChargeItem[] = [];
-  if (monthKind !== 'past') {
-    for (const payment of data.recurring) {
-      const { expenseOwnerType: owner = 'unassigned', expenseOwnerMemberId } = payment;
-      if (data.scope !== null && ownerKey(owner, expenseOwnerMemberId) !== data.scope) continue;
-      for (const charge of payment.charges) {
-        if (charge.status !== 'expected' || !charge.date.startsWith(data.month)) continue;
-        const chargeDay = dayOfIso(charge.date);
-        if (chargeDay <= day) continue;
-        upcomingCharges.push({
-          id: `${payment.accountId}-${payment.merchantKey}-${charge.date}`,
-          day: chargeDay,
-          date: charge.date,
-          name: payment.name,
-          amount: charge.amount,
-          currency: payment.currencyCode,
-          accountName: payment.accountName,
-          category: payment.category ?? null,
-          categoryColor: categoryLookup.get(payment.category ?? '')?.color ?? null,
-        });
-      }
-    }
-    upcomingCharges.sort(
-      (a, b) => a.day - b.day || b.amount - a.amount || a.name.localeCompare(b.name),
-    );
-  }
-
-  // Still coming = expected ILS charges dated after `day` in this month.
-  const stillComing = round2(
-    upcomingCharges
-      .filter((item) => item.currency === 'ILS')
-      .reduce((sum, item) => sum + item.amount, 0),
+  // What the month still expects, late charges first. A later month has nothing else.
+  const theirs = data.recurring.filter(
+    ({ expenseOwnerType: owner = 'unassigned', expenseOwnerMemberId }) =>
+      data.scope === null || ownerKey(owner, expenseOwnerMemberId) === data.scope,
   );
+  const upcomingCharges: UpcomingChargeItem[] =
+    monthKind === 'past'
+      ? []
+      : chargesInMonth(theirs, data.month)
+          .filter((entry) => entry.status === 'expected')
+          .map(({ payment, date, amount, status }) => ({
+            id: `${payment.accountId}-${payment.merchantKey}-${date}`,
+            day: dayOfIso(date),
+            date,
+            name: payment.name,
+            amount,
+            currency: payment.currencyCode,
+            late: isLate({ date, status }, data.today),
+            accountName: payment.accountName,
+            category: payment.category ?? null,
+            categoryColor: categoryLookup.get(payment.category ?? '')?.color ?? null,
+          }))
+          .sort((a, b) => a.day - b.day || b.amount - a.amount || a.name.localeCompare(b.name));
+  const stillComing =
+    monthKind === 'past'
+      ? 0
+      : (calendarHeadline(theirs, data.month, data.today).totals.find(
+          ({ currencyCode }) => currencyCode === 'ILS',
+        )?.amount ?? 0);
 
-  // Category strip slices (net spending, excluding `income` and uncategorized positive amounts).
-  const categoryNet = new Map<string, number>();
-  if (isLiveDay && data.categorySummary) {
-    for (const item of data.categorySummary) {
-      if (item.category === 'income') continue;
-      categoryNet.set(item.category, item.totalAmount);
-    }
-  } else {
-    for (const tx of monthTransactions) {
-      if (tx.ignored) continue;
-      const txDay = dayOfIso(tx.reportingDate);
-      if (txDay < 1 || txDay > day) continue;
-      if (tx.category === 'income') continue;
-      if (tx.chargedAmount >= 0 && !tx.category) continue;
-      const key = tx.category ?? uncategorized;
-      categoryNet.set(key, (categoryNet.get(key) ?? 0) + tx.chargedAmount);
-    }
-  }
-
-  const categories: HomeCategorySlice[] = [...categoryNet.entries()]
-    .filter(([, net]) => net < -0.005)
-    .map(([id, net]) => {
-      const cat = categoryLookup.get(id);
+  const categories: HomeCategorySlice[] = parts.categories
+    .filter(({ amount }) => amount > 0)
+    .map(({ category, amount }) => {
+      const cat = categoryLookup.get(category);
       return {
-        id,
-        label: cat?.label ?? id,
-        value: round2(-net),
-        color: categoryColor(id, cat?.color),
+        id: category,
+        label: cat?.label ?? category,
+        value: amount,
+        color: categoryColor(category, cat?.color),
       };
-    })
-    .sort((a, b) => b.value - a.value);
+    });
 
   const pageLight =
     categories.length > 0
@@ -499,9 +460,11 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
     });
   }
 
-  // Upcoming charges grouped by day for days > `day`.
+  // Coming charges by day. A day carries one mark, and what was spent wins it; a late charge has
+  // no day any more, so it is only listed.
   const upcomingByDay = new Map<number, UpcomingChargeItem[]>();
   for (const item of upcomingCharges) {
+    if (item.day < day || (item.day === day && expensesByDay.has(day))) continue;
     let list = upcomingByDay.get(item.day);
     if (!list) {
       list = [];
@@ -541,6 +504,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
     stillComing,
     comparison,
     categories,
+    refunded,
     pageLight,
     dayMarks,
     paceSeries,
@@ -571,7 +535,7 @@ export function buildDayFeed(
       .sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
 
   const sumIls = (txs: readonly Transaction[]): number | null => {
-    const ils = txs.filter((tx) => tx.chargedCurrency === 'ILS');
+    const ils = txs.filter((tx) => tx.chargedCurrency === 'ILS' && !tx.ignored);
     if (ils.length === 0) return null;
     return round2(ils.reduce((sum, tx) => sum + tx.chargedAmount, 0));
   };
@@ -600,6 +564,7 @@ export function buildDayFeed(
           transactions: txs,
           upcoming: [],
           totalIls: sumIls(txs),
+          hidden: 0,
         };
       });
     }
@@ -615,6 +580,7 @@ export function buildDayFeed(
           transactions: txs,
           upcoming: [],
           totalIls: sumIls(txs),
+          hidden: 0,
         },
       ];
     }
@@ -631,6 +597,7 @@ export function buildDayFeed(
           transactions: [],
           upcoming,
           totalIls,
+          hidden: 0,
         },
       ];
     }
@@ -644,6 +611,7 @@ export function buildDayFeed(
         transactions: [],
         upcoming: [],
         totalIls: null,
+        hidden: 0,
       },
     ];
   }
@@ -665,8 +633,11 @@ export function fitFeed(
     if (shown.length > 0 && count < 1) break;
     const transactions = group.transactions.slice(0, count);
     const upcoming = group.upcoming.slice(0, count);
-    shown.push({ ...group, transactions, upcoming });
-    room -= transactions.length + upcoming.length;
+    const visible = transactions.length + upcoming.length;
+    const hidden = group.transactions.length + group.upcoming.length - visible;
+    shown.push({ ...group, transactions, upcoming, hidden });
+    room -= visible;
+    if (hidden > 0) break;
   }
   return shown;
 }

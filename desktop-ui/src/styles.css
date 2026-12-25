@@ -502,15 +502,7 @@
 }
 
 .mark[data-kind='letter'] {
-  --mk: oklch(0.91 0.06 var(--h, 220));
-  --k: var(--mk);
-  color: oklch(0.42 0.12 var(--h, 220));
-}
-
-[data-theme='dark'] .mark[data-kind='letter'] {
-  --mk: oklch(0.38 0.08 var(--h, 220));
-  --k: var(--mk);
-  color: oklch(0.92 0.07 var(--h, 220));
+  --mk: #68707c;
 }
 
 .mark > svg {

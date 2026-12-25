@@ -39,7 +39,7 @@ function stableColor(id: string): string {
 
 export interface InstitutionMarkProps extends Omit<
   MarkProps,
-  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter' | 'hue'
+  'color' | 'glyph' | 'brandPath' | 'icon' | 'letter'
 > {
   companyId: string;
   /** Override account type when `companyId` is unknown. */
