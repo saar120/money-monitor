@@ -34,7 +34,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "postinstall": "patch-package",
-    "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm exec --workspace dashboard -- vue-tsc -b --noEmit && npm run typecheck --workspace desktop-ui && tsc -p e2e",
+    "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm exec --workspace dashboard -- vue-tsc -b --noEmit && npm run typecheck --workspace desktop-ui && tsc -p e2e && tsc -p electron/testing",
     "test:electron": "vitest run --config electron/mobile-access/vitest.config.ts",
     "test:shell": "playwright test -c electron/testing",
     "check": "node scripts/check.mjs",
