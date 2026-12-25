@@ -1,7 +1,6 @@
-/** How every popup looks and moves: menus, selects and popovers share one surface. */
-export const popupClass = [
-  'origin-(--transform-origin) rounded-popup border border-line bg-raised shadow-popup outline-none',
-  'transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none',
-  'data-starting-style:scale-95 data-starting-style:opacity-0',
-  'data-ending-style:scale-95 data-ending-style:opacity-0',
-].join(' ');
+/** Shared surface and row tokens for menus, selects, popovers and tooltips. */
+export const popupClass = 'control-popup';
+
+/** A 28px interactive row inside a menu or select popup, with 6px popup padding. */
+export const popupRowClass =
+  'flex h-7 items-center gap-2 rounded-small px-2 text-body outline-none select-none data-highlighted:bg-fill data-disabled:opacity-45';

@@ -163,6 +163,16 @@
     height: 100%;
   }
 
+  /* Windows and Linux tighten radii across controls, popups and dialogs via tokens, not props. */
+  [data-platform='windows'],
+  [data-platform='linux'] {
+    --radius-small: 4px;
+    --radius-item: 4px;
+    --radius-control: 4px;
+    --radius-popup: 8px;
+    --radius-object: 8px;
+  }
+
   body {
     background: var(--frame);
     color: var(--ink);
@@ -181,9 +191,206 @@
     cursor: default;
   }
 
+  ::selection {
+    background: color-mix(in srgb, var(--control) 24%, transparent);
+  }
+
+  button,
+  a,
+  [role='button'],
+  [role='combobox'],
+  [role='option'],
+  [role='menuitem'],
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'] {
+    cursor: default;
+  }
+
+  a[target='_blank'] {
+    cursor: pointer;
+  }
+
+  input:not([type='checkbox'], [type='radio']),
+  textarea,
+  .select-text {
+    cursor: text;
+  }
+
   :focus-visible {
     outline: 2px solid var(--control);
-    outline-offset: 1px;
+    outline-offset: 2px;
+  }
+
+  /* Windows and Linux overlay-style scrollbars: 10px track, 4px thumb growing to 6px on hover. */
+  [data-platform='windows'] *::-webkit-scrollbar,
+  [data-platform='linux'] *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  [data-platform='windows'] *::-webkit-scrollbar-track,
+  [data-platform='linux'] *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  [data-platform='windows'] *::-webkit-scrollbar-button,
+  [data-platform='linux'] *::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  [data-platform='windows'] *::-webkit-scrollbar-thumb,
+  [data-platform='linux'] *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+    background-color: color-mix(in srgb, var(--ink) 28%, transparent);
+  }
+
+  [data-platform='windows'] *::-webkit-scrollbar-thumb:hover,
+  [data-platform='linux'] *::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+  }
+}
+
+/* One place for keyboard focus rings. Rows and dense lists use `focus-ring-inset`. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--control);
+    outline-offset: 2px;
+  }
+}
+
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline: 2px solid var(--control);
+    outline-offset: -2px;
+  }
+}
+
+/* Pointer hover appears at once and fades out in 120ms; press scales .97 (90ms in, 160ms out). */
+@utility press-scale {
+  transition:
+    transform var(--duration-enter) var(--curve-out),
+    background-color 120ms var(--curve-out),
+    color 120ms var(--curve-out),
+    box-shadow 120ms var(--curve-out);
+
+  &:hover:not(:disabled, [data-disabled]) {
+    transition-duration: var(--duration-enter), 0ms, 0ms, 0ms;
+  }
+
+  &:active:not(:disabled, [data-disabled]) {
+    transform: scale(0.97);
+    transition-duration: var(--duration-press), 0ms, 0ms, 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active:not(:disabled, [data-disabled]) {
+      transform: none;
+    }
+  }
+}
+
+/* One place for field surfaces: quiet `fill`, no resting border, accent ring on focus, critical hairline when invalid. */
+@utility control-field {
+  background-color: var(--fill);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  outline: none;
+  transition:
+    background-color 120ms var(--curve-out),
+    box-shadow 120ms var(--curve-out);
+
+  &:hover:not(
+      :disabled,
+      [data-disabled],
+      :focus-visible,
+      :has(input:focus-visible, textarea:focus-visible)
+    ) {
+    background-color: var(--press);
+    transition-duration: 0ms;
+  }
+
+  &:is(:focus-visible, :has(input:focus-visible, textarea:focus-visible)):not(
+      [data-invalid='true'],
+      [aria-invalid='true']
+    ) {
+    background-color: var(--canvas);
+    box-shadow: 0 0 0 2px var(--control);
+  }
+
+  &:is([data-invalid='true'], [aria-invalid='true']) {
+    box-shadow: inset 0 0 0 1px var(--critical);
+  }
+
+  &:is([data-invalid='true'], [aria-invalid='true']):is(
+      :focus-visible,
+      :has(input:focus-visible, textarea:focus-visible)
+    ) {
+    background-color: var(--canvas);
+    box-shadow:
+      inset 0 0 0 1px var(--critical),
+      0 0 0 2px color-mix(in srgb, var(--critical) 30%, transparent);
+  }
+
+  &:is(:disabled, [data-disabled]) {
+    opacity: 0.45;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* One place for popup surfaces (selects, menus, popovers): 130ms in, 90ms out, scale .96 + opacity. */
+@utility control-popup {
+  transform-origin: var(--transform-origin);
+  border-radius: var(--radius-popup);
+  background-color: var(--raised);
+  box-shadow: var(--depth-popup);
+  outline: none;
+  transition:
+    opacity 130ms var(--curve-out),
+    transform 130ms var(--curve-out);
+
+  &[data-starting-style] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  &[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.96);
+    transition-duration: 90ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 90ms var(--curve-out);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: none;
+    }
+  }
+}
+
+/* Hover appears at once and fades out over 120ms, without press scaling (rows, menu items). */
+@utility row-hover {
+  transition:
+    background-color 120ms var(--curve-out),
+    color 120ms var(--curve-out);
+
+  &:hover:not(:disabled, [data-disabled]) {
+    background-color: var(--hover);
+    transition-duration: 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -214,4 +421,204 @@
   --window-controls-right: calc(
     100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
   );
+}
+
+/* Marks */
+:root {
+  --mark-pop: linear(
+    0,
+    0.044,
+    0.163,
+    0.326,
+    0.506,
+    0.68,
+    0.831,
+    0.949,
+    1.031,
+    1.078,
+    1.095,
+    1.091,
+    1.073,
+    1.049,
+    1.024,
+    1.003,
+    0.988,
+    0.98,
+    0.978,
+    0.981,
+    0.987,
+    0.993,
+    0.998,
+    1.002,
+    1.004,
+    1.004,
+    1.003,
+    1.002,
+    1.001,
+    1,
+    0.999,
+    0.999,
+    1
+  );
+}
+
+.mark {
+  --s: 32px;
+  --mk: oklch(from var(--k) clamp(0.58, l, 0.8) c h);
+  display: inline-grid;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  flex: none;
+  border-radius: calc(var(--s) * 0.4);
+  corner-shape: squircle;
+  color: var(--gl, #fff);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--mk) 88%, #fff), var(--mk) 70%);
+  box-shadow:
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.4),
+    0 0 0 var(--hair) rgb(14 15 18 / 0.1),
+    0 1px 2px rgb(14 15 18 / 0.12);
+}
+
+[data-theme='dark'] .mark {
+  box-shadow:
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.35),
+    0 0 0 var(--hair) rgb(255 255 255 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.mark[data-dark] {
+  --mk: #1d1e22;
+  --k: #1d1e22;
+}
+
+[data-theme='dark'] .mark[data-dark] {
+  box-shadow:
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.22),
+    0 0 0 var(--hair) rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.mark[data-kind='letter'] {
+  --mk: oklch(0.91 0.06 var(--h, 220));
+  --k: var(--mk);
+  color: oklch(0.42 0.12 var(--h, 220));
+}
+
+[data-theme='dark'] .mark[data-kind='letter'] {
+  --mk: oklch(0.38 0.08 var(--h, 220));
+  --k: var(--mk);
+  color: oklch(0.92 0.07 var(--h, 220));
+}
+
+.mark > svg {
+  width: 54%;
+  height: 54%;
+}
+
+.mark[data-kind='icon'] > svg {
+  width: 56%;
+  height: 56%;
+  stroke-width: 2.1;
+}
+
+.mark > span[data-letter] {
+  font-weight: 650;
+  font-size: calc(var(--s) * 0.44);
+  line-height: 1;
+}
+
+.mark[data-sticker] {
+  rotate: var(--tilt, -5deg);
+  box-shadow:
+    0 0 0 2.5px var(--ring, var(--canvas)),
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.4),
+    var(--depth-sticker);
+  transition:
+    translate 360ms var(--mark-pop),
+    rotate 360ms var(--mark-pop),
+    scale var(--duration-enter) var(--curve-out);
+}
+
+[dir='rtl'] .mark[data-sticker] {
+  rotate: calc(var(--tilt, -5deg) * -1);
+}
+
+[data-theme='dark'] .mark[data-sticker] {
+  box-shadow:
+    0 0 0 2.5px var(--ring, var(--canvas)),
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.35),
+    var(--depth-sticker);
+}
+
+[data-theme='dark'] .mark[data-sticker][data-dark] {
+  box-shadow:
+    0 0 0 var(--hair) rgb(255 255 255 / 0.2),
+    0 0 0 2.5px var(--ring, var(--canvas)),
+    inset 0 var(--hair) 0 rgb(255 255 255 / 0.2),
+    var(--depth-sticker);
+}
+
+.mark[data-sticker][data-ghost] {
+  opacity: 0.55;
+  box-shadow: 0 0 0 2.5px var(--ring, var(--canvas));
+}
+
+.mark[data-sticker][data-raised],
+.mark[data-sticker][data-interactive]:hover {
+  translate: 0 -3px;
+  rotate: 0deg;
+}
+
+.mark[data-sticker][data-interactive]:active {
+  scale: 0.97;
+  transition-duration: var(--duration-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-sticker] {
+    transition: none;
+  }
+
+  .mark[data-sticker][data-raised],
+  .mark[data-sticker][data-interactive]:hover {
+    translate: none;
+  }
+
+  .mark[data-sticker][data-interactive]:active {
+    scale: none;
+  }
+}
+
+.mark-fan {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mark-fan > .mark:not(:first-child) {
+  margin-inline-start: calc(var(--s, 32px) * -0.28);
+}
+
+.mark-fan > .mark:first-child:nth-last-child(2) {
+  --tilt: -5deg;
+}
+
+.mark-fan > .mark:nth-child(2):last-child {
+  --tilt: 6deg;
+}
+
+.mark-fan > .mark:first-child:nth-last-child(3) {
+  --tilt: -8deg;
+  translate: 0 2px;
+}
+
+.mark-fan > .mark:nth-child(2):nth-last-child(2) {
+  --tilt: 0deg;
+  translate: 0 -2px;
+  z-index: 1;
+}
+
+.mark-fan > .mark:nth-child(3):last-child {
+  --tilt: 8deg;
+  translate: 0 2px;
 }
