@@ -2,11 +2,12 @@ import { z } from 'zod';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { liabilities } from '../../db/schema.js';
 import { LIABILITY_TYPES } from '../types.js';
+import { queryFlagSchema } from './common.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const liabilitiesQuerySchema = z.object({
-  includeInactive: z.coerce.boolean().default(false),
+  includeInactive: queryFlagSchema.default(false),
 });
 export type LiabilitiesQuery = Partial<z.output<typeof liabilitiesQuerySchema>>;
 

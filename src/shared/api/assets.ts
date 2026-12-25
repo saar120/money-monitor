@@ -2,13 +2,14 @@ import { z } from 'zod';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { assetMovements } from '../../db/schema.js';
 import { ASSET_TYPES, HOLDING_TYPES, LIQUIDITY_TYPES, MOVEMENT_TYPES } from '../types.js';
+import { queryFlagSchema } from './common.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 // ── Assets ──
 
 export const assetsQuerySchema = z.object({
-  includeInactive: z.coerce.boolean().default(false),
+  includeInactive: queryFlagSchema.default(false),
 });
 export type AssetsQuery = Partial<z.output<typeof assetsQuerySchema>>;
 

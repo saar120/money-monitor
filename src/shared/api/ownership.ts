@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { OwnershipRule } from '../types.js';
-import { ownerTypeSchema } from './common.js';
+import { ownerTypeSchema, queryFlagSchema } from './common.js';
 
 export type { OwnershipRule };
 
@@ -13,7 +13,7 @@ export const ownershipRulesQuerySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}/)
     .optional(),
-  force: z.coerce.boolean().default(false),
+  force: queryFlagSchema.default(false),
 });
 export type ApplyOwnershipQuery = Partial<z.output<typeof ownershipRulesQuerySchema>>;
 

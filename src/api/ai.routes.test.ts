@@ -5,8 +5,11 @@ import { afterAll, expect, it, vi } from 'vitest';
 import { aiRoutes } from './ai.routes.js';
 import { getSession } from '../ai/sessions.js';
 
-const { dir, chat, categorizeTransactionsByIds } = vi.hoisted(() => ({
-  dir: `/tmp/mm-desktop-advisor-${Math.random().toString(36).slice(2)}`,
+const { dir, chat, categorizeTransactionsByIds } = await vi.hoisted(async () => ({
+  dir: (await import('node:path')).join(
+    (await import('node:os')).tmpdir(),
+    `mm-desktop-advisor-${Math.random().toString(36).slice(2)}`,
+  ),
   chat: vi.fn(),
   categorizeTransactionsByIds: vi.fn(),
 }));
