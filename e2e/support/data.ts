@@ -13,6 +13,7 @@ export interface SavedTransaction {
   needsReview: boolean;
   resourceVersion: number;
   expenseOwnerType: string;
+  expenseOwnerMemberId: number | null;
 }
 
 /** Every saved transaction with this description, newest first. */

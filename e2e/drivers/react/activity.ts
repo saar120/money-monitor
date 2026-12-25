@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { ActivityDriver } from '../contract/activity.ts';
 import type { ShellDriver } from '../contract/shell.ts';
-import { clean, optionalText, parseAmount, textOf } from '../text.ts';
+import { clean, optionalText, parseAmount, textOf, whileShown } from '../text.ts';
 import { choose } from './controls.ts';
 
 export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
@@ -97,19 +97,20 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       await inspector.getByRole('heading').waitFor();
     },
     async details() {
-      if (!(await inspector.count())) return null;
-      return {
-        description: await textOf(inspector.getByRole('heading')),
-        amount: parseAmount(await textOf(inspector.locator('header p'))),
-        category: await textOf(inspector.getByRole('combobox', { name: 'Category' })),
-        owner: await textOf(inspector.getByRole('combobox', { name: 'Owner' })),
-        note: await inspector.getByLabel('Note').inputValue(),
-        effectiveDate: await inspector.getByLabel('Effective date').inputValue(),
-        included:
-          (await inspector
-            .getByRole('switch', { name: 'Include in reports' })
-            .getAttribute('aria-checked')) === 'true',
-      };
+      return whileShown(inspector, async () => {
+        return {
+          description: await textOf(inspector.getByRole('heading')),
+          amount: parseAmount(await textOf(inspector.locator('header p'))),
+          category: await textOf(inspector.getByRole('combobox', { name: 'Category' })),
+          owner: await textOf(inspector.getByRole('combobox', { name: 'Owner' })),
+          note: await inspector.getByLabel('Note').inputValue(),
+          effectiveDate: await inspector.getByLabel('Effective date').inputValue(),
+          included:
+            (await inspector
+              .getByRole('switch', { name: 'Include in reports' })
+              .getAttribute('aria-checked')) === 'true',
+        };
+      });
     },
     async closeDetails() {
       await inspector.getByRole('button', { name: 'Close' }).click();

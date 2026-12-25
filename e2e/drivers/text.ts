@@ -21,6 +21,16 @@ export async function textOf(locator: Locator): Promise<string> {
 }
 
 /** The element's text, or `null` when it is not on screen. */
-export async function optionalText(locator: Locator): Promise<string | null> {
-  return (await locator.count()) ? textOf(locator.first()) : null;
+export function optionalText(locator: Locator): Promise<string | null> {
+  return whileShown(locator, () => textOf(locator.first()));
+}
+
+/**
+ * Reads a part of the page, or `null` when it is not on screen. A part can animate away while it
+ * is being read; the reads inside it would then wait for something that never returns.
+ */
+export async function whileShown<T>(part: Locator, read: () => Promise<T>): Promise<T | null> {
+  if (!(await part.count())) return null;
+  const gone = part.first().waitFor({ state: 'detached' });
+  return Promise.race([read(), gone.then(() => null)]);
 }

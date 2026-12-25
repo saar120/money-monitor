@@ -175,13 +175,24 @@ test.describe('household', () => {
     await expect.poll(async () => (await app.activity.details())?.owner).toBe('Robin Lee');
   });
 
-  test('keeps a person until their accounts are moved', async ({ app, guard, backend }) => {
+  test('keeps a person until their accounts are moved, and their purchases after', async ({
+    app,
+    guard,
+    backend,
+    page,
+  }) => {
     const member2 = async () =>
       (await app.settings.members()).find(({ name }) => name === 'Member 2')?.active;
+    await app.activity.open();
+    await app.activity.openTransaction(COFFEE);
+    await app.activity.edit({ owner: 'Member 2' });
+    await expect.poll(() => app.activity.saveState()).toBe('saved');
+
     await app.settings.open();
     guard.expectFailure(/\/api\/members\/2$/, 409);
+    const refused = page.waitForResponse((response) => response.status() === 409);
     await app.settings.removeMember('Member 2');
-    await expect.poll(() => backend.log()).toMatch(/PATCH|409|./);
+    await refused;
     await app.shell.reload();
     await expect.poll(member2).toBe(true);
 
@@ -196,6 +207,10 @@ test.describe('household', () => {
     await expect.poll(member2).toBe(false);
     await app.shell.reload();
     await expect.poll(member2).toBe(false);
+    expect(await savedTransaction(backend, COFFEE)).toMatchObject({
+      expenseOwnerType: 'member',
+      expenseOwnerMemberId: 2,
+    });
   });
 
   test('decides owners by rule, but never over a choice made by hand', async ({ app, backend }) => {

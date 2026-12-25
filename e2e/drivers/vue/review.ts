@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { ReviewDriver } from '../contract/review.ts';
 import type { ShellDriver } from '../contract/shell.ts';
-import { clean, parseAmount, textOf } from '../text.ts';
+import { clean, parseAmount, textOf, whileShown } from '../text.ts';
 import { choose } from './controls.ts';
 
 export function vueReview(page: Page, shell: ShellDriver): ReviewDriver {
@@ -38,18 +38,21 @@ export function vueReview(page: Page, shell: ShellDriver): ReviewDriver {
       return { waiting, reviewed, skipped };
     },
     async current() {
-      if (!(await card.count())) return null;
-      return {
-        description: await textOf(card.locator('h4 bdi')),
-        amount: parseAmount(await textOf(card.locator('.review-detail-amount'))),
-        reason: await textOf(card.locator('.review-reason')),
-        category: await textOf(category),
-        suggestions: (await card.locator('.review-suggestions button').allInnerTexts()).map(clean),
-        owner: await textOf(owner),
-        effectiveDate: await effectiveDate.inputValue(),
-        included: await included.isChecked(),
-        ready: await confirm.isEnabled(),
-      };
+      return whileShown(card, async () => {
+        return {
+          description: await textOf(card.locator('h4 bdi')),
+          amount: parseAmount(await textOf(card.locator('.review-detail-amount'))),
+          reason: await textOf(card.locator('.review-reason')),
+          category: await textOf(category),
+          suggestions: (await card.locator('.review-suggestions button').allInnerTexts()).map(
+            clean,
+          ),
+          owner: await textOf(owner),
+          effectiveDate: await effectiveDate.inputValue(),
+          included: await included.isChecked(),
+          ready: await confirm.isEnabled(),
+        };
+      });
     },
     select: (description) =>
       review.locator('.review-row-open', { hasText: description }).first().click(),

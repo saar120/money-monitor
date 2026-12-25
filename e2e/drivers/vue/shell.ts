@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Destination, ShellDriver } from '../contract/shell.ts';
 import { addresses, documentDriver } from '../document.ts';
-import { textOf } from '../text.ts';
+import { textOf, whileShown } from '../text.ts';
 
 export function vueShell(page: Page, origin: string): ShellDriver {
   const link = (path: string) => page.locator(`.app-sidebar a.nav-link[href="${path}"]`);
@@ -15,10 +15,11 @@ export function vueShell(page: Page, origin: string): ShellDriver {
     goTo: (destination) => link(addresses[destination]).click(),
     async currentDestination() {
       const current = page.locator('.app-sidebar a[aria-current="page"]');
-      if (!(await current.count())) return null;
-      const path = await current.first().getAttribute('href');
-      const match = Object.entries(addresses).find(([, href]) => href === path);
-      return (match?.[0] as Destination | undefined) ?? null;
+      return whileShown(current, async () => {
+        const path = await current.first().getAttribute('href');
+        const match = Object.entries(addresses).find(([, href]) => href === path);
+        return (match?.[0] as Destination | undefined) ?? null;
+      });
     },
     title: () => textOf(page.locator('main h1').first()),
     busy: () =>

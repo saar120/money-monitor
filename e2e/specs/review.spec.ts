@@ -102,6 +102,10 @@ test.describe('deciding', () => {
   test('works through the whole queue', async ({ app, backend }) => {
     await app.review.open();
     for (let reviewed = 0; reviewed < waiting; reviewed++) {
+      const [next] = await app.review.queue();
+      await expect
+        .poll(async () => (await app.review.current())?.description)
+        .toBe(next!.description);
       if (!(await app.review.current())!.ready) {
         // One arrives without a category, which only the user can give.
         expect((await app.review.current())!.category).toBe('Uncategorized');

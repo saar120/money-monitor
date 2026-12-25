@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { AccountsDriver, SignInDetails } from '../contract/accounts.ts';
 import type { ShellDriver } from '../contract/shell.ts';
-import { clean, optionalText, parseAmount } from '../text.ts';
+import { clean, optionalText, parseAmount, whileShown } from '../text.ts';
 import { choose } from './controls.ts';
 
 const signInLabels: Record<keyof SignInDetails, string> = {
@@ -67,15 +67,16 @@ export function vueAccounts(page: Page, shell: ShellDriver): AccountsDriver {
       await inspector.locator(`h3:text-is("${name}")`).waitFor();
     },
     async details() {
-      if (!(await inspector.count())) return null;
-      const alertDays = field('Alert after days without a sync');
-      return {
-        name: await field('Account name').inputValue(),
-        owner: clean(await member.innerText()),
-        active: await toggle('Active').isChecked(),
-        manualSyncOnly: await toggle('Manual sync only').isChecked(),
-        alertAfterDays: (await alertDays.count()) ? Number(await alertDays.inputValue()) : 0,
-      };
+      return whileShown(inspector, async () => {
+        const alertDays = field('Alert after days without a sync');
+        return {
+          name: await field('Account name').inputValue(),
+          owner: clean(await member.innerText()),
+          active: await toggle('Active').isChecked(),
+          manualSyncOnly: await toggle('Manual sync only').isChecked(),
+          alertAfterDays: (await alertDays.count()) ? Number(await alertDays.inputValue()) : 0,
+        };
+      });
     },
     async edit({ name, owner, active, manualSyncOnly, alertAfterDays }) {
       if (name !== undefined) await field('Account name').fill(name);
@@ -106,17 +107,18 @@ export function vueAccounts(page: Page, shell: ShellDriver): AccountsDriver {
         .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: content });
     },
     async statement() {
-      if (!(await statement.locator('.import-outcomes').count())) return null;
-      const count = async (outcome: string) =>
-        parseAmount(await statement.locator(`.import-outcome.${outcome} strong`).innerText());
-      return {
-        added: await count('new'),
-        linked: await count('matched'),
-        alreadyImported: await count('duplicate'),
-        needsReview: await count('ambiguous'),
-        problems: (await statement.locator('.import-invalid p').allInnerTexts()).map(clean),
-        canImport: await statement.locator('.import-confirm').isEnabled(),
-      };
+      return whileShown(statement.locator('.import-outcomes'), async () => {
+        const count = async (outcome: string) =>
+          parseAmount(await statement.locator(`.import-outcome.${outcome} strong`).innerText());
+        return {
+          added: await count('new'),
+          linked: await count('matched'),
+          alreadyImported: await count('duplicate'),
+          needsReview: await count('ambiguous'),
+          problems: (await statement.locator('.import-invalid p').allInnerTexts()).map(clean),
+          canImport: await statement.locator('.import-confirm').isEnabled(),
+        };
+      });
     },
     statementError: () => optionalText(statement.getByRole('alert')),
     importStatement: () => statement.locator('.import-confirm').click(),

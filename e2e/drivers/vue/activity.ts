@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { ActivityDriver } from '../contract/activity.ts';
 import type { ShellDriver } from '../contract/shell.ts';
-import { clean, optionalText, parseAmount, textOf } from '../text.ts';
+import { clean, optionalText, parseAmount, textOf, whileShown } from '../text.ts';
 import { choose } from './controls.ts';
 
 export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
@@ -103,16 +103,17 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
       await inspector.waitFor();
     },
     async details() {
-      if (!(await inspector.count())) return null;
-      return {
-        description: await textOf(inspector.locator('h3 bdi')),
-        amount: parseAmount(await textOf(inspector.locator('.proto-detail-amount'))),
-        category: await textOf(field('Category').getByRole('combobox')),
-        owner: await textOf(field('Owner').getByRole('combobox')),
-        note: await field('Note').locator('textarea').inputValue(),
-        effectiveDate: await field('Effective date').locator('input').inputValue(),
-        included: (await inspector.getByRole('switch').getAttribute('aria-checked')) === 'true',
-      };
+      return whileShown(inspector, async () => {
+        return {
+          description: await textOf(inspector.locator('h3 bdi')),
+          amount: parseAmount(await textOf(inspector.locator('.proto-detail-amount'))),
+          category: await textOf(field('Category').getByRole('combobox')),
+          owner: await textOf(field('Owner').getByRole('combobox')),
+          note: await field('Note').locator('textarea').inputValue(),
+          effectiveDate: await field('Effective date').locator('input').inputValue(),
+          included: (await inspector.getByRole('switch').getAttribute('aria-checked')) === 'true',
+        };
+      });
     },
     async closeDetails() {
       await inspector.locator('.proto-inspector-head button').click();
