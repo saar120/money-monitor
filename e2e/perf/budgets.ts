@@ -15,8 +15,10 @@ export interface Budget {
 export const BUDGETS = {
   // Initial JS parse/compile on a modest laptop must stay small enough to leave room for data and render.
   firstJsKb: { limit: 170, unit: 'kB', reason: 'Keep initial JS parse fast on modest hardware' },
-  // Any non-chart route chunk should fetch and parse quickly enough to keep first navigation snappy.
-  largestPageKb: { limit: 90, unit: 'kB', reason: 'Keep lazy route chunks light without charts' },
+  // Controls, marks and the page frame: loaded once, before the first page can be used.
+  sharedJsKb: { limit: 90, unit: 'kB', reason: 'Keep the parts all pages wait for light' },
+  // What one page adds to that, without charts, so its first visit stays snappy.
+  largestPageKb: { limit: 40, unit: 'kB', reason: 'Keep every page light on its own' },
   // A small stylesheet keeps render-blocking CSS and style recalculation negligible.
   cssKb: { limit: 20, unit: 'kB', reason: 'Keep render-blocking CSS and style work small' },
   // Opening the app on a developer laptop should feel immediate before attention drifts.

@@ -9,6 +9,8 @@ const BYTES_PER_KB = 1024;
 const STATIC_IMPORT_RE =
   /(?:^|[;}\n])(?:import|export)\s*(?:(?:\*\s*as\s+[\w$]+|\{[^}]*\}|[\w$]+)(?:\s*,\s*(?:\*\s*as\s+[\w$]+|\{[^}]*\}))?\s*from\s*)?["'](\.\/[^"']+\.js)["']/g;
 
+const DYNAMIC_IMPORT_RE = /\bimport\(\s*["'`](\.\/[^"'`]+\.js)["'`]/g;
+
 // Chart libraries are intentionally lazy-loaded and excluded from the non-chart page chunk ceiling.
 const CHART_LIBRARY_RE =
   /\b(echarts|zrender|registerCoordinateSystem|chart\.js|recharts|uplot|lightweight-charts|apexcharts|highcharts)\b/i;
@@ -63,29 +65,36 @@ export function measureBundle(uiDir: string): MeasureResult[] {
   }
   const firstJsBytes = sumSizes(entryJs, gzipBytes);
 
-  // 2. Largest page chunk without charts: largest transitive non-entry, non-chart JS closure.
+  // 2. What opening pages adds, without charts. Code that two or more pages use is downloaded once
+  // for all of them, so it has its own limit and does not count against the page that uses most of it.
   const jsAssets = assetFiles.filter((file) => file.endsWith('.js')).map((f) => join(assetsDir, f));
-  const chartChunks = new Set<string>();
-  for (const filePath of jsAssets) {
-    if (/chart/i.test(basename(filePath)) || CHART_LIBRARY_RE.test(readCode(filePath))) {
-      chartChunks.add(filePath);
+  const isChart = (filePath: string) =>
+    /chart/i.test(basename(filePath)) ||
+    // A page that only names the file of a chart library is not one.
+    CHART_LIBRARY_RE.test(readCode(filePath).replace(/["'`][^"'`]*\.js["'`]/g, ''));
+  const excluded = new Set([...entryJs, ...jsAssets.filter(isChart)]);
+
+  const pages = new Map<string, Set<string>>();
+  for (const filePath of entryJs) {
+    for (const spec of dynamicImports(readCode(filePath))) {
+      const page = resolve(dirname(filePath), spec);
+      if (excluded.has(page)) continue;
+      const closure = new Set<string>();
+      walkStatic(page, closure, excluded);
+      pages.set(page, closure);
     }
   }
+  const uses = new Map<string, number>();
+  for (const closure of pages.values())
+    for (const file of closure) uses.set(file, (uses.get(file) ?? 0) + 1);
 
-  const excluded = new Set([...entryJs, ...chartChunks]);
-  let largestPageBytes = 0;
-  let largestPageName = 'none';
-
-  for (const filePath of jsAssets) {
-    if (excluded.has(filePath)) continue;
-    const closure = new Set<string>();
-    walkStatic(filePath, closure, excluded);
-    const bytes = sumSizes(closure, gzipBytes);
-    if (bytes > largestPageBytes) {
-      largestPageBytes = bytes;
-      largestPageName = basename(filePath);
-    }
-  }
+  const sharedJs = new Set([...uses].filter(([, count]) => count > 1).map(([file]) => file));
+  const [largestPage, largestPageBytes] = [...pages]
+    .map(([page, closure]): [string, number] => [
+      basename(page),
+      sumSizes(new Set([...closure].filter((file) => !sharedJs.has(file))), gzipBytes),
+    ])
+    .reduce((largest, page) => (page[1] > largest[1] ? page : largest), ['none', 0]);
 
   // 3. CSS: all stylesheets in the build (covers both Tailwind's single file and Vue's per-page CSS).
   const cssFiles = new Set<string>();
@@ -107,11 +116,18 @@ export function measureBundle(uiDir: string): MeasureResult[] {
       `${entryJs.size} file(s)`,
     ),
     checkFixed(
+      'bundle:shared',
+      'Bundle: shared by pages (gzip)',
+      sumSizes(sharedJs, gzipBytes) / BYTES_PER_KB,
+      'sharedJsKb',
+      `${sharedJs.size} file(s)`,
+    ),
+    checkFixed(
       'bundle:largest-page',
-      'Bundle: largest page, no charts (gzip)',
+      'Bundle: largest page alone (gzip)',
       largestPageBytes / BYTES_PER_KB,
       'largestPageKb',
-      largestPageName,
+      largestPage,
     ),
     checkFixed(
       'bundle:css',
@@ -121,6 +137,10 @@ export function measureBundle(uiDir: string): MeasureResult[] {
       `${cssFiles.size} file(s)`,
     ),
   ];
+}
+
+function dynamicImports(code: string): string[] {
+  return [...code.matchAll(DYNAMIC_IMPORT_RE)].map((match) => match[1]!);
 }
 
 function staticImports(code: string): string[] {

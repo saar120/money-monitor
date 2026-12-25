@@ -50,7 +50,7 @@ npm run perf -- --shell       # also measure cold Electron start (needs npm run 
 
 What each number means:
 
-- **Bundle (gzip)**: first JS is `index.html` entry scripts plus all static JS imports; largest page is the biggest non-entry, non-chart JS closure; CSS is all stylesheets in the build.
+- **Bundle (gzip)**: first JS is `index.html` entry scripts plus all static JS imports; shared by pages is the lazy JS that two or more pages use, without charts; largest page alone is what the heaviest page adds to that; CSS is all stylesheets in the build.
 - **Cold start to usable**: fresh context with cache disabled, from navigation start until Activity shows rows and the main thread is free to answer a click (normal CPU and 4x throttled).
 - **Page change**: click in sidebar navigation until the destination paints its content, measured on the first visit (no data yet; the page before it has been still for half a second, as when someone reads it) and on a return visit, at normal CPU and 4x throttled.
 - **Input latency**: Event Timing (`PerformanceObserver` type `event`, `durationThreshold: 16`) from input to next paint on a four-page (~240-row) Activity list for search typing, opening details, ticking a row, and opening a row category select, at normal CPU and 4x throttled.
