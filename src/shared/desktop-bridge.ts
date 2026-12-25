@@ -16,7 +16,7 @@ export interface Appearance {
   dark: boolean;
   /** System accent colour as `#rrggbb`. */
   accent: string;
-  /** The saved choice, so the page has its direction before the first paint. */
+  /** The saved choice. For `system`, the page follows `navigator.language`. */
   language: LanguageChoice;
 }
 

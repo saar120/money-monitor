@@ -1,7 +1,11 @@
 import type {
-  MobileAccessRuntimeState,
-  MobileAccessRuntimeStatus,
-} from './mobile-access-runtime.js';
+  MobileAccessControlError,
+  MobileAccessControlSnapshot,
+  MobileAccessPairingActionResult,
+  MobileAccessPairingCreationResult,
+  MobileAccessPublicDevice,
+} from '../../dist/shared/desktop-bridge.js';
+import type { MobileAccessRuntimeState } from './mobile-access-runtime.js';
 
 const PAIRING_STATUSES = new Set([
   'awaiting_request',
@@ -27,13 +31,6 @@ const PAIRING_ACTION_STATUSES = new Set([
   'approval_required',
   'claim_in_progress',
 ]);
-
-export type MobileAccessControlError =
-  | 'invalid_request'
-  | 'settings_write_failed'
-  | 'pairing_unavailable'
-  | 'pairing_operation_failed'
-  | 'device_operation_failed';
 
 export interface MobileAccessRuntimeControl {
   start(enabled: boolean): Promise<MobileAccessRuntimeState>;
@@ -76,17 +73,6 @@ export interface MobileAccessPairingManager {
   reject(pairingId: string): { status: string };
 }
 
-export interface MobileAccessPublicDevice {
-  id: string;
-  name: string;
-  capabilities: string[];
-  protocolVersion: number;
-  tokenVersion: number;
-  createdAt: string;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-}
-
 export interface MobileAccessRegistryDevice extends MobileAccessPublicDevice {
   expiresAt: string | null;
 }
@@ -95,32 +81,6 @@ export interface MobileAccessDeviceRegistry {
   list(): MobileAccessRegistryDevice[];
   revoke(deviceId: string): boolean;
 }
-
-export interface MobileAccessControlSnapshot {
-  enabled: boolean;
-  transport: {
-    status: MobileAccessRuntimeStatus;
-    diagnostic: string;
-    publicUrl?: string;
-  };
-  pairingAvailable: boolean;
-  pendingRequests: Array<{
-    pairingId: string;
-    status: string;
-    deviceName?: string;
-    createdAt: string;
-    expiresAt: string;
-  }>;
-  devices: MobileAccessPublicDevice[];
-  lastActionError?: MobileAccessControlError;
-}
-
-export type MobileAccessPairingCreationResult =
-  | { status: 'created'; encodedPayload: string; expiresAt: string }
-  | { status: 'unavailable'; reason: MobileAccessControlError };
-
-export type MobileAccessPairingActionResult =
-  { status: string } | { status: 'operation_failed'; reason: MobileAccessControlError };
 
 export interface MobileAccessControlOptions {
   runtime: MobileAccessRuntimeControl;

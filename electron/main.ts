@@ -1,4 +1,3 @@
-import type { UpdateSnapshot } from './update-state.js';
 import {
   app,
   BrowserWindow,
@@ -10,11 +9,10 @@ import {
   powerMonitor,
   powerSaveBlocker,
   safeStorage,
+  screen,
   shell,
-  systemPreferences,
   Tray,
 } from 'electron';
-import type { BrowserWindowConstructorOptions } from 'electron';
 import pkg from 'electron-updater';
 const { autoUpdater } = pkg;
 import { randomBytes } from 'node:crypto';
@@ -24,16 +22,26 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { NodeExecFileAdapter } from './mobile-access/exec-file-adapter.js';
-import {
-  MobileAccessControl,
-  type MobileAccessControlSnapshot,
-} from './mobile-access/mobile-access-control.js';
+import type {
+  AppCommand,
+  MobileAccessControlSnapshot,
+  UpdateSnapshot,
+} from '../dist/shared/desktop-bridge.js';
+import { createAppearance } from './appearance.js';
+import { resolveDesktopUi } from './desktop-ui.js';
+import { menuLabels } from './menu-labels.js';
+import { applicationMenu } from './menu-template.js';
+import { MobileAccessControl } from './mobile-access/mobile-access-control.js';
 import { MobileAccessRuntime } from './mobile-access/mobile-access-runtime.js';
 import { FileServeOwnershipStore } from './mobile-access/serve-ownership-store.js';
 import { resolveTailscaleExecutable } from './mobile-access/tailscale-executable.js';
 import { TailscaleServeCoordinator } from './mobile-access/tailscale-serve-coordinator.js';
+import { attachTextMenu, registerNativeShell } from './native-shell.js';
 import { startDesktopServer } from './security/desktop-server-bind-policy.js';
 import { isTrustedRendererURL, safeExternalURL } from './security/trusted-renderer.js';
+import { parsePreferences } from './shell-input.js';
+import { titleBarOverlay, windowBackground, windowChrome } from './window-chrome.js';
+import { MIN_SIZE, readWindowState, restoreWindow, trackWindowState } from './window-state.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -47,6 +55,18 @@ const isWin = process.platform === 'win32';
 // Electron caches the path on first access.  The package.json "name" is
 // "money-monitor" but we want the userData dir to be "Money Monitor".
 app.name = 'Money Monitor';
+
+// One running app per data directory, so an isolated test run never meets the installed app.
+// `exit` stops here; after `quit` the rest of this module would still open the database.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
+if (isWin) {
+  // Must equal the appId in package.json, which the installer puts on the Start menu shortcut.
+  // Without a match, Windows drops notifications and splits the taskbar icon.
+  app.setAppUserModelId(app.isPackaged ? 'com.money-monitor.app' : process.execPath);
+  // Translated x64 apps can stall before showing a window with virtual GPU drivers.
+  if (app.runningUnderARM64Translation) app.disableHardwareAcceleration();
+}
 
 // ── Fix PATH for packaged macOS apps (Finder/Spotlight launch with minimal PATH) ─
 if (isMac && !process.env.PATH?.includes('/usr/local/bin')) {
@@ -69,20 +89,25 @@ process.env.MONEY_MONITOR_DATA_DIR = dataDir;
 const authToken = randomBytes(32).toString('hex');
 process.env.API_TOKEN = authToken;
 
-// ── Expose app version for preload ───────────────────────────────────────────
-process.env.MM_APP_VERSION = app.getVersion();
+// ── 3. UI, theme and language, known before the window opens ────────────────
+const desktopUi = resolveDesktopUi({
+  appRoot: join(__dirname, '..'),
+  isPackaged: app.isPackaged,
+  override: process.env.MM_DESKTOP_UI,
+});
+const preferences = parsePreferences(readTextFile(join(dataDir, 'config.json')));
+let appearance: ReturnType<typeof createAppearance> | null = null;
+const windowStateFile = join(dataDir, 'window-state.json');
 
-// ── 3. Get system accent color ───────────────────────────────────────────────
-function getAccentColor(): string {
-  if (isMac || isWin) {
-    try {
-      const hex = systemPreferences.getAccentColor();
-      return `#${hex.slice(0, 6)}`;
-    } catch {
-      // Fall through to default
-    }
+/** Automated runs set this so no window appears on the developer's screen. */
+const isHiddenRun = process.env.MM_SHELL_HIDDEN === '1';
+
+function readTextFile(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
   }
-  return nativeTheme.shouldUseDarkColors ? '#0A84FF' : '#007AFF';
 }
 
 function updateDockIcon(): void {
@@ -93,80 +118,29 @@ function updateDockIcon(): void {
   if (!icon.isEmpty()) app.dock.setIcon(icon);
 }
 
-// ── 5. Native menu (platform-aware) ─────────────────────────────────────────
-function buildMenu() {
-  const template: Electron.MenuItemConstructorOptions[] = [];
+// ── 5. Menus ────────────────────────────────────────────────────────────────
+function currentLabels() {
+  return menuLabels(preferences.language, app.getLocale());
+}
 
-  // macOS gets the app-name submenu with hide/quit actions
-  if (isMac) {
-    template.push({
-      label: app.name,
-      submenu: [
-        { role: 'about' },
-        { type: 'separator' },
-        {
-          label: 'Settings…',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            mainWindow?.show();
-            mainWindow?.webContents.send('open-settings');
-          },
-        },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    });
-  }
-
-  template.push(
-    {
-      label: 'File',
-      submenu: isMac ? [{ role: 'close' }] : [{ role: 'quit' }],
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    {
-      label: 'View',
-      submenu: [
-        // Only expose dev tools in development builds
-        ...(app.isPackaged
-          ? []
-          : [
-              { role: 'reload' as const },
-              { role: 'forceReload' as const },
-              { role: 'toggleDevTools' as const },
-              { type: 'separator' as const },
-            ]),
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
-      ],
-    },
-    {
-      label: 'Window',
-      submenu: isMac
-        ? [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }]
-        : [{ role: 'minimize' }, { role: 'close' }],
-    },
-  );
-
+function buildMenus(): void {
+  const labels = currentLabels();
+  const template = applicationMenu({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    appCommands: desktopUi.isReact,
+    labels,
+    send: sendCommand,
+  });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: labels.open, click: showMainWindow },
+      { label: labels.syncAccounts, click: syncAccounts },
+      { type: 'separator' },
+      { label: isMac ? labels.quit : labels.exit, click: () => app.quit() },
+    ]),
+  );
 }
 
 // ── 6. Prevent macOS App Nap from suspending background work ─────────────────
@@ -181,6 +155,24 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let mobileAccessControl: MobileAccessControl | null = null;
 let trustedRendererOrigin: string | null = null;
+let serverPort: number | null = null;
+let flushWindowState: () => Promise<void> = async () => {};
+
+function showMainWindow(): void {
+  if (!mainWindow) {
+    if (serverPort !== null) createWindow(serverPort);
+    return;
+  }
+  if (isHiddenRun) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function sendCommand(command: AppCommand): void {
+  showMainWindow();
+  mainWindow?.webContents.send('shell:command', command);
+}
 
 function assertTrustedRenderer(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): void {
   const senderURL = event.senderFrame?.url ?? event.sender.getURL();
@@ -403,13 +395,37 @@ async function startMobileAccessIfEnabled(): Promise<void> {
   }
 }
 
-function sendAccentColor() {
-  if (!mainWindow) return;
-  const color = getAccentColor();
-  mainWindow.webContents.executeJavaScript(
-    `document.documentElement.style.setProperty('--system-accent', '${color}')`,
-  );
+/** Repaints the native parts of the window and tells the page. */
+function broadcastAppearance(): void {
+  updateDockIcon();
+  if (!appearance || !mainWindow) return;
+  const current = appearance.current();
+  mainWindow.setBackgroundColor(windowBackground(process.platform, current.dark));
+  if (!isMac && desktopUi.isReact) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
+  mainWindow.webContents.send('shell:appearance', current);
 }
+
+async function savePreference(settings: { APP_THEME: string } | { APP_LANGUAGE: string }) {
+  const { saveConfigFile } = await import('../dist/config.js');
+  saveConfigFile({ ...settings });
+}
+
+registerNativeShell({
+  getWindow: () => mainWindow,
+  assertTrusted: assertTrustedRenderer,
+  showWindow: showMainWindow,
+  sendCommand,
+  async setTheme(theme) {
+    appearance?.setTheme(theme);
+    await savePreference({ APP_THEME: theme });
+  },
+  async setLanguage(language) {
+    preferences.language = language;
+    buildMenus();
+    broadcastAppearance();
+    await savePreference({ APP_LANGUAGE: language });
+  },
+});
 
 ipcMain.on('renderer:bootstrap', (event) => {
   try {
@@ -419,6 +435,7 @@ ipcMain.on('renderer:bootstrap', (event) => {
       token: authToken,
       version: app.getVersion(),
       dataPath: dataDir,
+      appearance: appearance?.current(),
     };
   } catch {
     event.returnValue = null;
@@ -426,13 +443,24 @@ ipcMain.on('renderer:bootstrap', (event) => {
 });
 
 function createWindow(port: number) {
-  const windowOptions: BrowserWindowConstructorOptions = {
-    show: false, // prevent white flash — show only after ready-to-show
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 520,
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id);
+  const restored = restoreWindow(readWindowState(windowStateFile), [
+    primary.workArea,
+    ...others.map((display) => display.workArea),
+  ]);
+
+  mainWindow = new BrowserWindow({
+    show: false, // shown on ready-to-show, when there is something to see
+    ...restored.bounds,
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
     icon: join(__dirname, 'icons', isWin ? 'icon.ico' : 'icon-256.png'),
+    ...windowChrome({
+      platform: process.platform,
+      dark: appearance?.current().dark ?? nativeTheme.shouldUseDarkColors,
+      customTitleBar: desktopUi.isReact,
+    }),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -441,42 +469,26 @@ function createWindow(port: number) {
       backgroundThrottling: false,
       spellcheck: true,
     },
-  };
-
-  // macOS-specific window chrome
-  if (isMac) {
-    windowOptions.titleBarStyle = 'hiddenInset';
-    windowOptions.trafficLightPosition = { x: 20, y: 19 };
-    windowOptions.vibrancy = 'under-window';
-    windowOptions.visualEffectState = 'followWindow';
-    windowOptions.backgroundColor = '#00000000';
-    windowOptions.acceptFirstMouse = true; // respond to first click on unfocused window
-  } else {
-    // Windows/Linux: set background to match theme to prevent white flash
-    // and provide correct backdrop for glass compositing in dark mode
-    windowOptions.backgroundColor = nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ffffff';
-    windowOptions.autoHideMenuBar = true;
-  }
-
-  mainWindow = new BrowserWindow(windowOptions);
+  });
+  flushWindowState = trackWindowState(mainWindow, windowStateFile);
+  attachTextMenu(mainWindow, currentLabels);
   mainWindow.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
   );
   mainWindow.webContents.session.setPermissionCheckHandler(() => false);
 
-  // Show window only after content is painted (prevents white flash on startup)
   mainWindow.once('ready-to-show', () => {
+    if (isHiddenRun) return;
+    if (restored.maximized) mainWindow?.maximize();
     mainWindow?.show();
   });
 
   const appOrigin = `http://localhost:${port}`;
   trustedRendererOrigin = appOrigin;
-  process.env.MM_RENDERER_ORIGIN = appOrigin;
   mainWindow.loadURL(appOrigin);
 
-  // Send accent color once the page is ready; keep user zoom preferences.
+  // Keep user zoom preferences.
   mainWindow.webContents.on('did-finish-load', () => {
-    sendAccentColor();
     mainWindow?.webContents.setVisualZoomLevelLimits(1, 3);
   });
 
@@ -499,17 +511,9 @@ function createWindow(port: number) {
     return { action: 'deny' };
   });
 
-  // Track focus/blur for UI desaturation
-  mainWindow.on('focus', () => {
-    mainWindow?.webContents.executeJavaScript(
-      `document.documentElement.classList.remove('window-blurred')`,
-    );
-  });
-  mainWindow.on('blur', () => {
-    mainWindow?.webContents.executeJavaScript(
-      `document.documentElement.classList.add('window-blurred')`,
-    );
-  });
+  // The preload turns this into the `window-blurred` class.
+  mainWindow.on('focus', () => mainWindow?.webContents.send('shell:focus', true));
+  mainWindow.on('blur', () => mainWindow?.webContents.send('shell:focus', false));
 
   // Hide to tray instead of closing when the user clicks X
   mainWindow.on('close', (e) => {
@@ -521,12 +525,18 @@ function createWindow(port: number) {
 
   mainWindow.on('closed', () => {
     trustedRendererOrigin = null;
-    delete process.env.MM_RENDERER_ORIGIN;
     mainWindow = null;
   });
 }
 
-function createTray(port: number) {
+function syncAccounts(): void {
+  fetch(`http://localhost:${serverPort}/api/scrape/all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+  }).catch((err) => console.error('[Tray] Scrape request failed:', err));
+}
+
+function createTray() {
   let icon: Electron.NativeImage;
   if (isMac) {
     // Electron auto-detects 'Template' in filename and picks up @2x for retina
@@ -540,38 +550,8 @@ function createTray(port: number) {
   tray = new Tray(icon);
   tray.setToolTip('Money Monitor');
 
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Open Money Monitor',
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        } else {
-          createWindow(port);
-        }
-      },
-    },
-    {
-      label: 'Sync accounts now',
-      click: () => {
-        fetch(`http://localhost:${port}/api/scrape/all`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${authToken}` },
-        }).catch((err) => console.error('[Tray] Scrape request failed:', err));
-      },
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
-    },
-  ]);
-
-  tray.setContextMenu(contextMenu);
+  // On Windows and Linux a click opens the app; the menu is on the right button.
+  if (!isMac) tray.on('click', showMainWindow);
 }
 
 // ── Auto-updater ────────────────────────────────────────────────────────────
@@ -844,7 +824,13 @@ app.whenReady().then(async () => {
       iconPath: join(__dirname, 'icons', 'icon-512.png'),
     });
 
-    buildMenu();
+    if (isHiddenRun) app.dock?.hide();
+    appearance = createAppearance({
+      preferences,
+      ownsTheme: desktopUi.isReact,
+      onChange: broadcastAppearance,
+    });
+    buildMenus();
 
     // ── Register OS-level safe storage for secrets ────────────────────────────
     // safeStorage uses macOS Keychain, Windows DPAPI, or Linux libsecret to
@@ -872,8 +858,11 @@ app.whenReady().then(async () => {
 
     // Start server import
     const { createServer } = await import('../dist/server.js');
-    const { start, shutdown, onResume } = await createServer();
+    const { start, shutdown, onResume } = await createServer({
+      dashboardDir: desktopUi.dir,
+    });
     const port = await startDesktopServer(start);
+    serverPort = port;
 
     console.log(`[Electron] Server started on port ${port}`);
 
@@ -882,27 +871,16 @@ app.whenReady().then(async () => {
     await startMobileAccessIfEnabled();
 
     createWindow(port);
-    createTray(port);
+    createTray();
+    buildMenus();
 
     // Check for updates (only in packaged builds)
     if (app.isPackaged) {
       setupAutoUpdater();
     }
 
-    // Re-send accent color when system preferences change
-    nativeTheme.on('updated', () => {
-      sendAccentColor();
-      updateDockIcon();
-    });
-
-    app.on('activate', () => {
-      if (mainWindow) {
-        mainWindow.show();
-        mainWindow.focus();
-      } else {
-        createWindow(port);
-      }
-    });
+    app.on('activate', showMainWindow);
+    app.on('second-instance', showMainWindow);
 
     // After system sleep, node-cron timers may have drifted, the Telegram
     // polling connection will have dropped, and SSE streams will be stale.
@@ -928,7 +906,11 @@ app.whenReady().then(async () => {
       (async () => {
         const deadline = setTimeout(() => app.exit(1), 30_000);
         try {
-          const results = await Promise.allSettled([mobileAccessControl?.shutdown(), shutdown()]);
+          const results = await Promise.allSettled([
+            mobileAccessControl?.shutdown(),
+            shutdown(),
+            flushWindowState(),
+          ]);
           const failures = results.filter((result) => result.status === 'rejected');
           if (failures.length)
             throw new AggregateError(
