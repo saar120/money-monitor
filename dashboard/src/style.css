@@ -22,6 +22,7 @@
   --type-body: 14px;
   --type-section: 16px;
   --type-title: 26px;
+  --type-figure: 34px;
   --space-section: 32px;
   --bg-primary: #f4f6fa;
   --surface: #ffffff;
@@ -887,11 +888,6 @@ html[dir='rtl'] .lucide-arrow-left {
 .category-ledger-row:hover {
   background: var(--bg-secondary);
 }
-.category-dot {
-  flex: 0 0 13px;
-  height: 13px;
-  border-radius: 4px;
-}
 .category-row-content {
   display: flex;
   flex: 1;
@@ -1354,13 +1350,6 @@ html[dir='rtl'] .lucide-arrow-left {
   border-radius: 15px;
   background: var(--bg-secondary);
 }
-.category-detail-mark {
-  align-self: start;
-  width: 14px;
-  height: 14px;
-  margin-top: 5px;
-  border-radius: 4px;
-}
 .category-detail-hero > div {
   display: flex;
   flex: 1;
@@ -1455,7 +1444,7 @@ html[dir='rtl'] .lucide-arrow-left {
 }
 .category-merchant-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 2px 8px;
   min-height: 60px;
   padding: 11px 14px;
@@ -1463,6 +1452,10 @@ html[dir='rtl'] .lucide-arrow-left {
 }
 .category-merchant-row + .category-merchant-row {
   border-top: 1px solid var(--separator);
+}
+.category-merchant-row > .merchant-mark {
+  grid-row: 1 / 3;
+  align-self: center;
 }
 .category-merchant-row > bdi {
   overflow: hidden;
@@ -1473,11 +1466,12 @@ html[dir='rtl'] .lucide-arrow-left {
 }
 .category-merchant-row > small {
   grid-row: 2;
+  grid-column: 2;
   color: var(--text-secondary);
   font-size: 11px;
 }
 .category-merchant-row > strong {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1 / 3;
   align-self: center;
   font-size: 12px;
@@ -2406,23 +2400,9 @@ html[dir='rtl'] .lucide-arrow-left {
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.subscription-totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px 56px;
-  padding-block: 4px 28px;
-  border-bottom: 1px solid var(--separator);
-}
-.subscription-total {
-  background: transparent;
-}
 .nav-link:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
-}
-.subscriptions-ledger thead {
-  background: var(--surface-muted);
-  border-bottom: 1px solid var(--separator);
 }
 .networth-hero {
   border: 0 !important;
@@ -2642,12 +2622,6 @@ html[dir='rtl'] .lucide-arrow-left {
   align-items: center;
   gap: 12px;
   min-width: 0;
-}
-.category-list-name i {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-  border-radius: 50%;
 }
 .category-list-name span {
   min-width: 0;

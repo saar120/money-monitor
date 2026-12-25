@@ -1,4 +1,4 @@
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme } from 'react-native';
 
 const light = {
   background: '#F3F3EE',
@@ -22,6 +22,7 @@ const light = {
   chart: '#386C8C',
   chartComparison: '#7B857C',
   chartRaised: '#285F9B',
+  chartSecondary: '#A6BFD9',
   glass: 'rgba(243, 243, 238, 0.78)',
   glassBorder: 'rgba(253, 253, 251, 0.96)',
   glassHighlight: 'rgba(255, 255, 255, 0.72)',
@@ -51,6 +52,7 @@ const dark = {
   chart: '#A3C2DC',
   chartComparison: '#8B9988',
   chartRaised: '#A9C9EF',
+  chartSecondary: '#506E8E',
   glass: 'rgba(44, 52, 46, 0.78)',
   glassBorder: 'rgba(241, 243, 236, 0.24)',
   glassHighlight: 'rgba(241, 243, 236, 0.18)',
@@ -77,32 +79,25 @@ export function chartColors(isDark: boolean) {
       };
 }
 
-const categoryMarks = {
-  light: {
-    Dining: '#D8E9DE',
-    Income: '#D4E7E0',
-    Health: '#E9DED7',
-    Subscriptions: '#E1DDEA',
-    Groceries: '#EFE1D2',
-    Transfer: '#D9E4EB',
-    Transport: '#D7E4EE',
-    Housing: '#E6DFD2',
-    Travel: '#DCE5DC',
+/** Shared by every screen: one large figure, quiet labels, and one white surface for the chart. */
+export const layout = StyleSheet.create({
+  figureLabel: { fontSize: 14, lineHeight: 20 },
+  figure: {
+    marginTop: 2,
+    fontSize: 38,
+    lineHeight: 45,
+    fontWeight: '700',
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
   },
-  dark: {
-    Dining: '#24473E',
-    Income: '#21445A',
-    Health: '#50352F',
-    Subscriptions: '#403951',
-    Groceries: '#4B3C2E',
-    Transfer: '#263E50',
-    Transport: '#264359',
-    Housing: '#463F32',
-    Travel: '#30483B',
+  sectionTitle: {
+    marginTop: 36,
+    marginBottom: 8,
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '700',
+    letterSpacing: -0.35,
   },
-} as const;
-
-export function categoryMarkColor(category: string, isDark: boolean, fallback: string): string {
-  const colors: Partial<Record<string, string>> = isDark ? categoryMarks.dark : categoryMarks.light;
-  return colors[category] ?? fallback;
-}
+  surface: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
+  track: { marginTop: 6, height: 4, borderRadius: 2, overflow: 'hidden' },
+});

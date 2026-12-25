@@ -2,6 +2,8 @@
 import { categoryMotionName } from '@/lib/cardMotion';
 import AnimatedAmount from './AnimatedAmount.vue';
 import { computed, onMounted, ref, watch, onScopeDispose } from 'vue';
+import CategoryMark from './CategoryMark.vue';
+import MerchantMark from './MerchantMark.vue';
 import MonthControl from './MonthControl.vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next';
@@ -138,6 +140,13 @@ const merchantLink = (name: string) => ({
   path: `/explore/merchant/${encodeURIComponent(name)}`,
   query: { month: month.value, category: categoryName.value },
 });
+
+function shortDate(date: string) {
+  return new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString(
+    language.value === 'he' ? 'he-IL' : 'en-US',
+    { month: 'short', day: 'numeric' },
+  );
+}
 </script>
 
 <template>
@@ -159,10 +168,7 @@ const merchantLink = (name: string) => ({
         class="category-detail-hero"
         :style="{ viewTransitionName: categoryMotionName(categoryName) }"
       >
-        <span
-          class="category-detail-mark"
-          :style="{ background: category?.color ?? 'var(--accent)' }"
-        />
+        <CategoryMark :name="categoryName" :color="category?.color" />
         <div>
           <span>{{ t('netCategorySpending') }}</span
           ><strong><span v-if="loading">—</span><AnimatedAmount v-else :value="current" /></strong>
@@ -231,7 +237,7 @@ const merchantLink = (name: string) => ({
               >{{ t('all') }} {{ transactions.length }} <ArrowRight :size="15"
             /></RouterLink>
           </div>
-          <div class="workspace-surface ledger-list">
+          <div class="workspace-surface ledger-list merchant-transactions">
             <RouterLink
               v-for="item in transactions.slice(0, 8)"
               :key="item.id"
@@ -241,8 +247,12 @@ const merchantLink = (name: string) => ({
               }"
               class="explore-row"
             >
+              <MerchantMark :description="item.description" />
               <span class="explore-row-title"
                 ><bdi dir="auto">{{ item.description }}</bdi></span
+              >
+              <small
+                ><bdi dir="ltr">{{ shortDate(item.reportingDate) }}</bdi></small
               >
               <strong :class="item.chargedAmount > 0 ? 'is-positive' : ''"
                 >{{ item.chargedAmount > 0 ? '+' : ''
@@ -264,6 +274,7 @@ const merchantLink = (name: string) => ({
               :to="merchantLink(item.name)"
               class="category-merchant-row"
             >
+              <MerchantMark :description="item.name" />
               <bdi dir="auto">{{ item.name }}</bdi
               ><small>{{ item.count }} {{ t('charges') }}</small>
               <strong>{{ item.total < 0 ? '−' : '' }}{{ formatCurrency(item.total) }}</strong>

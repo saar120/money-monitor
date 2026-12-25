@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatCurrency } from '@/lib/format';
-const props = defineProps<{ value: number; animate?: boolean }>();
-const characters = computed(() =>
-  `${props.value < 0 ? '−' : ''}${formatCurrency(props.value)}`.split(''),
+import { formatAmount, formatCurrency } from '@/lib/format';
+const props = defineProps<{ value: number; currency?: string; animate?: boolean }>();
+const formatted = computed(
+  () =>
+    `${props.value < 0 ? '−' : ''}${props.currency ? formatAmount(props.value, props.currency) : formatCurrency(props.value)}`,
 );
+const characters = computed(() => formatted.value.split(''));
 </script>
 <template>
-  <span
-    class="rolling-amount"
-    dir="ltr"
-    :aria-label="`${value < 0 ? '−' : ''}${formatCurrency(value)}`"
-  >
+  <span class="rolling-amount" dir="ltr" :aria-label="formatted">
     <span
       v-for="(character, index) in characters"
       :key="characters.length - index"

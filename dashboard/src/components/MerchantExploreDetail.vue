@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, onScopeDispose } from 'vue';
+import MerchantMark from './MerchantMark.vue';
 import MonthControl from './MonthControl.vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next';
@@ -123,7 +124,8 @@ const activityLink = (transaction: Transaction) => ({
     >
     <Teleport to="#toolbar-actions"><MonthControl v-model="month" /></Teleport>
     <div class="home-head">
-      <div>
+      <div class="flex items-center gap-3">
+        <MerchantMark :description="name" />
         <h1 dir="auto">{{ name }}</h1>
       </div>
     </div>
@@ -154,6 +156,7 @@ const activityLink = (transaction: Transaction) => ({
           :to="activityLink(item)"
           class="explore-row"
         >
+          <MerchantMark :description="item.description" />
           <span class="explore-row-title"
             ><bdi dir="auto">{{ item.description }}</bdi></span
           >

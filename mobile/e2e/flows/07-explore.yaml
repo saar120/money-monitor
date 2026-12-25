@@ -136,7 +136,15 @@ name: Explore cards open month-aware drill-downs
     id: explore-card-recurring
 - assertVisible:
     id: recurring-payments-screen
-- assertVisible: 'No subscriptions or services found yet'
+- assertVisible: 'Remaining this month'
+- tapOn:
+    id: calendar-next
+- assertVisible: 'Due in October'
+- tapOn:
+    id: calendar-previous
+- assertVisible: 'Remaining this month'
+- tapOn:
+    id: calendar-day-2026-09-18
 - stopApp
 - launchApp:
     arguments:

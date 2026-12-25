@@ -24,7 +24,7 @@ Money Monitor for iPhone is a thin, private client of the Mac app. The Mac remai
 
 - **Home** gives a five-second view of spending, income, pace, budgets, and attention items. Tap spending, income, or net cash flow to inspect the included transactions through the selected reporting date without replacing your Activity search.
 - **Activity** offers shortcuts for this month, pending transactions, expenses, and credits. Remove individual filters above the list or clear the search and filters together.
-- **Explore** ranks categories by spending or the magnitude of their change from the previous month. Tap a category to see its history, merchants, and transactions for the selected month. Explore also covers cash flow, subscriptions, budgets, and net worth.
+- **Explore** ranks categories by spending or the magnitude of their change from the previous month. Tap a category to see its history, merchants, and transactions for the selected month. Explore also covers cash flow, subscriptions, budgets, and net worth. Subscriptions shows charged and expected payments on a calendar whose pages turn by month (`src/SubscriptionCalendar.tsx`, `src/PageTurn.tsx`); it needs a Mac version that sends charge dates and falls back to the list without them. The turn uses `makeImageFromView`, which Skia 3 removes.
 - **Advisor** offers editable questions in new chats, streams Mac-generated replies and charts, and searches past chats by title. Scroll up to pause automatic scrolling and use the down arrow to return to the latest message.
 - `MoneyDataProvider` owns pairing state, shared overview data, fixture selection, and invalidation after review actions. Feature screens call typed API helpers directly; there is no app-wide state framework or client-side financial calculation layer.
 
@@ -38,6 +38,7 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 
 - Use semantic roles from `src/theme.ts`; do not add screen-local canvas or surface colors.
 - Follow the desktop's soft neutrals and slate blue for interaction or chart focus. Green, amber, and red are reserved for financial or operational meaning. Use `onAccent` for labels and icons on filled accent buttons in both appearances.
+- Build screens from `ListRow` (mark, name, quiet line, amount), `MerchantMark`, `CategoryMark`, and the `layout` styles in `src/theme.ts` (leading figure, section title, chart surface). Part rows and sections with space, not hairlines. The rules are in [The shape of a page](../docs/design-language.md#the-shape-of-a-page).
 - Give charts labeled series, distinguish comparisons with a dashed line, and keep the spending total visually stronger than the chart container.
 - Keep one leading financial statement per viewport, align monetary values, and use tabular numerals.
 - Prefer native navigation, sheets, controls, Dynamic Type, VoiceOver semantics, and 44-point targets.

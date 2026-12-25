@@ -12,7 +12,7 @@ import { ConnectionState } from '@/ConnectionState';
 import { GlassSegmentedControl } from '@/GlassSegmentedControl';
 import { useMoneyData } from '@/MoneyData';
 import { formatMoney, formatUnsignedMoney } from '@/money';
-import { chartColors, useAppColors } from '@/theme';
+import { chartColors, useAppColors, layout } from '@/theme';
 
 const worthKeys: 'total'[] = ['total'];
 const worthPadding = { left: 4, right: 4, top: 10, bottom: 4 };
@@ -62,14 +62,14 @@ export default function NetWorthScreen() {
       contentInsetAdjustmentBehavior="automatic"
       testID="net-worth-detail"
     >
+      <Text style={[layout.figureLabel, { color: colors.secondary }]} testID="net-worth-live-date">
+        {inspectedDate}
+      </Text>
       <RollingAmount
-        style={[styles.amount, { color: colors.text }]}
+        style={[layout.figure, { color: colors.text }]}
         value={formatUnsignedMoney(inspected?.total ?? home.netWorth, home.currencyCode)}
         testID="net-worth-live-amount"
       />
-      <Text style={[styles.label, { color: colors.secondary }]} testID="net-worth-live-date">
-        {inspectedDate}
-      </Text>
       {home.netWorthChange !== null ? (
         <Text
           allowFontScaling={false}
@@ -99,103 +99,111 @@ export default function NetWorthScreen() {
         />
       </View>
       <View
-        style={styles.chart}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => {
-          const index = selectedIndex < 0 ? history.length - 1 : selectedIndex;
-          if (history.length)
-            selectIndex(
-              Math.max(
-                0,
-                Math.min(
-                  history.length - 1,
-                  index + (event.nativeEvent.actionName === 'increment' ? 1 : -1),
-                ),
-              ),
-            );
-        }}
-        testID="net-worth-scrubber"
-        accessibilityLabel={`${inspectedDate}, ${t('netWorthHistoryEnding', {
-          amount: formatUnsignedMoney(inspected?.total ?? home.netWorth, home.currencyCode),
-        })}`}
+        style={[
+          layout.surface,
+          styles.chartSurface,
+          { backgroundColor: colors.surface, borderColor: colors.separator },
+        ]}
       >
-        {history.length > 1 ? (
-          <CartesianChart
-            chartPressState={state}
-            chartPressConfig={worthPress}
-            data={history}
-            xKey="index"
-            yKeys={worthKeys}
-            domainPadding={worthDomainPadding}
-            padding={worthPadding}
-          >
-            {({ points, chartBounds }) => (
-              <>
-                <MorphingArea
-                  points={points.total}
-                  y0={chartBounds.bottom}
-                  color={chart.fill}
-                  opacity={0.7}
-                  curveType="linear"
-                />
-                <MorphingLine
-                  points={points.total}
-                  color={chart.primary}
-                  strokeWidth={3}
-                  curveType="linear"
-                />
-                {isActive ? (
-                  <SkiaLine
-                    p1={guideTop}
-                    p2={guideBottom}
-                    color={colors.tertiary}
-                    strokeWidth={1}
+        <View
+          style={styles.chart}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(event) => {
+            const index = selectedIndex < 0 ? history.length - 1 : selectedIndex;
+            if (history.length)
+              selectIndex(
+                Math.max(
+                  0,
+                  Math.min(
+                    history.length - 1,
+                    index + (event.nativeEvent.actionName === 'increment' ? 1 : -1),
+                  ),
+                ),
+              );
+          }}
+          testID="net-worth-scrubber"
+          accessibilityLabel={`${inspectedDate}, ${t('netWorthHistoryEnding', {
+            amount: formatUnsignedMoney(inspected?.total ?? home.netWorth, home.currencyCode),
+          })}`}
+        >
+          {history.length > 1 ? (
+            <CartesianChart
+              chartPressState={state}
+              chartPressConfig={worthPress}
+              data={history}
+              xKey="index"
+              yKeys={worthKeys}
+              domainPadding={worthDomainPadding}
+              padding={worthPadding}
+            >
+              {({ points, chartBounds }) => (
+                <>
+                  <MorphingArea
+                    points={points.total}
+                    y0={chartBounds.bottom}
+                    color={chart.fill}
+                    opacity={0.7}
+                    curveType="linear"
                   />
-                ) : null}
-                {inspected && points.total[selectedIndex] ? (
-                  <>
-                    <Circle
-                      cx={isActive ? state.x.position : points.total[selectedIndex]!.x}
-                      cy={isActive ? state.y.total.position : points.total[selectedIndex]!.y!}
-                      r={11}
-                      color={colors.accentSoft}
+                  <MorphingLine
+                    points={points.total}
+                    color={chart.primary}
+                    strokeWidth={3}
+                    curveType="linear"
+                  />
+                  {isActive ? (
+                    <SkiaLine
+                      p1={guideTop}
+                      p2={guideBottom}
+                      color={colors.tertiary}
+                      strokeWidth={1}
                     />
-                    <Circle
-                      cx={isActive ? state.x.position : points.total[selectedIndex]!.x}
-                      cy={isActive ? state.y.total.position : points.total[selectedIndex]!.y!}
-                      r={5}
-                      color={colors.accent}
-                    />
-                  </>
-                ) : null}
-              </>
-            )}
-          </CartesianChart>
-        ) : (
-          <View style={styles.noChart}>
-            <Text style={[styles.note, { color: colors.secondary }]}>
-              {t('noHistoryAvailableYet')}
-            </Text>
-          </View>
-        )}
-      </View>
-      <View style={styles.historyLabels}>
-        {history.length ? (
-          <>
-            <Text style={[styles.label, { color: colors.secondary }]}>
-              {new Intl.DateTimeFormat(currentLocale(), { month: 'short', year: 'numeric' }).format(
-                new Date(`${history[0]!.date}T12:00:00Z`),
+                  ) : null}
+                  {inspected && points.total[selectedIndex] ? (
+                    <>
+                      <Circle
+                        cx={isActive ? state.x.position : points.total[selectedIndex]!.x}
+                        cy={isActive ? state.y.total.position : points.total[selectedIndex]!.y!}
+                        r={11}
+                        color={colors.accentSoft}
+                      />
+                      <Circle
+                        cx={isActive ? state.x.position : points.total[selectedIndex]!.x}
+                        cy={isActive ? state.y.total.position : points.total[selectedIndex]!.y!}
+                        r={5}
+                        color={colors.accent}
+                      />
+                    </>
+                  ) : null}
+                </>
               )}
-            </Text>
-            <Text style={[styles.label, { color: colors.secondary }]}>{t('now')}</Text>
-          </>
-        ) : null}
+            </CartesianChart>
+          ) : (
+            <View style={styles.noChart}>
+              <Text style={[styles.note, { color: colors.secondary }]}>
+                {t('noHistoryAvailableYet')}
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.historyLabels}>
+          {history.length ? (
+            <>
+              <Text style={[styles.label, { color: colors.secondary }]}>
+                {new Intl.DateTimeFormat(currentLocale(), {
+                  month: 'short',
+                  year: 'numeric',
+                }).format(new Date(`${history[0]!.date}T12:00:00Z`))}
+              </Text>
+              <Text style={[styles.label, { color: colors.secondary }]}>{t('now')}</Text>
+            </>
+          ) : null}
+        </View>
       </View>
 
-      <View style={[styles.rule, { backgroundColor: colors.separator }]} />
-      <Text style={[styles.title, { color: colors.text }]}>{t('composition')}</Text>
+      <Text style={[layout.sectionTitle, { color: colors.text }]}>{t('composition')}</Text>
       <View style={[styles.composition, { backgroundColor: colors.dangerSoft }]}>
         <View
           style={[
@@ -227,17 +235,10 @@ export default function NetWorthScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 40 },
-  amount: {
-    marginTop: 18,
-    fontSize: 42,
-    lineHeight: 49,
-    fontWeight: '700',
-    letterSpacing: -1.4,
-    fontVariant: ['tabular-nums'],
-  },
-  change: { marginTop: 6, fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  rangeSpacing: { marginTop: 25 },
-  chart: { height: 220, marginTop: 18, direction: 'ltr' },
+  change: { marginTop: 4, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  rangeSpacing: { marginTop: 24 },
+  chartSurface: { marginTop: 14 },
+  chart: { height: 220, direction: 'ltr' },
   noChart: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   historyLabels: {
     direction: 'ltr',
@@ -245,9 +246,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 2,
   },
-  rule: { height: StyleSheet.hairlineWidth, marginVertical: 30 },
-  title: { fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  composition: { height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 18 },
+  composition: { height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 8 },
   assetsFill: { height: '100%', borderRadius: 5 },
   compositionLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
   right: { alignItems: 'flex-end' },

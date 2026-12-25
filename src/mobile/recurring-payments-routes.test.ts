@@ -78,6 +78,12 @@ describe('mobile recurring payments route', () => {
     const candidate = initial.json().data.suggestions[0];
     expect(candidate.accountId).toMatch(/^account_[A-Za-z0-9_-]{22}$/);
     expect(candidate.merchantKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(candidate.charges).toEqual(
+      expect.arrayContaining([
+        { date: '2026-06-20', amount: 50, status: 'charged' },
+        { date: '2026-07-20', amount: 50, status: 'expected' },
+      ]),
+    );
 
     const detailUrl = `${BASE_URL}/detail?${new URLSearchParams({
       accountId: candidate.accountId,

@@ -167,7 +167,7 @@ export function CategoryPickerSheet({
         >
           {visibleCategories.length ? (
             <View style={[styles.group, { backgroundColor: colors.surface }]}>
-              {visibleCategories.map((category, index) => {
+              {visibleCategories.map((category) => {
                 const isSelected = selected === category;
                 return (
                   <Pressable
@@ -196,15 +196,7 @@ export function CategoryPickerSheet({
                       style={styles.symbol}
                       tintColor={colors.accent}
                     />
-                    <View
-                      style={[
-                        styles.optionBody,
-                        index < visibleCategories.length - 1 && {
-                          borderBottomColor: colors.separator,
-                          borderBottomWidth: StyleSheet.hairlineWidth,
-                        },
-                      ]}
-                    >
+                    <View style={styles.optionBody}>
                       <Text style={[styles.optionLabel, { color: colors.text }]}>
                         {categoryLabel(category)}
                       </Text>
@@ -253,7 +245,7 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, minHeight: 40, fontSize: 17 },
   listContent: { paddingHorizontal: 16 },
-  group: { borderRadius: 14, overflow: 'hidden' },
+  group: { borderRadius: 18, paddingVertical: 4, overflow: 'hidden' },
   option: { minHeight: 50, flexDirection: 'row', alignItems: 'stretch', paddingStart: 14 },
   symbol: { width: 24, height: 24, alignSelf: 'center' },
   optionBody: {

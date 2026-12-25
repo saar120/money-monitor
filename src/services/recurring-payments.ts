@@ -6,6 +6,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { evaluateTypeSafe, type TypeSafeQuestion } from '../ai/typesafe/client.js';
 import { config } from '../config.js';
 import * as schema from '../db/schema.js';
+import { shiftMonth, type RecurringCharge } from '../shared/subscription-calendar.js';
 
 export type RecurringFrequency = 'monthly' | 'everyTwoMonths';
 
@@ -26,6 +27,8 @@ export interface RecurringPayment {
   confidence: 'likely' | 'possible';
   kind: 'subscription' | 'serviceBill';
   source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
+  /** Matched charges from the past year and expected ones for the next. */
+  charges: RecurringCharge[];
 }
 
 export interface RecurringPaymentsResult {
@@ -66,6 +69,7 @@ export interface RecurringPaymentDetail {
 
 const DAY = 86_400_000;
 const round = (value: number) => Math.round(value * 100) / 100;
+const CALENDAR_MONTHS = 12;
 const CLASSIFICATION_BATCH = 10;
 const CLASSIFICATION_WAIT_MS = 4_000;
 const classificationCriteria = {
@@ -180,6 +184,7 @@ type PatternMatch = {
   entries: RecurringTransaction[];
   frequency: RecurringFrequency;
   next: string;
+  expected: string[];
   monthlyFactor: number;
 };
 
@@ -297,17 +302,24 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
       )
         continue;
       let cycles = 1;
-      const anchor = entries[0].date;
+      let anchor = entries[0].date;
       let next = pattern.advance(anchor, cycles);
       while (next <= last) next = pattern.advance(anchor, ++cycles);
       if (Math.abs(daysBetween(pattern.advance(anchor, cycles - 1), last)) > pattern.tolerance) {
-        next = pattern.advance(last, 1);
+        anchor = last;
+        cycles = 1;
+        next = pattern.advance(anchor, cycles);
       }
       if (daysBetween(next, asOfDate) > 7) continue;
+      const expected: string[] = [];
+      const lastMonth = shiftMonth(asOfDate.slice(0, 7), CALENDAR_MONTHS);
+      for (let date = next; date.slice(0, 7) <= lastMonth; date = pattern.advance(anchor, ++cycles))
+        expected.push(date);
       best = {
         entries,
         frequency: pattern.frequency,
         next,
+        expected,
         monthlyFactor: pattern.monthlyFactor,
       };
     }
@@ -343,6 +355,7 @@ export function discoverRecurringPayments(
   const payments: RecurringPayment[] = [];
   const suggestions: RecurringPayment[] = [];
   const excluded: RecurringPayment[] = [];
+  const firstMonth = shiftMonth(asOfDate.slice(0, 7), -CALENDAR_MONTHS);
   for (const [key, group] of groups) {
     if (group.length < 2) continue;
     group.sort((a, b) => a.date.localeCompare(b.date));
@@ -391,6 +404,20 @@ export function discoverRecurringPayments(
             : automatic
               ? 'automatic'
               : 'suggestion',
+      charges: [
+        ...entries
+          .filter((row) => row.date.slice(0, 7) >= firstMonth)
+          .map((row) => ({
+            date: row.date,
+            amount: round(Math.abs(row.amount)),
+            status: 'charged' as const,
+          })),
+        ...pattern.expected.map((date) => ({
+          date,
+          amount: usualAmount,
+          status: 'expected' as const,
+        })),
+      ],
     };
     if (decision === 'exclude') excluded.push(payment);
     else if (decision === 'include' || automatic) payments.push(payment);

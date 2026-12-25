@@ -50,6 +50,7 @@ import {
 } from '@/lib/net-worth-constants';
 import { getAssetCategory } from '@/lib/asset-categories';
 import { useChartTheme } from '@/composables/useChartTheme';
+import CategoryMark from '@/components/CategoryMark.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -755,9 +756,9 @@ const fullLiabilityMap = computed(() => {
           >
             <!-- Asset summary -->
             <div class="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors duration-150">
-              <div
-                class="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                :style="{ backgroundColor: ASSET_TYPE_COLORS[asset.type] ?? '#71717a' }"
+              <CategoryMark
+                :name="ASSET_TYPE_LABELS[asset.type] ?? asset.type"
+                :color="ASSET_TYPE_COLORS[asset.type] ?? '#71717a'"
               />
               <div class="flex-1 min-w-0">
                 <button
@@ -794,14 +795,14 @@ const fullLiabilityMap = computed(() => {
               <div class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
                 <button
                   class="icon-control inline-flex items-center justify-center rounded-md hover:bg-bg-secondary transition-colors"
-                  :aria-label="language === 'he' ? 'עריכה' : 'Edit'"
+                  :aria-label="`${language === 'he' ? 'עריכה' : 'Edit'}: ${asset.name}`"
                   @click="openEditAsset(getFullAsset(asset.id)!)"
                 >
                   <Pencil class="h-3 w-3" />
                 </button>
                 <button
                   class="row-delete icon-control inline-flex items-center justify-center rounded-md hover:bg-bg-secondary transition-colors"
-                  :aria-label="language === 'he' ? 'מחיקה' : 'Delete'"
+                  :aria-label="`${language === 'he' ? 'מחיקה' : 'Delete'}: ${asset.name}`"
                   @click="
                     mutationError = '';
                     deletingAsset = { id: asset.id, name: asset.name };
@@ -835,7 +836,8 @@ const fullLiabilityMap = computed(() => {
         <h2 class="text-[16px] font-semibold">{{ t('bankBalances') }}</h2>
         <div class="networth-banks grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
           <section v-for="bank in banks" :key="bank.id" class="finance-section">
-            <header class="finance-section-heading pb-1">
+            <header class="finance-section-heading pb-1 flex items-center gap-2">
+              <CategoryMark name="Bank" :color="ASSET_TYPE_COLORS.banks" />
               <h2 class="text-[14px] font-medium truncate">{{ bank.name }}</h2>
             </header>
             <div class="finance-section-content">
@@ -863,6 +865,12 @@ const fullLiabilityMap = computed(() => {
               ]"
             >
               <div class="flex flex-wrap items-start justify-between gap-3">
+                <CategoryMark
+                  :name="
+                    liab.full ? (LIABILITY_TYPE_LABELS[liab.full.type] ?? liab.full.type) : 'Loan'
+                  "
+                  color="#7d7f8c"
+                />
                 <div class="flex-1 min-w-0">
                   <p class="text-[14px] font-medium">{{ liab.name }}</p>
                   <p class="text-[12px] text-text-secondary">
@@ -878,7 +886,7 @@ const fullLiabilityMap = computed(() => {
                     variant="ghost"
                     size="icon"
                     class="w-7"
-                    :aria-label="language === 'he' ? 'עריכה' : 'Edit'"
+                    :aria-label="`${language === 'he' ? 'עריכה' : 'Edit'}: ${liab.name}`"
                     @click="openEditLiability(liab.full)"
                   >
                     <Pencil class="h-3.5 w-3.5" />
@@ -887,7 +895,7 @@ const fullLiabilityMap = computed(() => {
                     variant="ghost"
                     size="icon"
                     class="row-delete w-7"
-                    :aria-label="language === 'he' ? 'מחיקה' : 'Delete'"
+                    :aria-label="`${language === 'he' ? 'מחיקה' : 'Delete'}: ${liab.name}`"
                     @click="
                       mutationError = '';
                       deletingLiability = { id: liab.id, name: liab.name };

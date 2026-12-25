@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MerchantMark from './MerchantMark.vue';
 import { onUnmounted, ref, watch } from 'vue';
 import { getTransactions, type Transaction } from '@/api/client';
 import { formatAmount } from '@/lib/format';
@@ -69,6 +70,7 @@ onUnmounted(() => requestId++);
       }"
       class="budget-transaction-row"
     >
+      <MerchantMark :description="transaction.description" />
       <span
         ><strong dir="auto">{{ transaction.description }}</strong
         ><small dir="ltr">{{ transaction.reportingDate }}</small></span

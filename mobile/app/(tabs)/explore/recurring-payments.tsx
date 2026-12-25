@@ -7,6 +7,9 @@ import { ConnectionState } from '@/ConnectionState';
 import { currentLocale, t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
+import { fixtureRecurringPayments } from '@/fixtures';
+import { getFixtureScenario } from '@/fixture-selection';
+import { SubscriptionCalendar } from '@/SubscriptionCalendar';
 import {
   fetchRecurringPayments,
   saveRecurringPaymentDecision,
@@ -14,7 +17,9 @@ import {
   type RecurringPayments,
 } from '@/mobile-api';
 import { formatMoney } from '@/money';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { MerchantMark } from '@/MerchantMark';
 
 function shortDate(value: string) {
   return new Intl.DateTimeFormat(currentLocale(), {
@@ -54,15 +59,7 @@ export default function RecurringPaymentsScreen() {
   useEffect(() => {
     if (status !== 'ready' || !home) return;
     if (source === 'fixture') {
-      // The demo has only one service charge, so it cannot establish a pattern.
-      setResult({
-        asOfDate: home.currentDate,
-        payments: [],
-        suggestions: [],
-        excluded: [],
-        totals: [],
-        classificationPending: false,
-      });
+      setResult(fixtureRecurringPayments(getFixtureScenario()));
       setLoading(false);
       return;
     }
@@ -163,83 +160,92 @@ export default function RecurringPaymentsScreen() {
     }
   }
 
-  function row(
+  function openDetail(payment: RecurringPayment) {
+    router.push({
+      pathname: '/(tabs)/explore/recurring-payment-detail',
+      params: {
+        accountId: payment.accountId,
+        currencyCode: payment.currencyCode,
+        merchantKey: payment.merchantKey,
+      },
+    });
+  }
+
+  // Older Mac versions send no charge dates.
+  const hasCalendar = !!result?.payments.some((payment) => payment.charges.length);
+
+  function action(
     payment: RecurringPayment,
-    index: number,
-    section: 'payments' | 'suggestions' | 'excluded',
+    decision: 'include' | 'exclude' | 'auto',
+    label: string,
   ) {
     return (
-      <View
-        key={`${payment.accountId}-${payment.currencyCode}-${payment.merchantKey}`}
-        style={[
-          styles.row,
-          index > 0 && {
-            borderTopColor: colors.separator,
-            borderTopWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${payment.name}`}
+        disabled={saving || !credential}
+        hitSlop={{ top: 13, bottom: 13, left: 10, right: 10 }}
+        onPress={() => void decide(payment, decision)}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={t('recurringOpenDetails')}
-          onPress={() =>
-            router.push({
-              pathname: '/(tabs)/explore/recurring-payment-detail',
-              params: {
-                accountId: String(payment.accountId),
-                currencyCode: payment.currencyCode,
-                merchantKey: payment.merchantKey,
-              },
-            })
-          }
+        <Text
+          style={[
+            styles.action,
+            { color: decision === 'include' ? colors.accent : colors.secondary },
+          ]}
         >
-          <View style={styles.rowTop}>
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
-              {payment.name}
-            </Text>
-            <Text style={[styles.amount, { color: colors.text }]} allowFontScaling={false}>
-              {exactMoney(payment.usualAmount, payment.currencyCode)}
-            </Text>
-          </View>
-          <Text style={[styles.detail, { color: colors.secondary }]} numberOfLines={1}>
-            {payment.accountName} · {frequencyLabel(payment.frequency)} ·{' '}
-            {t('recurringChargeCount', { count: payment.occurrences })}
-          </Text>
-          {section !== 'excluded' && (
-            <Text style={[styles.date, { color: colors.secondary }]}>
-              {t('lastAndNextCharge', {
-                last: shortDate(payment.lastChargeDate),
-                next: shortDate(payment.nextExpectedDate),
-              })}
-            </Text>
-          )}
-        </Pressable>
-        <View style={styles.actions}>
-          {section === 'suggestions' && (
-            <Pressable
-              accessibilityRole="button"
-              disabled={saving}
-              onPress={() => void decide(payment, 'include')}
-            >
-              <Text style={[styles.action, { color: colors.accent }]}>{t('recurringInclude')}</Text>
-            </Pressable>
-          )}
+          {label}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  function row(payment: RecurringPayment, section: 'payments' | 'suggestions' | 'excluded') {
+    return (
+      <View key={`${payment.accountId}-${payment.currencyCode}-${payment.merchantKey}`}>
+        <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            disabled={saving}
-            onPress={() => void decide(payment, section === 'excluded' ? 'auto' : 'exclude')}
+            accessibilityHint={t('recurringOpenDetails')}
+            onPress={() => openDetail(payment)}
+            style={styles.open}
           >
-            <Text style={[styles.action, { color: colors.secondary }]}>
-              {t(
-                section === 'excluded'
-                  ? 'recurringUndo'
+            <ListRow
+              mark={<MerchantMark name={payment.name} size={36} />}
+              title={payment.name}
+              // Without a calendar, the row is the only place that says when a charge is due.
+              detail={
+                !hasCalendar && section !== 'excluded'
+                  ? t('lastAndNextCharge', {
+                      last: shortDate(payment.lastChargeDate),
+                      next: shortDate(payment.nextExpectedDate),
+                    })
                   : section === 'suggestions'
-                    ? 'recurringNotRecurring'
-                    : 'recurringExclude',
-              )}
-            </Text>
+                    ? `${frequencyLabel(payment.frequency)} · ${t('recurringChargeCount', { count: payment.occurrences })}`
+                    : `${frequencyLabel(payment.frequency)} · ${payment.accountName}`
+              }
+            />
           </Pressable>
+          <View style={styles.trailing}>
+            <Text
+              maxFontSizeMultiplier={1.4}
+              numberOfLines={1}
+              style={[styles.amount, { color: colors.text }]}
+            >
+              {exactMoney(payment.usualAmount, payment.currencyCode)}
+            </Text>
+            {section === 'payments'
+              ? action(payment, 'exclude', t('recurringExclude'))
+              : section === 'excluded'
+                ? action(payment, 'auto', t('recurringUndo'))
+                : null}
+          </View>
         </View>
+        {section === 'suggestions' ? (
+          <View style={styles.actions}>
+            {action(payment, 'include', t('recurringInclude'))}
+            {action(payment, 'exclude', t('recurringNotRecurring'))}
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -251,7 +257,6 @@ export default function RecurringPaymentsScreen() {
       contentInsetAdjustmentBehavior="automatic"
       testID="recurring-payments-screen"
     >
-      <Text style={[styles.intro, { color: colors.secondary }]}>{t('recurringIntro')}</Text>
       {result?.classificationStatus === 'unavailable' ? (
         <Pressable accessibilityRole="button" onPress={() => setAttempt((value) => value + 1)}>
           <Text style={{ color: colors.warning }}>
@@ -277,12 +282,26 @@ export default function RecurringPaymentsScreen() {
         </View>
       ) : result ? (
         <>
+          {hasCalendar ? (
+            <SubscriptionCalendar
+              payments={result.payments}
+              asOfDate={result.asOfDate}
+              onOpen={openDetail}
+            />
+          ) : null}
           {result.totals.map((total) => (
             <View key={total.currencyCode} style={styles.summary}>
               <Text style={[styles.summaryLabel, { color: colors.secondary }]}>
                 {t('recurringMonthlyEstimate', { currency: total.currencyCode })}
               </Text>
-              <Text style={[styles.summaryValue, { color: colors.text }]} allowFontScaling={false}>
+              <Text
+                style={[
+                  styles.summaryValue,
+                  hasCalendar && styles.summaryValueSmall,
+                  { color: colors.text },
+                ]}
+                allowFontScaling={false}
+              >
                 {exactMoney(total.monthlyCost, total.currencyCode)}
               </Text>
               <Text style={[styles.summaryAnnual, { color: colors.secondary }]}>
@@ -294,10 +313,10 @@ export default function RecurringPaymentsScreen() {
           ))}
           {result.payments.length ? (
             <>
-              <Text style={[styles.heading, { color: colors.text }]}>{t('detectedPayments')}</Text>
-              <View style={[styles.list, { backgroundColor: colors.surface }]}>
-                {result.payments.map((payment, index) => row(payment, index, 'payments'))}
-              </View>
+              <Text style={[layout.sectionTitle, { color: colors.text }]}>
+                {t('subscriptions')}
+              </Text>
+              {result.payments.map((payment) => row(payment, 'payments'))}
             </>
           ) : !result.suggestions.length ? (
             <View style={styles.feedback}>
@@ -311,23 +330,18 @@ export default function RecurringPaymentsScreen() {
           ) : null}
           {!!result.suggestions.length && (
             <>
-              <Text style={[styles.heading, { color: colors.text }]}>
+              <Text style={[layout.sectionTitle, { color: colors.text }]}>
                 {t('recurringReviewHeading')}
               </Text>
-              <Text style={[styles.sectionIntro, { color: colors.secondary }]}>
-                {t('recurringReviewIntro')}
-              </Text>
-              <View style={[styles.list, { backgroundColor: colors.surface }]}>
-                {result.suggestions.map((payment, index) => row(payment, index, 'suggestions'))}
-              </View>
+              {result.suggestions.map((payment) => row(payment, 'suggestions'))}
             </>
           )}
           {!!result.excluded.length && (
             <>
-              <Text style={[styles.heading, { color: colors.text }]}>{t('recurringExcluded')}</Text>
-              <View style={[styles.list, { backgroundColor: colors.surface }]}>
-                {result.excluded.map((payment, index) => row(payment, index, 'excluded'))}
-              </View>
+              <Text style={[layout.sectionTitle, { color: colors.text }]}>
+                {t('recurringExcluded')}
+              </Text>
+              {result.excluded.map((payment) => row(payment, 'excluded'))}
             </>
           )}
         </>
@@ -338,8 +352,7 @@ export default function RecurringPaymentsScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 40 },
-  intro: { fontSize: 13, lineHeight: 19, marginTop: 4, marginBottom: 22 },
-  summary: { marginBottom: 20 },
+  summary: { marginTop: 16, marginBottom: 20 },
   summaryLabel: { fontSize: 13, fontWeight: '500' },
   summaryValue: {
     fontSize: 36,
@@ -348,23 +361,14 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontVariant: ['tabular-nums'],
   },
+  summaryValueSmall: { fontSize: 22, letterSpacing: -0.4 },
   summaryAnnual: { fontSize: 13, marginTop: 3 },
-  heading: { fontSize: 18, fontWeight: '700', marginTop: 12, marginBottom: 12 },
-  sectionIntro: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
-  list: { borderRadius: 16, overflow: 'hidden' },
-  row: { paddingHorizontal: 16, paddingVertical: 15, minHeight: 92 },
-  rowTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  name: { fontSize: 16, fontWeight: '600', flex: 1 },
-  amount: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  detail: { fontSize: 13, marginTop: 4 },
-  date: { fontSize: 12, marginTop: 5 },
-  actions: { flexDirection: 'row', gap: 20, marginTop: 12 },
-  action: { fontSize: 13, fontWeight: '600', paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  open: { flex: 1, minWidth: 0 },
+  trailing: { alignItems: 'flex-end', gap: 2 },
+  amount: { fontSize: 16, lineHeight: 21, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  actions: { flexDirection: 'row', gap: 24, marginStart: 48, marginBottom: 14 },
+  action: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   feedback: { paddingTop: 55, alignItems: 'center', gap: 10 },
   feedbackText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
   emptyTitle: { fontSize: 17, fontWeight: '600', textAlign: 'center' },

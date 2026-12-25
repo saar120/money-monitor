@@ -792,7 +792,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       assert.equal(reviewed.date, baseline.date);
 
       await visit('/recurring-payments');
-      const exclude = '.subscriptions-page tbody button.ui-button';
+      const exclude = '.subscriptions-page .list-row > .ui-button';
       await page.click(exclude);
       await page.waitForSelector('.subscriptions-page [role="alert"] button');
       const refresh = page.waitForResponse((r) => r.url().endsWith('/api/recurring-payments'));
@@ -1077,7 +1077,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       assert(linked, 'Fixture provides a transaction beyond the first page');
       await visit(`/transactions/advanced?transactionId=${linked.id}`);
       assert.equal(
-        await page.$eval('.proto-inspector h3', (el) => el.textContent.trim()),
+        await page.$eval('.proto-inspector h3 bdi', (el) => el.textContent.trim()),
         linked.description,
         'Legacy transaction links open the requested details',
       );
@@ -1407,7 +1407,7 @@ if (process.env.MM_DESKTOP_SMOKE_SERVER === '1') {
       await visit('/net-worth');
       await page.$$eval(
         'button',
-        (buttons, name) => buttons.find((button) => button.textContent.trim() === name).click(),
+        (buttons, name) => buttons.find((button) => button.textContent.includes(name)).click(),
         assets[0].name,
       );
       await page.waitForFunction(

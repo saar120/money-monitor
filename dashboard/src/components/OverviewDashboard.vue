@@ -46,6 +46,7 @@ import { isValidMonth } from '@/lib/month';
 import { language, t } from '@/lib/language';
 import { Button } from '@/components/ui/button';
 import MonthControl from './MonthControl.vue';
+import CategoryMark from './CategoryMark.vue';
 import MerchantMark from './MerchantMark.vue';
 import { normalizeMerchant } from '@/lib/merchant';
 
@@ -600,9 +601,13 @@ function categoryLink(category: string) {
             ><MerchantMark :description="item.description" /><span
               ><strong
                 ><bdi dir="auto">{{ normalizeMerchant(item.description) }}</bdi></strong
-              ><small>{{
-                item.reviewReason ?? item.ownerReviewReason ?? t('needsReview')
-              }}</small></span
+              ><small
+                ><bdi dir="ltr"
+                  >{{ item.chargedAmount < 0 ? '−' : item.chargedAmount > 0 ? '+' : ''
+                  }}{{ formatAmount(item.chargedAmount, item.chargedCurrency) }}</bdi
+                >
+                · {{ item.reviewReason ?? item.ownerReviewReason ?? t('needsReview') }}</small
+              ></span
             ><ArrowRight :size="15"
           /></RouterLink>
           <RouterLink v-if="sinceLastVisit?.transactions" to="/transactions" class="attention-row"
@@ -652,7 +657,10 @@ function categoryLink(category: string) {
               :key="item.category"
               :to="categoryLink(item.category ?? 'uncategorized')"
               class="category-ledger-row"
-              ><span class="category-row-content"
+              ><CategoryMark
+                :name="item.category ?? 'uncategorized'"
+                :color="categoryMap.get(item.category ?? '')?.color" /><span
+                class="category-row-content"
                 ><span>{{
                   categoryMap.get(item.category ?? '')?.label ??
                   (item.category === 'uncategorized' ? t('uncategorized') : item.category)

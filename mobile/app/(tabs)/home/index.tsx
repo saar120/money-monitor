@@ -30,7 +30,9 @@ import {
   overviewCashFlow,
   spendingTotal,
 } from '@/money';
-import { useAppColors, type AppColors } from '@/theme';
+import { useAppColors, type AppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
 
 const trendKeys: ('current' | 'previous')[] = ['current', 'previous'];
 const trendPadding = { top: 14, bottom: 8, left: 2, right: 2 };
@@ -132,7 +134,10 @@ export default function HomeScreen() {
         }}
       >
         <View style={styles.heroHeader}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.heroLabel, { color: colors.text }]}>
+          <Text
+            maxFontSizeMultiplier={1.3}
+            style={[layout.figureLabel, { color: colors.secondary }]}
+          >
             {t('totalSpending')}
           </Text>
           {error || !staleAccounts.length ? (
@@ -156,11 +161,10 @@ export default function HomeScreen() {
         >
           <View style={{ flexShrink: 1 }}>
             <RollingAmount
-              style={[styles.heroValue, { color: colors.text }]}
+              style={[layout.figure, { color: colors.text }]}
               value={formatUnsignedMoney(home.spent, home.currencyCode)}
             />
           </View>
-          <DirectionalChevron direction="forward" size={14} tintColor={colors.tertiary} />
         </DetailLink>
         <Text style={[styles.heroComparison, { color: colors.secondary }]}>
           {home.spent === home.previousSpent
@@ -178,10 +182,7 @@ export default function HomeScreen() {
       attentionBudgets.length ||
       staleAccounts.length ||
       home.sinceLastVisit?.transactions ? (
-        <View
-          style={[styles.attention, { backgroundColor: colors.surface }]}
-          testID="home-attention"
-        >
+        <View testID="home-attention">
           {home.reviewCount ? (
             <AttentionRow
               symbol="checkmark.circle"
@@ -252,7 +253,7 @@ export default function HomeScreen() {
         trend={home.trend}
       />
 
-      <View style={[styles.cashflowRow, { borderBottomColor: colors.separator }]}>
+      <View style={styles.cashflowRow}>
         <DetailLink
           href={activity('credit')}
           testID="home-credit"
@@ -260,15 +261,13 @@ export default function HomeScreen() {
           accessibilityHint={t('viewTransactions')}
           style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
         >
-          <View style={styles.amountLink}>
-            <Text
-              maxFontSizeMultiplier={1.25}
-              style={[styles.supportLabel, { color: colors.secondary }]}
-            >
-              {t('income')}
-            </Text>
-            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
-          </View>
+          <Text
+            maxFontSizeMultiplier={1.25}
+            style={[styles.supportLabel, { color: colors.secondary }]}
+          >
+            {t('income')}
+          </Text>
+
           <Text
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.5}
@@ -285,16 +284,14 @@ export default function HomeScreen() {
           accessibilityHint={t('viewTransactions')}
           style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
         >
-          <View style={styles.amountLink}>
-            <Text
-              maxFontSizeMultiplier={1.25}
-              numberOfLines={1}
-              style={[styles.supportLabel, { color: colors.secondary }]}
-            >
-              {t('netCashFlow')}
-            </Text>
-            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
-          </View>
+          <Text
+            maxFontSizeMultiplier={1.25}
+            numberOfLines={1}
+            style={[styles.supportLabel, { color: colors.secondary }]}
+          >
+            {t('netCashFlow')}
+          </Text>
+
           <Text
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.5}
@@ -361,51 +358,44 @@ export default function HomeScreen() {
                     pathname: '/category/[name]',
                     params: { name: category.name, month: home.monthKey },
                   }}
-                  style={({ pressed }) => [styles.categoryRow, { opacity: pressed ? 0.62 : 1 }]}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.62 : 1 })}
                   testID={`home-category-${category.name}`}
                 >
-                  <View style={styles.categoryTop}>
-                    <Text numberOfLines={1} style={[styles.categoryName, { color: colors.text }]}>
-                      {categoryLabel(category.name)}
-                    </Text>
-                    <Text
-                      maxFontSizeMultiplier={1.5}
-                      numberOfLines={1}
-                      style={[styles.categoryAmount, { color: colors.text }]}
-                    >
-                      {total.amount}
-                    </Text>
-                  </View>
-                  <View style={styles.categoryBottom}>
-                    <View style={[styles.categoryTrack, { backgroundColor: colors.separator }]}>
-                      <View
+                  <ListRow
+                    mark={<CategoryMark name={category.name} color={category.color} />}
+                    title={categoryLabel(category.name)}
+                    amount={total.amount}
+                    amountDetail={
+                      <Text
+                        maxFontSizeMultiplier={1.4}
+                        numberOfLines={1}
                         style={[
-                          styles.categoryFill,
+                          styles.categoryDelta,
                           {
-                            backgroundColor: category.color,
-                            width: `${Math.min(1, category.spent / Math.max(1, home.spent)) * 100}%`,
+                            color:
+                              delta > 0
+                                ? colors.warning
+                                : delta < 0
+                                  ? colors.positive
+                                  : colors.secondary,
                           },
                         ]}
+                      >
+                        {delta === 0 ? t('noChange') : formatMoney(delta, home.currencyCode)}
+                      </Text>
+                    }
+                  >
+                    <View style={[layout.track, { backgroundColor: colors.separator }]}>
+                      <View
+                        style={{
+                          height: '100%',
+                          borderRadius: 2,
+                          backgroundColor: category.color,
+                          width: `${Math.min(1, category.spent / Math.max(1, home.spent)) * 100}%`,
+                        }}
                       />
                     </View>
-                    <Text
-                      maxFontSizeMultiplier={1.4}
-                      numberOfLines={1}
-                      style={[
-                        styles.categoryDelta,
-                        {
-                          color:
-                            delta > 0
-                              ? colors.warning
-                              : delta < 0
-                                ? colors.positive
-                                : colors.secondary,
-                        },
-                      ]}
-                    >
-                      {delta === 0 ? t('noChange') : formatMoney(delta, home.currencyCode)}
-                    </Text>
-                  </View>
+                  </ListRow>
                 </DetailLink>
               </MotionRow>
             );
@@ -421,7 +411,7 @@ export default function HomeScreen() {
         accessibilityHint={t('opensNetWorthDetails')}
         accessibilityRole="button"
         onPress={() => router.push('/net-worth')}
-        style={[styles.netWorthRow, { borderTopColor: colors.separator }]}
+        style={styles.netWorthRow}
         testID="net-worth-summary"
       >
         <View style={styles.netWorthCopy}>
@@ -448,7 +438,6 @@ export default function HomeScreen() {
               {formatMoney(home.netWorthChange, home.currencyCode)} {t('thisMonth')}
             </Text>
           ) : null}
-          <DirectionalChevron direction="forward" size={13} tintColor={colors.tertiary} />
         </View>
       </Pressable>
     </ScrollView>
@@ -701,7 +690,6 @@ function BudgetPace({
               })
             : t('amountLeft', { amount: formatUnsignedMoney(budget.remaining, currencyCode) })}
         </Text>
-        <DirectionalChevron direction="forward" size={12} tintColor={colors.tertiary} />
       </View>
       <BudgetBar
         color={budgetStatusColor(budget.status, colors)}
@@ -747,9 +735,17 @@ function AttentionRow({
 }) {
   const tint =
     tone === 'danger' ? colors.danger : tone === 'warning' ? colors.warning : colors.accent;
+  const soft =
+    tone === 'danger'
+      ? colors.dangerSoft
+      : tone === 'warning'
+        ? colors.warningSoft
+        : colors.accentSoft;
   const content = (
     <>
-      <SymbolView name={symbol} size={18} tintColor={tint} />
+      <View style={[styles.attentionMark, { backgroundColor: soft }]}>
+        <SymbolView name={symbol} size={18} tintColor={tint} />
+      </View>
       <View style={styles.attentionText}>
         <Text maxFontSizeMultiplier={1.6} style={[styles.attentionTitle, { color: colors.text }]}>
           {title}
@@ -814,31 +810,17 @@ const styles = StyleSheet.create({
   },
   freshness: { flexShrink: 1, fontSize: 12.5 },
   hero: { paddingTop: 20, paddingBottom: 20 },
-  heroComparison: { marginTop: 8, fontSize: 14, lineHeight: 20 },
+  heroComparison: { marginTop: 4, fontSize: 14, lineHeight: 20 },
   heroHeader: {
-    marginBottom: 8,
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: 12,
   },
-  heroValue: {
-    fontSize: 52,
-    lineHeight: 60,
-    fontWeight: '600',
-    letterSpacing: -2,
-    fontVariant: ['tabular-nums'],
-  },
-  heroLabel: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
   spendingHero: {
     marginTop: 20,
     overflow: 'hidden',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     paddingTop: 16,
     paddingHorizontal: 16,
@@ -877,17 +859,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.35,
   },
   categorySectionAction: { minHeight: 44, paddingTop: 12, fontSize: 14, fontWeight: '600' },
-  categoryList: { gap: 10 },
-  categoryRow: { minHeight: 64, paddingVertical: 6 },
-  categoryTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  categoryName: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '600' },
-  categoryAmount: { flexShrink: 0, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  categoryBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 7 },
-  categoryTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
-  categoryFill: { height: '100%', borderRadius: 2 },
+  categoryList: { gap: 4 },
   categoryDelta: {
-    flexShrink: 0,
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
@@ -895,9 +870,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: 24,
-    marginTop: 4,
-    paddingVertical: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginTop: 24,
   },
   amountLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cashflowItem: { flex: 1, minWidth: 0, minHeight: 44 },
@@ -909,7 +882,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  budgetPace: { marginTop: 22 },
+  budgetPace: { marginTop: 32 },
   budgetHeading: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -928,19 +901,23 @@ const styles = StyleSheet.create({
   budgetCaptionText: { fontSize: 12.5, fontVariant: ['tabular-nums'] },
   noBudget: { minHeight: 68, marginTop: 28, justifyContent: 'center' },
   noBudgetTitle: { fontSize: 16, fontWeight: '600' },
-  attention: { borderRadius: 20, paddingHorizontal: 14 },
-  attentionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  attentionMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attentionRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
   attentionText: { flex: 1, minWidth: 0, paddingVertical: 10 },
-  attentionTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  attentionTitle: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   attentionDetail: { marginTop: 2, fontSize: 13, lineHeight: 18 },
   caughtUp: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44 },
   caughtUpText: { fontSize: 14 },
   emptyText: { fontSize: 14, lineHeight: 20 },
   netWorthRow: {
     minHeight: 82,
-    marginTop: 34,
-    paddingTop: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 28,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

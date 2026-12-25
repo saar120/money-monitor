@@ -11,6 +11,8 @@ import {
 } from '../api/client';
 import { formatAmount } from '@/lib/format';
 import { language, t } from '@/lib/language';
+import MerchantMark from '@/components/MerchantMark.vue';
+import SubscriptionCalendar from '@/components/SubscriptionCalendar.vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -84,7 +86,7 @@ async function load() {
 
 async function decide(payment: RecurringPayment, decision: 'include' | 'exclude' | 'auto') {
   if (saving.value) return;
-  const key = `${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`;
+  const key = paymentKey(payment);
   if (
     pendingDecision.value &&
     (pendingDecision.value.key !== key || pendingDecision.value.decision !== decision)
@@ -103,7 +105,7 @@ async function decide(payment: RecurringPayment, decision: 'include' | 'exclude'
   };
   const version = ++requestVersion;
   clearTimeout(refreshTimer);
-  saving.value = `${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`;
+  saving.value = key;
   error.value = '';
   try {
     const saved = await saveRecurringPaymentDecision(
@@ -162,6 +164,10 @@ function shortDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
+function paymentKey(payment: RecurringPayment) {
+  return `${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`;
+}
+
 function frequencyLabel(value: string) {
   if (value === 'everyTwoMonths') return t('everyTwoMonths');
   return t('monthly');
@@ -178,7 +184,7 @@ onUnmounted(() => {
 
 <template>
   <section
-    class="subscriptions-page min-w-0 w-full space-y-8"
+    class="subscriptions-page min-w-0 w-full space-y-10"
     :aria-label="t('subscriptionsAndServices')"
   >
     <div v-if="loading" class="space-y-3" :aria-label="t('loadingTransactions')">
@@ -218,20 +224,12 @@ onUnmounted(() => {
           >{{ t('retry') }}</Button
         >
       </div>
-      <div v-if="result.totals.length" class="subscription-totals">
-        <div v-for="total in result.totals" :key="total.currencyCode" class="subscription-total">
-          <p class="text-[12px] text-text-secondary">
-            {{ t('estimatedMonthly') }}
-          </p>
-          <p class="mt-1 text-[28px] font-semibold tabular-nums text-text-primary">
-            {{ formatAmount(total.monthlyCost, total.currencyCode) }}
-          </p>
-          <p class="mt-1 text-[12px] text-text-secondary">
-            {{ formatAmount(total.annualCost, total.currencyCode) }} {{ t('aYear') }}
-          </p>
-        </div>
-      </div>
-
+      <SubscriptionCalendar
+        v-if="result.payments.length"
+        :payments="result.payments"
+        :as-of-date="result.asOfDate"
+        @open="openDetail"
+      />
       <div
         v-if="!result.payments.length && !result.suggestions.length"
         class="px-6 py-12 text-center"
@@ -241,137 +239,110 @@ onUnmounted(() => {
           {{ t('recurringEmptyHint') }}
         </p>
       </div>
-      <div
-        v-else-if="result.payments.length"
-        tabindex="0"
-        :aria-label="t('subscriptions')"
-        class="workspace-surface subscriptions-ledger overflow-x-auto"
-      >
-        <table class="w-full min-w-[760px] text-start text-[14px]">
-          <thead class="text-[12px] text-text-secondary">
-            <tr>
-              <th scope="col" class="px-5 py-3 font-medium">{{ t('payment') }}</th>
-              <th scope="col" class="px-4 py-3 font-medium">{{ t('pattern') }}</th>
-              <th scope="col" class="px-4 py-3 font-medium text-end">{{ t('usualCharge') }}</th>
-              <th scope="col" class="px-4 py-3 font-medium">{{ t('lastCharged') }}</th>
-              <th scope="col" class="px-5 py-3 font-medium">{{ t('nextExpected') }}</th>
-              <th scope="col" class="px-5 py-3 font-medium">{{ t('actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(payment, index) in result.payments"
-              :key="`${payment.accountName}-${payment.name}-${index}`"
-              class="border-t border-separator/60"
+      <section v-else-if="result.payments.length" :aria-label="t('subscriptions')">
+        <div class="subscription-totals">
+          <h2>{{ t('subscriptions') }}</h2>
+          <dl class="figure-asides">
+            <div
+              v-for="total in result.totals"
+              :key="total.currencyCode"
+              class="subscription-total"
             >
-              <td class="px-4 py-4">
-                <button
-                  type="button"
-                  class="font-medium text-text-primary hover:text-accent text-start"
-                  dir="auto"
-                  @click="openDetail(payment)"
-                >
-                  {{ payment.name }}
-                </button>
-                <p class="mt-0.5 text-[12px] text-text-secondary" dir="auto">
-                  {{ payment.accountName }}
-                </p>
-              </td>
-              <td class="px-4 py-4 text-text-secondary">
-                <span>{{ frequencyLabel(payment.frequency) }}</span>
-                <span class="ml-2 text-[11px]">{{ payment.occurrences }} {{ t('charges') }}</span>
-              </td>
-              <td class="px-4 py-4 text-end tabular-nums font-medium text-text-primary" dir="ltr">
-                {{ formatAmount(payment.usualAmount, payment.currencyCode) }}
-              </td>
-              <td class="px-4 py-4 whitespace-nowrap text-text-secondary">
-                {{ shortDate(payment.lastChargeDate) }}
-              </td>
-              <td class="px-4 py-4 whitespace-nowrap text-text-secondary">
-                {{ t('around') }} {{ shortDate(payment.nextExpectedDate) }}
-              </td>
-              <td class="px-4 py-4">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  :disabled="!!saving"
-                  @click="decide(payment, 'exclude')"
-                  >{{ t('exclude') }}</Button
-                >
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+              <dt>{{ t('estimatedMonthly') }}</dt>
+              <dd dir="ltr">{{ formatAmount(total.monthlyCost, total.currencyCode) }}</dd>
+              <dd class="page-figure-note">
+                <bdi dir="ltr">{{ formatAmount(total.annualCost, total.currencyCode) }}</bdi>
+                {{ t('aYear') }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div v-for="payment in result.payments" :key="paymentKey(payment)" class="list-row">
+          <button type="button" class="list-row-main" @click="openDetail(payment)">
+            <MerchantMark :description="payment.name" />
+            <span class="list-row-text">
+              <strong
+                ><bdi dir="auto">{{ payment.name }}</bdi></strong
+              >
+              <small
+                >{{ frequencyLabel(payment.frequency) }} · {{ payment.occurrences }}
+                {{ t('charges') }} · {{ t('lastCharged') }}
+                {{ shortDate(payment.lastChargeDate) }} · {{ t('nextExpected') }}
+                {{ shortDate(payment.nextExpectedDate) }} ·
+                <bdi dir="auto">{{ payment.accountName }}</bdi></small
+              >
+            </span>
+            <span class="list-row-amount" dir="ltr">{{
+              formatAmount(payment.usualAmount, payment.currencyCode)
+            }}</span>
+          </button>
+          <Button
+            size="sm"
+            variant="ghost"
+            :disabled="!!saving"
+            :aria-label="`${t('exclude')}: ${payment.name}`"
+            @click="decide(payment, 'exclude')"
+            >{{ t('exclude') }}</Button
+          >
+        </div>
+      </section>
       <section v-if="result.suggestions.length" :aria-label="t('reviewRecurring')">
-        <h2 class="mb-2 text-lg font-semibold text-text-primary">{{ t('reviewRecurring') }}</h2>
-        <div class="workspace-surface divide-y divide-separator/60 px-4">
-          <div
-            v-for="payment in result.suggestions"
-            :key="`${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`"
-            class="flex flex-wrap items-center justify-between gap-3 px-4 py-4"
+        <h2>{{ t('reviewRecurring') }}</h2>
+        <div v-for="payment in result.suggestions" :key="paymentKey(payment)" class="list-row">
+          <button type="button" class="list-row-main" @click="openDetail(payment)">
+            <MerchantMark :description="payment.name" />
+            <span class="list-row-text">
+              <strong
+                ><bdi dir="auto">{{ payment.name }}</bdi></strong
+              >
+              <small
+                >{{ frequencyLabel(payment.frequency) }} · {{ payment.occurrences }}
+                {{ t('charges') }} · <bdi dir="auto">{{ payment.accountName }}</bdi></small
+              >
+            </span>
+            <span class="list-row-amount" dir="ltr">{{
+              formatAmount(payment.usualAmount, payment.currencyCode)
+            }}</span>
+          </button>
+          <Button
+            size="sm"
+            variant="ghost"
+            :disabled="!!saving"
+            @click="decide(payment, 'exclude')"
+            >{{ t('notRecurring') }}</Button
           >
-            <div>
-              <button
-                type="button"
-                class="font-medium text-text-primary hover:text-accent text-start"
-                dir="auto"
-                @click="openDetail(payment)"
-              >
-                {{ payment.name }}
-              </button>
-              <p class="text-xs text-text-secondary">
-                {{ payment.accountName }} · {{ frequencyLabel(payment.frequency) }} ·
-                {{ payment.occurrences }} {{ t('charges') }} ·
-                {{ formatAmount(payment.usualAmount, payment.currencyCode) }}
-              </p>
-            </div>
-            <div class="flex gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                :disabled="!!saving"
-                @click="decide(payment, 'exclude')"
-                >{{ t('notRecurring') }}</Button
-              >
-              <Button size="sm" :disabled="!!saving" @click="decide(payment, 'include')">{{
-                t('include')
-              }}</Button>
-            </div>
-          </div>
+          <Button size="sm" :disabled="!!saving" @click="decide(payment, 'include')">{{
+            t('include')
+          }}</Button>
         </div>
       </section>
-      <section v-if="result.excluded.length" :aria-label="t('excluded')">
-        <h2 class="mb-2 text-sm font-medium text-text-secondary">{{ t('excluded') }}</h2>
-        <div class="workspace-surface divide-y divide-separator/60 px-4">
-          <div
-            v-for="payment in result.excluded"
-            :key="`${payment.accountId}:${payment.currencyCode}:${payment.merchantKey}`"
-            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-          >
-            <button
-              type="button"
-              class="text-sm text-text-secondary hover:text-accent text-start"
-              dir="auto"
-              @click="openDetail(payment)"
-            >
-              {{ payment.name }}
-            </button>
-            <Button
-              size="sm"
-              variant="ghost"
-              :disabled="!!saving"
-              @click="decide(payment, 'auto')"
-              >{{ t('undo') }}</Button
-            >
-          </div>
+      <details v-if="result.excluded.length">
+        <summary class="text-sm font-medium text-text-secondary">
+          {{ t('excluded') }} ({{ result.excluded.length }})
+        </summary>
+        <div v-for="payment in result.excluded" :key="paymentKey(payment)" class="list-row">
+          <button type="button" class="list-row-main" @click="openDetail(payment)">
+            <MerchantMark :description="payment.name" />
+            <span class="list-row-text">
+              <strong
+                ><bdi dir="auto">{{ payment.name }}</bdi></strong
+              >
+            </span>
+          </button>
+          <Button size="sm" variant="ghost" :disabled="!!saving" @click="decide(payment, 'auto')">{{
+            t('undo')
+          }}</Button>
         </div>
-      </section>
+      </details>
     </template>
     <Dialog v-model:open="detailOpen">
       <DialogContent :aria-describedby="undefined" class="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle dir="auto">{{ detail?.payment.name ?? t('paymentDetails') }}</DialogTitle>
+          <DialogTitle class="flex items-center gap-3"
+            ><MerchantMark v-if="detail" :description="detail.payment.name" /><bdi dir="auto">{{
+              detail?.payment.name ?? t('paymentDetails')
+            }}</bdi></DialogTitle
+          >
         </DialogHeader>
         <Skeleton v-if="detailLoading" class="h-40 w-full" />
         <p v-else-if="detailError" role="alert" class="text-sm text-destructive">
@@ -381,7 +352,7 @@ onUnmounted(() => {
           <p class="text-sm text-text-secondary" dir="auto">
             {{ detail.payment.accountName }} · {{ frequencyLabel(detail.payment.frequency) }}
           </p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 border-y border-separator py-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 py-2">
             <div>
               <p class="text-xs text-text-secondary">{{ t('usualCharge') }}</p>
               <p class="text-lg font-semibold tabular-nums text-text-primary">
@@ -409,18 +380,20 @@ onUnmounted(() => {
             <h3 class="mb-2 text-sm font-semibold text-text-primary">
               {{ t('chargesInPattern') }}
             </h3>
-            <div class="workspace-surface divide-y divide-separator/60 px-4">
+            <div class="payment-charges">
               <RouterLink
                 v-for="row in matchedCharges"
                 :key="row.id"
                 :to="{ path: '/transactions', query: { transactionId: row.id } }"
-                class="flex flex-wrap justify-between gap-4 px-4 py-3 text-sm hover:bg-bg-secondary"
+                class="list-row"
               >
-                <div>
-                  <p class="text-text-primary" dir="auto">{{ row.description }}</p>
-                  <p class="text-xs text-text-secondary">{{ shortDate(row.date) }}</p>
-                </div>
-                <span dir="ltr" class="tabular-nums text-text-primary whitespace-nowrap">{{
+                <span class="list-row-text">
+                  <strong
+                    ><bdi dir="auto">{{ row.description }}</bdi></strong
+                  >
+                  <small>{{ shortDate(row.date) }}</small>
+                </span>
+                <span dir="ltr" class="list-row-amount">{{
                   formatAmount(row.amount, detail.payment.currencyCode)
                 }}</span>
               </RouterLink>
@@ -430,18 +403,20 @@ onUnmounted(() => {
             <summary class="cursor-pointer font-medium text-text-secondary">
               {{ t('otherMerchantCharges') }} ({{ otherCharges.length }})
             </summary>
-            <div class="mt-2 divide-y divide-separator/60 border-y border-separator/60">
+            <div class="payment-charges mt-2">
               <RouterLink
                 v-for="row in otherCharges"
                 :key="row.id"
                 :to="{ path: '/transactions', query: { transactionId: row.id } }"
-                class="flex flex-wrap justify-between gap-4 px-4 py-3 hover:bg-bg-secondary"
+                class="list-row"
               >
-                <div>
-                  <p class="text-text-primary" dir="auto">{{ row.description }}</p>
-                  <p class="text-xs text-text-secondary">{{ shortDate(row.date) }}</p>
-                </div>
-                <span dir="ltr" class="tabular-nums text-text-primary whitespace-nowrap">{{
+                <span class="list-row-text">
+                  <strong
+                    ><bdi dir="auto">{{ row.description }}</bdi></strong
+                  >
+                  <small>{{ shortDate(row.date) }}</small>
+                </span>
+                <span dir="ltr" class="list-row-amount">{{
                   formatAmount(row.amount, detail.payment.currencyCode)
                 }}</span>
               </RouterLink>
@@ -454,34 +429,20 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.subscriptions-page > header {
-  max-width: 70ch;
+.list-row-text small {
+  white-space: normal;
 }
-.subscriptions-page > section > h2 {
-  margin-block-end: 12px;
+.subscriptions-page h2 {
+  margin-block-end: 8px;
   font-size: var(--type-section);
-  line-height: 1.3;
+  font-weight: 600;
 }
 .subscription-totals {
-  padding: 0 0 24px;
-  gap: 32px;
-  border-bottom: 1px solid var(--separator);
-}
-.subscription-total {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.subscriptions-ledger th,
-.subscriptions-ledger td {
-  padding-inline: 16px;
-}
-.subscriptions-ledger th {
-  padding-block: 12px;
-}
-.subscriptions-ledger td {
-  padding-block: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 40px;
+  margin-block-end: 8px;
 }
 </style>

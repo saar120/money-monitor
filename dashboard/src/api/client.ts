@@ -206,7 +206,7 @@ export interface Transaction {
   category: string | null;
   expenseOwnerType: OwnerType;
   expenseOwnerMemberId: number | null;
-  ownerSource: string;
+  ownerSource: import('@shared/types').OwnerSource;
   ownerConfidence: number | null;
   ownerReviewReason: string | null;
   ignored: boolean;
@@ -316,6 +316,7 @@ export interface RecurringPayment {
   confidence: 'likely' | 'possible';
   kind: 'subscription' | 'serviceBill';
   source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
+  charges: import('@shared/subscription-calendar').RecurringCharge[];
 }
 
 export interface RecurringPayments {

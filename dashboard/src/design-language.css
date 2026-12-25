@@ -463,3 +463,113 @@ details[open] > summary::before {
     padding-block: 10px;
   }
 }
+
+/* Subscriptions: one leading amount with a quiet label above and what changed below. */
+.page-figure-label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+.page-figure-amount {
+  color: var(--text-primary);
+  font-size: var(--type-figure);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.page-figure-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+/* Supporting amounts sit beside the figure and never compete with it. */
+.figure-asides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 36px;
+  margin: 0;
+}
+.figure-asides dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.figure-asides dd {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.figure-asides dd.page-figure-note {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Mark, name, quiet second line, amount. Space separates rows, not rules. */
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 16px);
+  min-height: 56px;
+  margin-inline: -8px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-align: start;
+  text-decoration: none;
+}
+.list-row:is(a, button, :has(> .list-row-main)):hover {
+  background: var(--fill-primary);
+}
+.list-row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+/* The part of a row that opens it, when the row also carries other actions. */
+.list-row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: start;
+}
+.list-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.list-row-text strong,
+.list-row-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-row-text strong {
+  font-weight: 500;
+}
+.list-row small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.list-row-amount {
+  flex-shrink: 0;
+  font-weight: 500;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.list-row .merchant-mark {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+}

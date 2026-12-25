@@ -45,6 +45,17 @@ const recurringPaymentSchema = z
     confidence: z.enum(['likely', 'possible']),
     kind: z.enum(['subscription', 'serviceBill']),
     source: z.enum(['automatic', 'manual', 'suggestion', 'excluded']),
+    charges: z
+      .array(
+        z
+          .object({
+            date: bootstrapFinancialDateSchema,
+            amount: money,
+            status: z.enum(['charged', 'expected']),
+          })
+          .strict(),
+      )
+      .max(60),
   })
   .strict();
 

@@ -1,7 +1,6 @@
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { ChartScrubber, MotionRow, RollingAmount } from '@/Motion';
 import { DetailLink } from '@/DetailLink';
-import { DirectionalChevron } from '@/DirectionalChevron';
 import { categoryLabel } from '@/translations';
 import { t } from '@/localization';
 import { currentLocale, formatMonthShort } from '@/locale-state';
@@ -21,7 +20,9 @@ import {
   niceChartMaximum,
 } from '@/money';
 import type { ExploreMonth } from '@/mobile-api';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
 
 type Range = '3' | '6' | '12';
 
@@ -95,11 +96,11 @@ function MonthlyComparison({
 
       <View style={styles.summary}>
         <View>
-          <Text style={[styles.label, { color: colors.secondary }]}>
+          <Text style={[layout.figureLabel, { color: colors.secondary }]}>
             {monthTitle(selected.month)}
           </Text>
           <RollingAmount
-            style={[styles.total, { color: colors.text }]}
+            style={[layout.figure, { color: colors.text }]}
             value={formatUnsignedMoney(selected.spending, selected.currencyCode)}
             testID="monthly-selected-total"
           />
@@ -107,7 +108,11 @@ function MonthlyComparison({
       </View>
 
       <View
-        style={styles.chart}
+        style={[
+          layout.surface,
+          styles.chart,
+          { backgroundColor: colors.surface, borderColor: colors.separator },
+        ]}
         accessibilityLabel={t('monthlyNetCategorySpendingChartNetReceiptsExcluded')}
       >
         <View style={styles.axis}>
@@ -199,13 +204,15 @@ function MonthlyComparison({
           </View>
         </ChartScrubber>
       </View>
-      <Text style={[styles.chartNote, { color: colors.secondary }]}>
-        {t('netCategorySpendingNetReceiptsAreExcludedFromTheChartAndListedBelow')}
-      </Text>
+      {selected.categories.some((category) => category.spent < 0) ? (
+        <Text style={[styles.chartNote, { color: colors.secondary }]}>
+          {t('netCategorySpendingNetReceiptsAreExcludedFromTheChartAndListedBelow')}
+        </Text>
+      ) : null}
 
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('whereItWent')}</Text>
-      <View style={[styles.categoryList, { backgroundColor: colors.surface }]}>
-        {visibleCategories.map((category, index) => {
+      <Text style={[layout.sectionTitle, { color: colors.text }]}>{t('whereItWent')}</Text>
+      <View>
+        {visibleCategories.map((category) => {
           const percent =
             selectedCategorySpending > 0
               ? Math.round((category.spent / selectedCategorySpending) * 100)
@@ -222,40 +229,19 @@ function MonthlyComparison({
                   pathname: '/category/[name]',
                   params: { name: category.name, month: selected.month },
                 }}
-                style={({ pressed }) => [
-                  styles.row,
-                  {
-                    borderBottomColor: colors.separator,
-                    borderBottomWidth:
-                      index === visibleCategories.length - 1 ? 0 : StyleSheet.hairlineWidth,
-                    opacity: pressed ? 0.62 : 1,
-                  },
-                ]}
+                style={({ pressed }) => ({ opacity: pressed ? 0.62 : 1 })}
                 testID={`monthly-category-${category.name}`}
               >
-                <View style={[styles.dot, { backgroundColor: category.color }]} />
-                <View style={styles.categoryName}>
-                  <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-                    {categoryLabel(category.name)}
-                  </Text>
-                  {category.spent < 0 ? (
-                    <Text style={[styles.creditLabel, { color: colors.secondary }]}>
-                      {t('netReceived')}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text
-                  allowFontScaling={false}
-                  style={[styles.percent, { color: colors.secondary }]}
-                >
-                  {category.spent > 0 ? `${percent}%` : '—'}
-                </Text>
-                <Text allowFontScaling={false} style={[styles.amount, { color: colors.text }]}>
-                  {category.spent < 0
-                    ? formatMoney(category.spent, selected.currencyCode)
-                    : formatUnsignedMoney(category.spent, selected.currencyCode)}
-                </Text>
-                <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
+                <ListRow
+                  mark={<CategoryMark name={category.name} color={category.color} />}
+                  title={categoryLabel(category.name)}
+                  detail={category.spent < 0 ? t('netReceived') : `${percent}%`}
+                  amount={
+                    category.spent < 0
+                      ? formatMoney(category.spent, selected.currencyCode)
+                      : formatUnsignedMoney(category.spent, selected.currencyCode)
+                  }
+                />
               </DetailLink>
             </MotionRow>
           );
@@ -294,16 +280,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  label: { fontSize: 13, fontWeight: '600' },
-  total: {
-    marginTop: 4,
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '700',
-    letterSpacing: -1.1,
-    fontVariant: ['tabular-nums'],
-  },
-  chart: { height: 214, marginTop: 22, direction: 'ltr', flexDirection: 'row', gap: 9 },
+  chart: { height: 236, marginTop: 20, direction: 'ltr', flexDirection: 'row', gap: 9 },
   axis: {
     width: 28,
     height: 179,
@@ -352,29 +329,7 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontWeight: '600',
   },
-  chartNote: { fontSize: 12, lineHeight: 17 },
-  sectionTitle: {
-    marginTop: 30,
-    marginBottom: 10,
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: '700',
-    letterSpacing: -0.35,
-  },
-  categoryList: { borderRadius: 16, paddingHorizontal: 14, overflow: 'hidden' },
-  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  categoryName: { flex: 1, minWidth: 0 },
-  name: { fontSize: 15, fontWeight: '600' },
-  creditLabel: { marginTop: 2, fontSize: 11, lineHeight: 15 },
-  percent: { width: 35, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'] },
-  amount: {
-    minWidth: 72,
-    textAlign: 'right',
-    fontSize: 13.5,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
+  chartNote: { marginTop: 10, fontSize: 12, lineHeight: 17 },
   loading: { minHeight: 260, alignItems: 'center', justifyContent: 'center' },
   loadingText: { marginTop: 12, fontSize: 14 },
 });

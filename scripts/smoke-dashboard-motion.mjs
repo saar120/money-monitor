@@ -195,8 +195,14 @@ try {
               confidence: 'likely',
               kind: 'subscription',
               source: 'automatic',
+              charges: [
+                { date: '2026-09-20', amount: 50, status: 'charged' },
+                { date: '2026-10-20', amount: 50, status: 'expected' },
+                { date: '2026-11-20', amount: 55, status: 'expected' },
+              ],
             },
           ],
+          asOfDate: '2026-10-05',
           suggestions: [],
           excluded: [],
         };
@@ -680,6 +686,26 @@ try {
       await page.$eval('.subscription-total', (el) => getComputedStyle(el).backgroundColor),
       'rgba(0, 0, 0, 0)',
       'Subscription total is not a filled box',
+    );
+    const calendar = () =>
+      page.evaluate(() => ({
+        amount: document
+          .querySelector('.subscription-calendar .rolling-amount')
+          .getAttribute('aria-label'),
+        turning: document.querySelector('.calendar-stage').childElementCount > 0,
+        charge: !!document.querySelector('.calendar-pad > .calendar-page .calendar-charge'),
+      }));
+    assert.deepEqual(await calendar(), { amount: '₪50.00', turning: false, charge: true });
+    await page.click('.calendar-pad > .calendar-page .calendar-arrow:last-child');
+    assert.equal((await calendar()).turning, motion !== 'reduce', 'Only full motion turns a page');
+    await page.waitForFunction(
+      () => document.querySelector('.calendar-stage').childElementCount === 0,
+    );
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.subscription-calendar .rolling-amount')
+          .getAttribute('aria-label') === '₪55.00',
     );
     console.log(
       `PASS ${width}px ${language} ${theme} ${motion}: save, disclosure, panels, reflow, scrub, morph navigation, month, range, overflow`,

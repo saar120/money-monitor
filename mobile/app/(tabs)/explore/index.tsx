@@ -20,13 +20,14 @@ import {
   rankCategories,
   type CategoryRanking,
 } from '@/money';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
 
 type ExploreRowProps = {
   detail: string;
   href: Href;
   icon: string;
-  last?: boolean;
   metric?: string;
   testID: string;
   title: string;
@@ -86,13 +87,13 @@ function ExploreOverview({
   return (
     <>
       <View style={styles.hero} testID="explore-summary">
-        <Text style={[styles.heroLabel, { color: colors.secondary }]}>{t('whereItWent')}</Text>
+        <Text style={[layout.figureLabel, { color: colors.secondary }]}>{t('whereItWent')}</Text>
         <Text
           adjustsFontSizeToFit
           allowFontScaling={false}
           minimumFontScale={0.72}
           numberOfLines={1}
-          style={[styles.heroValue, { color: colors.text }]}
+          style={[layout.figure, { color: colors.text }]}
         >
           {formatUnsignedMoney(home.spent, home.currencyCode)}
         </Text>
@@ -157,7 +158,6 @@ function ExploreOverview({
           detail={t('balanceHistoryAndAssetComposition')}
           href="/net-worth"
           icon="chart.xyaxis.line"
-          last
           metric={formatUnsignedMoney(home.netWorth, home.currencyCode)}
           testID="explore-card-net-worth"
           title={t('netWorth')}
@@ -202,16 +202,15 @@ function CategoryHighlights({ home, ranking }: { home: HomeData; ranking: Catego
               changes ? `${name}, ${amount} ${t('vsLastMonth')}` : `${name}, ${amount}`
             }
             testID={`explore-${ranking}-${category.name}`}
-            style={({ pressed }) => [styles.highlight, { opacity: pressed ? 0.65 : 1 }]}
+            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
           >
-            <View style={styles.copy}>
-              <View style={styles.highlightLine}>
-                <Text style={[styles.highlightName, { color: colors.text }]}>{name}</Text>
-                <Text style={[styles.metric, { color: changes ? color : colors.text }]}>
-                  {amount}
-                </Text>
-              </View>
-              <View style={[styles.track, { backgroundColor: colors.separator }]}>
+            <ListRow
+              mark={<CategoryMark name={category.name} color={category.color} />}
+              title={name}
+              amount={amount}
+              amountColor={changes ? color : undefined}
+            >
+              <View style={[layout.track, { backgroundColor: colors.separator }]}>
                 <View
                   style={[
                     styles.fill,
@@ -219,8 +218,7 @@ function CategoryHighlights({ home, ranking }: { home: HomeData; ranking: Catego
                   ]}
                 />
               </View>
-            </View>
-            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
+            </ListRow>
           </DetailLink>
         );
       })}
@@ -241,21 +239,14 @@ function CategoryHighlights({ home, ranking }: { home: HomeData; ranking: Catego
   );
 }
 
-function ExploreRow({ detail, href, icon, last = false, metric, testID, title }: ExploreRowProps) {
+function ExploreRow({ detail, href, icon, metric, testID, title }: ExploreRowProps) {
   const colors = useAppColors();
   return (
     <Pressable
       accessibilityHint={detail}
       accessibilityRole="button"
       onPress={() => router.push(href)}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          borderBottomColor: colors.separator,
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          opacity: pressed ? 0.62 : 1,
-        },
-      ]}
+      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.62 : 1 }]}
       testID={testID}
     >
       <View style={[styles.icon, { backgroundColor: colors.accentSoft }]}>
@@ -297,38 +288,19 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
   },
   hero: { marginTop: 28 },
-  heroLabel: { fontSize: 15, lineHeight: 21, fontWeight: '500' },
-  heroValue: {
-    marginTop: 8,
-    fontSize: 42,
-    lineHeight: 49,
-    fontWeight: '600',
-    letterSpacing: -1.4,
-    fontVariant: ['tabular-nums'],
-  },
   heroDelta: { marginTop: 6, fontSize: 14, lineHeight: 20 },
-  ranking: { marginTop: 20, gap: 10 },
-  highlight: {
-    minHeight: 52,
-    paddingVertical: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  highlightLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  highlightName: { fontSize: 15, fontWeight: '500', flexShrink: 1 },
-  track: { marginTop: 7, height: 5, borderRadius: 3 },
-  fill: { height: 5, borderRadius: 3, minWidth: 1 },
+  ranking: { marginTop: 24, gap: 12 },
+  fill: { height: '100%', borderRadius: 2, minWidth: 1 },
   expand: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  list: { marginTop: 16, borderRadius: 20, paddingHorizontal: 16, overflow: 'hidden' },
-  row: { minHeight: 60, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  list: {
+    marginTop: 16,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    overflow: 'hidden',
+  },
+  row: { minHeight: 52, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   metric: {

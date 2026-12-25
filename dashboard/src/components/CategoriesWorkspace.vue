@@ -17,6 +17,7 @@ import {
   type OwnerType,
 } from '@/api/client';
 import { DEFAULT_CATEGORY_COLOR } from '@/lib/format';
+import CategoryMark from './CategoryMark.vue';
 import ConfirmAction from './ConfirmAction.vue';
 import CategoryColorPicker from './CategoryColorPicker.vue';
 import { Button } from '@/components/ui/button';
@@ -289,7 +290,10 @@ onMounted(load);
           @click="select(item)"
         >
           <span class="category-list-name"
-            ><i :style="{ background: item.color ?? DEFAULT_CATEGORY_COLOR }" />
+            ><CategoryMark
+              :name="`${item.name} ${item.label}`"
+              :color="item.color ?? DEFAULT_CATEGORY_COLOR"
+            />
             <span
               ><strong
                 ><bdi dir="auto">{{ item.label }}</bdi></strong

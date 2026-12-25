@@ -1,5 +1,6 @@
 import { throwIfAborted } from './abort.ts';
 import { createSseParser } from '../../src/shared/sse-parser.ts';
+import type { RecurringCharge } from '../../src/shared/subscription-calendar.ts';
 import {
   MobileRequestError,
   invalidateAuthentication,
@@ -67,6 +68,8 @@ export type RecurringPayment = {
   confidence: 'likely' | 'possible';
   kind: 'subscription' | 'serviceBill';
   source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
+  /** Empty when the paired Mac predates the subscription calendar. */
+  charges: RecurringCharge[];
 };
 export type RecurringPayments = {
   payments: RecurringPayment[];
@@ -746,6 +749,17 @@ function parseRecurringPayment(raw: unknown): RecurringPayment {
     confidence: confidence as RecurringPayment['confidence'],
     kind: kind as RecurringPayment['kind'],
     source: source as RecurringPayment['source'],
+    charges: (Array.isArray(payment.charges) ? payment.charges : []).map((raw) => {
+      const charge = object(raw, 'recurring charge');
+      const status = text(charge.status, 'charge status');
+      if (status !== 'charged' && status !== 'expected')
+        throw new Error('The Mac returned an invalid recurring charge.');
+      return {
+        date: date(charge.date, 'charge date'),
+        amount: nonnegativeNumber(charge.amount, 'charge amount'),
+        status,
+      };
+    }),
   };
 }
 

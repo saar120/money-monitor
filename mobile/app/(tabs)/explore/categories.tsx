@@ -1,6 +1,5 @@
 import { DetailLink } from '@/DetailLink';
 import { MonthSwipe, MotionRow } from '@/Motion';
-import { DirectionalChevron } from '@/DirectionalChevron';
 import { categoryLabel } from '@/translations';
 import { t } from '@/localization';
 import { formatMonthShort } from '@/locale-state';
@@ -14,6 +13,8 @@ import { useExploreHistory, useMoneyData } from '@/MoneyData';
 import { formatMoney, formatUnsignedMoney } from '@/money';
 import { Sparkline } from '@/Sparkline';
 import { useAppColors } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
 
 export default function CategoriesScreen() {
   const colors = useAppColors();
@@ -106,43 +107,23 @@ function CategoryList({
                   pathname: '/category/[name]',
                   params: { name: category.name, month: snapshot.month },
                 }}
-                style={({ pressed }) => [
-                  styles.row,
-                  { borderBottomColor: colors.separator, opacity: pressed ? 0.68 : 1 },
-                ]}
+                style={({ pressed }) => ({ opacity: pressed ? 0.68 : 1 })}
                 testID={`category-row-${category.name}`}
               >
-                <View style={[styles.mark, { backgroundColor: category.color }]} />
-                <View style={styles.copy}>
-                  <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
-                    {categoryLabel(category.name)}
-                  </Text>
-                  <Text
-                    maxFontSizeMultiplier={1.4}
-                    style={[
-                      styles.delta,
-                      {
-                        color:
-                          delta > 0
-                            ? colors.warning
-                            : delta < 0
-                              ? colors.positive
-                              : colors.secondary,
-                      },
-                    ]}
-                  >
-                    {delta === 0 ? t('noChange') : formatMoney(delta, homeCurrency)}
-                  </Text>
-                </View>
-                {fontScale < 1.5 && values.length > 1 ? (
-                  <Sparkline color={category.color} values={values} />
-                ) : null}
-                <View style={styles.amounts}>
-                  <Text maxFontSizeMultiplier={1.4} style={[styles.amount, { color: colors.text }]}>
-                    {formatUnsignedMoney(category.spent, homeCurrency)}
-                  </Text>
-                </View>
-                <DirectionalChevron direction="forward" size={11} tintColor={colors.tertiary} />
+                <ListRow
+                  mark={<CategoryMark name={category.name} color={category.color} />}
+                  title={categoryLabel(category.name)}
+                  detail={delta === 0 ? t('noChange') : formatMoney(delta, homeCurrency)}
+                  detailColor={
+                    delta > 0 ? colors.warning : delta < 0 ? colors.positive : colors.secondary
+                  }
+                  amount={formatUnsignedMoney(category.spent, homeCurrency)}
+                  accessory={
+                    fontScale < 1.5 && values.length > 1 ? (
+                      <Sparkline color={category.color} values={values} />
+                    ) : null
+                  }
+                />
               </DetailLink>
             </MotionRow>
           );
@@ -161,20 +142,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   contextLabel: { flex: 1, fontSize: 13, lineHeight: 18 },
-  list: { marginTop: 18 },
-  row: {
-    minHeight: 76,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  mark: { width: 9, height: 38, borderRadius: 5 },
-  copy: { flex: 1, minWidth: 0 },
-  name: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  delta: { marginTop: 4, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  amounts: { minWidth: 86, alignItems: 'flex-end' },
-  amount: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  list: { marginTop: 12, gap: 6 },
   loading: { minHeight: 260, alignItems: 'center', justifyContent: 'center' },
   loadingText: { marginTop: 12, fontSize: 14 },
 });

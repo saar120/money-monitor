@@ -729,7 +729,7 @@ export default function AdvisorScreen() {
                 accessibilityRole="button"
                 key={session.id}
                 onPress={() => void openSession(session.id)}
-                style={[styles.historyRow, { borderBottomColor: colors.separator }]}
+                style={styles.historyRow}
                 testID={`advisor-session-${session.id}`}
               >
                 <Text
@@ -778,12 +778,7 @@ function AdvisorTable({ headers, rows }: { headers: string[]; rows: string[][] }
       testID="advisor-table"
     >
       <View>
-        <View
-          style={[
-            styles.tableRow,
-            { backgroundColor: colors.surfaceSoft, flexDirection: rowDirection(rtl) },
-          ]}
-        >
+        <View style={[styles.tableRow, { flexDirection: rowDirection(rtl) }]}>
           {headers.map((header, index) => (
             <Text
               key={index}
@@ -808,8 +803,6 @@ function AdvisorTable({ headers, rows }: { headers: string[]; rows: string[][] }
             style={[
               styles.tableRow,
               {
-                borderTopColor: colors.separator,
-                borderTopWidth: StyleSheet.hairlineWidth,
                 flexDirection: rowDirection(rtl),
               },
             ]}
@@ -1039,7 +1032,8 @@ const styles = StyleSheet.create({
   error: { fontSize: 13, marginLeft: 8 },
   table: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
+    borderRadius: 18,
+    paddingVertical: 6,
     maxWidth: 500,
     flexGrow: 0,
     alignSelf: 'flex-start',
@@ -1052,7 +1046,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     fontVariant: ['tabular-nums'],
   },
-  tableHead: { fontWeight: '700' },
+  tableHead: { fontWeight: '500' },
   composer: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 30,
@@ -1085,11 +1079,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 18,
   },
-  historyRow: { paddingVertical: 16, borderBottomWidth: 1, gap: 5 },
+  historyRow: { paddingVertical: 12, gap: 3 },
   chart: {
     marginTop: 20,
     padding: 18,
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     minWidth: 260,
   },

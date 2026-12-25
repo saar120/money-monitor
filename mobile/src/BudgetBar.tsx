@@ -1,12 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 import { useAppColors } from './theme';
 
-export function budgetStatusColor(
-  status: string,
-  colors: ReturnType<typeof useAppColors>,
-): string {
+/** Colour asks for attention, so a budget on track keeps the neutral accent. */
+export function budgetStatusColor(status: string, colors: ReturnType<typeof useAppColors>): string {
   if (status === 'over_budget') return colors.danger;
-  return status === 'watch' ? colors.warning : colors.positive;
+  return status === 'watch' ? colors.warning : colors.accent;
 }
 
 // One track for both budget views: the fill is money used, the tick is time elapsed.
@@ -42,7 +40,7 @@ export function BudgetBar({
 }
 
 const styles = StyleSheet.create({
-  track: { height: 8, borderRadius: 4 },
-  fill: { height: '100%', borderRadius: 4 },
-  elapsed: { position: 'absolute', top: -2, width: 2, height: 12, borderRadius: 1 },
+  track: { height: 6, borderRadius: 3 },
+  fill: { height: '100%', borderRadius: 3 },
+  elapsed: { position: 'absolute', top: -2, width: 2, height: 10, borderRadius: 1 },
 });

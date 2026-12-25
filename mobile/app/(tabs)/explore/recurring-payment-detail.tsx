@@ -5,9 +5,13 @@ import { ConnectionState } from '@/ConnectionState';
 import { currentLocale, t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
+import { fixtureRecurringPaymentDetail } from '@/fixtures';
+import { getFixtureScenario } from '@/fixture-selection';
 import { fetchRecurringPaymentDetail, type RecurringPaymentDetail } from '@/mobile-api';
 import { formatMoney } from '@/money';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { MerchantMark } from '@/MerchantMark';
 
 function money(amount: number, currencyCode: string) {
   return formatMoney(amount, currencyCode, true).replace(/^\+/, '');
@@ -29,7 +33,7 @@ export default function RecurringPaymentDetailScreen() {
     currencyCode: string;
     merchantKey: string;
   }>();
-  const { credential, status } = useMoneyData();
+  const { credential, source, status } = useMoneyData();
   const [detail, setDetail] = useState<RecurringPaymentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -38,6 +42,13 @@ export default function RecurringPaymentDetailScreen() {
 
   useEffect(() => {
     if (status !== 'ready') return;
+    if (source === 'fixture') {
+      const demo = fixtureRecurringPaymentDetail(getFixtureScenario(), merchantKey);
+      setDetail(demo);
+      setError(!demo);
+      setLoading(false);
+      return;
+    }
     if (!credential || !accountId || !currencyCode || !merchantKey) {
       setError(true);
       setLoading(false);
@@ -63,38 +74,25 @@ export default function RecurringPaymentDetailScreen() {
     return () => {
       current = false;
     };
-  }, [accountId, credential, currencyCode, merchantKey, retry, status]);
+  }, [accountId, credential, currencyCode, merchantKey, retry, source, status]);
 
   if (status !== 'ready') return <ConnectionState />;
 
   const matched = detail?.transactions.filter((row) => row.inPattern) ?? [];
   const others = detail?.transactions.filter((row) => !row.inPattern) ?? [];
   const chargeRows = (rows: typeof matched) =>
-    rows.map((row, index) => (
+    rows.map((row) => (
       <Pressable
         key={row.id}
         accessibilityRole="button"
         accessibilityHint={t('opensTransactionDetails')}
         onPress={() => router.push(`/transaction/${row.id}`)}
-        style={[
-          styles.charge,
-          index > 0 && {
-            borderTopColor: colors.separator,
-            borderTopWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
       >
-        <View style={styles.chargeText}>
-          <Text style={[styles.chargeName, { color: colors.text }]} numberOfLines={2}>
-            {row.description}
-          </Text>
-          <Text style={[styles.chargeDate, { color: colors.secondary }]}>
-            {displayDate(row.date)}
-          </Text>
-        </View>
-        <Text style={[styles.chargeAmount, { color: colors.text }]} allowFontScaling={false}>
-          {money(row.amount, detail!.payment.currencyCode)}
-        </Text>
+        <ListRow
+          title={row.description}
+          detail={displayDate(row.date)}
+          amount={money(row.amount, detail!.payment.currencyCode)}
+        />
       </Pressable>
     ));
 
@@ -120,28 +118,26 @@ export default function RecurringPaymentDetailScreen() {
           </View>
         ) : (
           <>
-            <Text style={[styles.merchant, { color: colors.text }]}>{detail.payment.name}</Text>
-            <Text style={[styles.note, { color: colors.secondary }]}>
-              {detail.payment.accountName} ·{' '}
-              {t(detail.payment.frequency === 'monthly' ? 'monthly' : 'everyTwoMonths')}
-            </Text>
-            <View style={[styles.summary, { backgroundColor: colors.surface }]}>
-              <View style={styles.summaryColumn}>
-                <Text style={[styles.label, { color: colors.secondary }]}>
-                  {t('recurringUsualCharge')}
-                </Text>
-                <Text style={[styles.value, { color: colors.text }]} allowFontScaling={false}>
-                  {money(detail.payment.usualAmount, detail.payment.currencyCode)}
-                </Text>
-              </View>
-              <View style={styles.summaryColumn}>
-                <Text style={[styles.label, { color: colors.secondary }]}>
-                  {t('recurringYearCost')}
-                </Text>
-                <Text style={[styles.value, { color: colors.text }]} allowFontScaling={false}>
-                  {money(detail.payment.annualCost, detail.payment.currencyCode)}
-                </Text>
-              </View>
+            <View style={styles.hero}>
+              <MerchantMark name={detail.payment.name} size={56} />
+              <Text style={[layout.figureLabel, styles.label, { color: colors.secondary }]}>
+                {t('recurringUsualCharge')}
+              </Text>
+              <Text allowFontScaling={false} style={[layout.figure, { color: colors.text }]}>
+                {money(detail.payment.usualAmount, detail.payment.currencyCode)}
+              </Text>
+              <Text style={[styles.note, { color: colors.secondary }]}>
+                {t(detail.payment.frequency === 'monthly' ? 'monthly' : 'everyTwoMonths')} ·{' '}
+                {detail.payment.accountName}
+              </Text>
+            </View>
+            <View style={styles.year}>
+              <Text style={[styles.yearText, { color: colors.secondary }]}>
+                {t('recurringYearCost')}
+              </Text>
+              <Text style={[styles.yearText, styles.yearValue, { color: colors.text }]}>
+                {money(detail.payment.annualCost, detail.payment.currencyCode)}
+              </Text>
             </View>
             {detail.previousAmount !== null && detail.changedOnDate && (
               <Text style={[styles.note, { color: colors.secondary }]}>
@@ -155,12 +151,10 @@ export default function RecurringPaymentDetailScreen() {
             <Text style={[styles.note, { color: colors.secondary }]}>
               {t('recurringNextEstimate', { date: displayDate(detail.payment.nextExpectedDate) })}
             </Text>
-            <Text style={[styles.heading, { color: colors.text }]}>
+            <Text style={[layout.sectionTitle, { color: colors.text }]}>
               {t('recurringPatternCharges')}
             </Text>
-            <View style={[styles.list, { backgroundColor: colors.surface }]}>
-              {chargeRows(matched)}
-            </View>
+            {chargeRows(matched)}
             {others.length > 0 && (
               <>
                 <Pressable accessibilityRole="button" onPress={() => setShowOthers(!showOthers)}>
@@ -168,11 +162,7 @@ export default function RecurringPaymentDetailScreen() {
                     {t('recurringOtherCharges', { count: others.length })} {showOthers ? '−' : '+'}
                   </Text>
                 </Pressable>
-                {showOthers && (
-                  <View style={[styles.list, { backgroundColor: colors.surface }]}>
-                    {chargeRows(others)}
-                  </View>
-                )}
+                {showOthers && chargeRows(others)}
               </>
             )}
           </>
@@ -185,19 +175,12 @@ export default function RecurringPaymentDetailScreen() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 40 },
   feedback: { paddingTop: 60, alignItems: 'center', gap: 14 },
-  merchant: { fontSize: 24, fontWeight: '700', marginTop: 8 },
-  note: { fontSize: 13, lineHeight: 20, marginTop: 8 },
+  hero: { alignItems: 'center', paddingTop: 16 },
+  label: { marginTop: 14 },
+  note: { fontSize: 13, lineHeight: 20, marginTop: 4 },
   link: { fontSize: 14, fontWeight: '600', padding: 10 },
-  summary: { flexDirection: 'row', borderRadius: 16, padding: 18, marginTop: 22, gap: 20 },
-  summaryColumn: { flex: 1 },
-  label: { fontSize: 12 },
-  value: { fontSize: 20, fontWeight: '700', marginTop: 5, fontVariant: ['tabular-nums'] },
-  heading: { fontSize: 18, fontWeight: '700', marginTop: 28, marginBottom: 12 },
+  year: { marginTop: 24, marginBottom: 6, flexDirection: 'row', justifyContent: 'space-between' },
+  yearText: { fontSize: 15, lineHeight: 20 },
+  yearValue: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   otherHeading: { fontSize: 15, fontWeight: '600', marginTop: 26, marginBottom: 12 },
-  list: { borderRadius: 16, overflow: 'hidden' },
-  charge: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 16 },
-  chargeText: { flex: 1 },
-  chargeName: { fontSize: 14, fontWeight: '600' },
-  chargeDate: { fontSize: 12, marginTop: 4 },
-  chargeAmount: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

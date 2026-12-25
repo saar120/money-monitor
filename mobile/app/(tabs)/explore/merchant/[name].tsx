@@ -10,7 +10,9 @@ import { MonthPicker } from '@/MonthPicker';
 import { useActivityTransactions, useExploreHistory, useMoneyData } from '@/MoneyData';
 import { formatMoney, formatSpendingComparison, spendingTotal } from '@/money';
 import type { ExploreMonth } from '@/mobile-api';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function MerchantScreen() {
   const colors = useAppColors();
@@ -66,6 +68,7 @@ function MerchantContent({
       testID="merchant-detail"
     >
       <View style={styles.monthRow}>
+        <MerchantMark name={name} size={44} />
         <MonthPicker
           month={snapshot.month}
           months={months.map((item) => item.month)}
@@ -80,7 +83,7 @@ function MerchantContent({
             allowFontScaling={false}
             minimumFontScale={0.7}
             numberOfLines={1}
-            style={[styles.amount, { color: colors.text }]}
+            style={[layout.figure, styles.amount, { color: colors.text }]}
           >
             {total!.amount}
           </Text>
@@ -104,7 +107,7 @@ function MerchantContent({
           </Text>
         </View>
       )}
-      <Text style={[styles.title, { color: colors.text }]}>{t('transactions')}</Text>
+      <Text style={[layout.sectionTitle, { color: colors.text }]}>{t('transactions')}</Text>
       {loading ? (
         <ActivityIndicator color={colors.accent} style={styles.transactionLoading} />
       ) : error ? (
@@ -116,30 +119,17 @@ function MerchantContent({
             accessibilityRole="button"
             key={transaction.id}
             onPress={() => router.push(`/transaction/${transaction.id}`)}
-            style={({ pressed }) => [
-              styles.row,
-              { borderBottomColor: colors.separator, opacity: pressed ? 0.68 : 1 },
-            ]}
+            style={({ pressed }) => ({ opacity: pressed ? 0.68 : 1 })}
           >
-            <View style={styles.rowText}>
-              <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.text }]}>
-                {transaction.merchant}
-              </Text>
-              <Text style={[styles.rowMeta, { color: colors.secondary }]}>
-                {new Intl.DateTimeFormat(currentLocale(), {
-                  month: 'short',
-                  day: 'numeric',
-                }).format(new Date(transaction.occurredAt))}{' '}
-                · {transaction.account}
-              </Text>
-            </View>
-            <Text allowFontScaling={false} style={[styles.rowAmount, { color: colors.text }]}>
-              {formatMoney(
+            <ListRow
+              title={transaction.merchant}
+              detail={`${new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(new Date(transaction.occurredAt))} · ${transaction.account}`}
+              amount={formatMoney(
                 transaction.amount,
                 transaction.currencyCode ?? snapshot.currencyCode,
                 true,
               )}
-            </Text>
+            />
           </Pressable>
         ))
       ) : (
@@ -160,32 +150,13 @@ function endOfMonth(month: string) {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 40 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  monthRow: { alignItems: 'flex-end' },
-  amount: {
-    marginTop: 24,
-    fontSize: 42,
-    lineHeight: 49,
-    fontWeight: '700',
-    letterSpacing: -1.4,
-    fontVariant: ['tabular-nums'],
-  },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  amount: { marginTop: 18 },
   totalLabel: { marginTop: 3, fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  summary: { marginTop: 6, fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  summary: { marginTop: 4, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   meta: { marginTop: 5, fontSize: 13, lineHeight: 18 },
   noSpend: { marginTop: 24, padding: 20, borderRadius: 18 },
   noSpendTitle: { fontSize: 17, fontWeight: '700' },
-  title: { marginTop: 36, marginBottom: 8, fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  row: {
-    minHeight: 66,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
-  rowMeta: { marginTop: 3, fontSize: 12.5, lineHeight: 17 },
-  rowAmount: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   empty: { marginTop: 10, fontSize: 14, lineHeight: 20 },
   transactionLoading: { alignSelf: 'flex-start', marginTop: 14 },
 });

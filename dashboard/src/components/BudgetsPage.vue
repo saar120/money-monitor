@@ -36,6 +36,7 @@ import { formatCurrency, buildCategoryMap, DEFAULT_CATEGORY_COLOR } from '@/lib/
 import { Plus, Pencil, Trash2, Wallet, Search, Check } from 'lucide-vue-next';
 import { isValidMonth } from '@/lib/month';
 import { language, t } from '@/lib/language';
+import CategoryMark from './CategoryMark.vue';
 import BudgetTransactions from './BudgetTransactions.vue';
 import MonthControl from './MonthControl.vue';
 
@@ -292,6 +293,10 @@ function budgetCategories(p: BudgetProgress) {
   const labels = p.budget.categoryNames.map((n) => categoryMap.value.get(n)?.label ?? n);
   return labels.length === 1 && labels[0] === p.budget.name ? '' : labels.join(', ');
 }
+const budgetColor = (p: BudgetProgress) =>
+  p.budget.color ??
+  categoryMap.value.get(p.budget.categoryNames[0] ?? '')?.color ??
+  'var(--accent)';
 function progressColor(percentage: number, neutral = false): string {
   if (percentage >= 100) return 'var(--destructive)';
   if (percentage >= 80) return 'var(--warning)';
@@ -428,9 +433,9 @@ function progressColor(percentage: number, neutral = false): string {
           <div v-for="p in activeBudgets" :key="p.budget.id" class="budget-ledger-row group">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-2.5 min-w-0">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span
-                  class="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  :style="{ backgroundColor: p.budget.color ?? 'var(--accent)' }"
+                <CategoryMark
+                  :name="[p.budget.name, ...p.budget.categoryNames].join(' ')"
+                  :color="budgetColor(p)"
                 />
                 <h3 class="text-[14px] font-medium text-text-primary truncate">
                   {{ p.budget.name }}

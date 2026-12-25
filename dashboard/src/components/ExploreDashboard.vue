@@ -16,6 +16,7 @@ import {
 import { formatCurrency } from '@/lib/format';
 import { isValidMonth } from '@/lib/month';
 import { language, t } from '@/lib/language';
+import CategoryMark from './CategoryMark.vue';
 import MonthControl from './MonthControl.vue';
 
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
@@ -235,11 +236,9 @@ const largestChange = computed(() => {
               class="explore-row"
               :style="{ viewTransitionName: categoryMotionName(item.category ?? 'uncategorized') }"
             >
-              <span
-                class="category-dot"
-                :style="{
-                  background: categoryMap.get(item.category ?? '')?.color ?? 'var(--accent)',
-                }"
+              <CategoryMark
+                :name="item.category ?? 'uncategorized'"
+                :color="categoryMap.get(item.category ?? '')?.color"
               />
               <span class="explore-row-title"
                 >{{

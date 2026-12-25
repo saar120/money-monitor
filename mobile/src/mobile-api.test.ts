@@ -62,6 +62,8 @@ test('reads recurring payments from the paired Mac', async () => {
     assert.equal(result.payments[0]?.name, 'Netflix');
     assert.equal(result.totals[0]?.monthlyCost, 49.9);
     assert.equal(result.classificationPending, true);
+    // This Mac predates the subscription calendar, so it sends no charge dates.
+    assert.deepEqual(result.payments[0]?.charges, []);
   } finally {
     globalThis.fetch = originalFetch;
   }

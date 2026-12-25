@@ -25,6 +25,7 @@ import { useMoneyData, useTransaction } from '@/MoneyData';
 import { formatMoney } from '@/money';
 import type { TransactionUpdate } from '@/mobile-api';
 import { useAppColors } from '@/theme';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function TransactionDetailScreen() {
   const colors = useAppColors();
@@ -238,6 +239,7 @@ export default function TransactionDetailScreen() {
         testID="transaction-detail"
       >
         <View style={styles.hero}>
+          <MerchantMark name={transaction.merchant} size={56} />
           <Text
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.4}
@@ -315,7 +317,6 @@ export default function TransactionDetailScreen() {
           <DetailRow
             label={t('reports')}
             value={transaction.included ? t('included') : t('excluded')}
-            last
           />
         </View>
 
@@ -382,13 +383,9 @@ export default function TransactionDetailScreen() {
 
         <View style={[styles.group, styles.secondGroup, { backgroundColor: colors.surface }]}>
           <DetailRow label={t('date')} value={date} />
-          <DetailRow
-            label={t('account')}
-            value={transaction.account}
-            last={!transaction.description}
-          />
+          <DetailRow label={t('account')} value={transaction.account} />
           {transaction.description ? (
-            <DetailRow label={t('description')} value={transaction.description} last />
+            <DetailRow label={t('description')} value={transaction.description} />
           ) : null}
         </View>
         {saveError ? (
@@ -424,13 +421,7 @@ function DatePickerRow({
   const colors = useAppColors();
   return (
     <View style={[styles.detailRow, disabled && styles.disabled]}>
-      <View
-        style={[
-          styles.detailRowBody,
-          styles.dateRowBody,
-          { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
-        ]}
-      >
+      <View style={[styles.detailRowBody, styles.dateRowBody]}>
         <Text
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.5}
@@ -462,14 +453,12 @@ function DatePickerRow({
 function DetailRow({
   label,
   value,
-  last = false,
   disabled = false,
   onPress,
   testID,
 }: {
   label: string;
   value: string;
-  last?: boolean;
   disabled?: boolean;
   onPress?: () => void;
   testID?: string;
@@ -477,15 +466,7 @@ function DetailRow({
   const colors = useAppColors();
   const content = (
     <>
-      <View
-        style={[
-          styles.detailRowBody,
-          !last && {
-            borderBottomColor: colors.separator,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
-      >
+      <View style={styles.detailRowBody}>
         <Text maxFontSizeMultiplier={1.5} style={[styles.detailLabel, { color: colors.text }]}>
           {label}
         </Text>
@@ -552,16 +533,17 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 40 },
   hero: { alignItems: 'center', paddingTop: 20, paddingBottom: 24, paddingHorizontal: 20 },
   amount: {
-    fontSize: 39,
-    lineHeight: 46,
+    marginTop: 14,
+    fontSize: 38,
+    lineHeight: 45,
     fontWeight: '700',
-    letterSpacing: -1.2,
+    letterSpacing: -1,
     fontVariant: ['tabular-nums'],
   },
   merchant: {
-    marginTop: 10,
-    fontSize: 21,
-    lineHeight: 27,
+    marginTop: 4,
+    fontSize: 17,
+    lineHeight: 23,
     fontWeight: '600',
     textAlign: 'center',
     writingDirection: 'ltr',
@@ -585,8 +567,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   confirmText: { fontSize: 17, fontWeight: '700' },
-  group: { borderRadius: 16, overflow: 'hidden' },
-  secondGroup: { marginTop: 20 },
+  group: { borderRadius: 18, overflow: 'hidden', paddingVertical: 4 },
+  secondGroup: { marginTop: 16 },
   noteCard: { paddingHorizontal: 16, paddingVertical: 12 },
   noteHeader: {
     flexDirection: 'row',

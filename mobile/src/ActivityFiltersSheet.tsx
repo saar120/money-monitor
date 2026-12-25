@@ -119,7 +119,6 @@ export function ActivityFiltersSheet({
                   onChange={(startDate) => setDraft((current) => ({ ...current, startDate }))}
                   value={draft.startDate}
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <DateFilterRow
                   colors={colors}
                   currentDate={currentDate}
@@ -143,7 +142,6 @@ export function ActivityFiltersSheet({
                   onPress={() => setPicker('category')}
                   value={draft.category ? categoryLabel(draft.category) : t('all')}
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <FilterRow
                   colors={colors}
                   icon="creditcard"
@@ -151,7 +149,6 @@ export function ActivityFiltersSheet({
                   onPress={() => setPicker('account')}
                   value={draft.account ?? t('all')}
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <FilterRow
                   colors={colors}
                   icon="person.2"
@@ -176,7 +173,6 @@ export function ActivityFiltersSheet({
                         : t('all')
                   }
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <FilterRow
                   colors={colors}
                   icon="arrow.left.arrow.right"
@@ -190,7 +186,6 @@ export function ActivityFiltersSheet({
                         : t('all')
                   }
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <FilterRow
                   colors={colors}
                   icon="doc.text"
@@ -204,7 +199,6 @@ export function ActivityFiltersSheet({
                         : t('all')
                   }
                 />
-                <View style={[styles.divider, { backgroundColor: colors.separator }]} />
                 <View style={styles.toggleRow}>
                   <View style={styles.rowLeading}>
                     <View style={[styles.rowIcon, { backgroundColor: colors.accentSoft }]}>
@@ -261,7 +255,7 @@ function SheetHeader({
   onClose: () => void;
 }) {
   return (
-    <View style={[styles.header, { borderBottomColor: colors.separator }]}>
+    <View style={styles.header}>
       <Pressable accessibilityRole="button" onPress={onClose} style={styles.headerButton}>
         <Text style={[styles.headerAction, { color: colors.accent }]}>{t('cancel')}</Text>
       </Pressable>
@@ -409,7 +403,7 @@ function ChoiceList({
 
   return (
     <>
-      <View style={[styles.header, { borderBottomColor: colors.separator }]}>
+      <View style={styles.header}>
         <Pressable accessibilityRole="button" onPress={onBack} style={styles.backButton}>
           <DirectionalChevron direction="back" size={13} tintColor={colors.accent} />
           <Text style={[styles.headerAction, { color: colors.accent }]}>{t('filters')}</Text>
@@ -458,7 +452,6 @@ function ChoiceList({
                 styles.choiceRow,
                 {
                   backgroundColor: pressed ? colors.surfaceSoft : colors.background,
-                  borderBottomColor: colors.separator,
                 },
               ]}
             >
@@ -544,7 +537,6 @@ const styles = StyleSheet.create({
   header: {
     minHeight: 58,
     paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -569,7 +561,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '600',
   },
-  group: { borderRadius: 16, overflow: 'hidden' },
+  group: { borderRadius: 18, paddingVertical: 4, overflow: 'hidden' },
   filterRow: {
     minHeight: 54,
     paddingHorizontal: 13,
@@ -578,7 +570,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  divider: { height: StyleSheet.hairlineWidth, marginStart: 54 },
   rowLeading: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   rowIcon: {
     width: 30,
@@ -628,7 +619,6 @@ const styles = StyleSheet.create({
   choiceList: { paddingHorizontal: 20, paddingBottom: 30 },
   choiceRow: {
     minHeight: 54,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

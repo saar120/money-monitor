@@ -1,4 +1,3 @@
-import { DirectionalChevron } from '@/DirectionalChevron';
 import { t } from '@/localization';
 import { currentLocale } from '@/locale-state';
 import { Text } from '@/LocalizedText';
@@ -14,6 +13,9 @@ import { useActivityTransactions, useExploreHistory, useMoneyData } from '@/Mone
 import { formatMoney, formatUnsignedMoney } from '@/money';
 import type { ExploreMonth } from '@/mobile-api';
 import { useAppColors } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function BudgetsScreen() {
   const colors = useAppColors();
@@ -70,13 +72,17 @@ function BudgetList({ initialMonth, months }: { initialMonth?: string; months: E
                   accessibilityRole="button"
                   accessibilityState={{ expanded: isExpanded }}
                   onPress={() => setExpanded(isExpanded ? null : budget.name)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    { borderBottomColor: colors.separator, opacity: pressed ? 0.64 : 1 },
-                  ]}
+                  style={({ pressed }) => [styles.row, { opacity: pressed ? 0.64 : 1 }]}
                   testID={`budget-row-${budget.name}`}
                 >
                   <View style={styles.heading}>
+                    <CategoryMark
+                      name={[budget.name, ...(budget.categoryNames ?? [])].join(' ')}
+                      color={
+                        selected.categories.find((item) => item.name === budget.categoryNames?.[0])
+                          ?.color ?? colors.accent
+                      }
+                    />
                     <View style={styles.copy}>
                       <Text style={[styles.name, { color: colors.text }]}>{budget.name}</Text>
                       <Text style={[styles.meta, { color: colors.secondary }]}>
@@ -90,7 +96,10 @@ function BudgetList({ initialMonth, months }: { initialMonth?: string; months: E
                       <View style={styles.percentRow}>
                         <Text
                           allowFontScaling={false}
-                          style={[styles.percent, { color: statusColor }]}
+                          style={[
+                            styles.percent,
+                            { color: statusColor === colors.accent ? colors.text : statusColor },
+                          ]}
                         >
                           {Math.round(budget.usedPercent)}%
                         </Text>
@@ -183,7 +192,7 @@ function BudgetTransactions({
   return (
     <Animated.View
       entering={reduceMotion ? undefined : FadeInDown.duration(190)}
-      style={[styles.transactions, { backgroundColor: colors.surfaceSoft }]}
+      style={[styles.transactions, { backgroundColor: colors.surface }]}
     >
       <Text style={[styles.transactionsTitle, { color: colors.text }]}>{t('transactions')}</Text>
       {loading ? (
@@ -197,36 +206,20 @@ function BudgetTransactions({
           {t('noMatchingTransactionsThisMonth')}
         </Text>
       ) : null}
-      {visible.map((transaction, index) => (
+      {visible.map((transaction) => (
         <Pressable
           accessibilityHint={t('opensTransactionDetails')}
           accessibilityRole="button"
           key={transaction.id}
           onPress={() => router.push(`/transaction/${transaction.id}`)}
-          style={({ pressed }) => [
-            styles.transaction,
-            {
-              borderBottomColor: colors.separator,
-              borderBottomWidth: index === visible.length - 1 ? 0 : StyleSheet.hairlineWidth,
-              opacity: pressed ? 0.62 : 1,
-            },
-          ]}
+          style={({ pressed }) => ({ opacity: pressed ? 0.62 : 1 })}
         >
-          <View style={styles.transactionCopy}>
-            <Text numberOfLines={1} style={[styles.transactionMerchant, { color: colors.text }]}>
-              {transaction.merchant}
-            </Text>
-            <Text style={[styles.transactionMeta, { color: colors.secondary }]}>
-              {new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(
-                new Date(transaction.occurredAt),
-              )}{' '}
-              · {transaction.account}
-            </Text>
-          </View>
-          <Text allowFontScaling={false} style={[styles.transactionAmount, { color: colors.text }]}>
-            {formatMoney(transaction.amount, transaction.currencyCode ?? currencyCode, true)}
-          </Text>
-          <DirectionalChevron direction="forward" size={9} tintColor={colors.tertiary} />
+          <ListRow
+            mark={<MerchantMark name={transaction.merchant} size={32} />}
+            title={transaction.merchant}
+            detail={`${new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(new Date(transaction.occurredAt))} · ${transaction.account}`}
+            amount={formatMoney(transaction.amount, transaction.currencyCode ?? currencyCode, true)}
+          />
         </Pressable>
       ))}
       {hasMore && visible.length ? (
@@ -274,23 +267,22 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   list: { marginTop: 16 },
-  row: { paddingVertical: 22, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { paddingVertical: 16 },
   heading: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 16,
-    marginBottom: 16,
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 14,
   },
   copy: { flex: 1, minWidth: 0 },
-  name: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
-  meta: { marginTop: 4, fontSize: 12.5, lineHeight: 17 },
+  name: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  meta: { marginTop: 2, fontSize: 13, lineHeight: 18 },
   trailing: { alignItems: 'flex-end' },
   percentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  percent: { fontSize: 19, lineHeight: 23, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  remaining: { marginTop: 3, fontSize: 11.5 },
-  pace: { marginTop: 8, fontSize: 11.5 },
-  transactions: { marginVertical: 10, paddingHorizontal: 14, borderRadius: 16 },
+  percent: { fontSize: 16, lineHeight: 21, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  remaining: { marginTop: 2, fontSize: 13, lineHeight: 18 },
+  pace: { marginTop: 8, fontSize: 12 },
+  transactions: { marginBottom: 10, paddingHorizontal: 14, paddingBottom: 6, borderRadius: 18 },
   transactionsTitle: {
     paddingTop: 14,
     paddingBottom: 6,
@@ -300,20 +292,6 @@ const styles = StyleSheet.create({
   },
   transactionLoader: { marginVertical: 20 },
   noTransactions: { paddingVertical: 16, fontSize: 13, lineHeight: 18 },
-  transaction: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  transactionCopy: { flex: 1, minWidth: 0 },
-  transactionMerchant: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: '600',
-  },
-  transactionMeta: { marginTop: 2, fontSize: 11, lineHeight: 15 },
-  transactionAmount: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
   loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   loadMoreText: { fontSize: 13, lineHeight: 18, fontWeight: '700' },
   empty: { marginTop: 24, padding: 20, borderRadius: 18 },

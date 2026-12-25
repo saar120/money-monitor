@@ -24,6 +24,8 @@ Home, Activity, and Review implement the [approved design language](../docs/desi
 
 Activity shows reporting totals for the entire active filter, grouped by charged currency. Pending and excluded amounts do not contribute. The API returns these totals separately from the paginated rows; the UI never sums only the loaded page.
 
+Subscriptions opens on a wall calendar of charged and expected payments. The API supplies every date in `charges`; `src/shared/subscription-calendar.ts` holds the month totals and the page curl shared with the iPhone, and `src/lib/pageFlip.ts` draws the turn. Merchant logos are bundled in `src/shared/brand-marks.ts`; never fetch them, because a request would reveal the merchant. Category pictograms are chosen in `src/shared/category-icons.ts` for both apps.
+
 Review stages category, owner, inclusion, and Effective Date until confirmation. The decision saves atomically through `PATCH /api/transactions/:id/review`, rejects stale review fields, and offers Undo using `PATCH /api/transactions/:id/review/undo`. Undo restores the accepted decision's previous fields only if the transaction still matches its post-review state. Skip applies to the current browser session and keeps the transaction unresolved; reviewed, skipped, and remaining counts are distinct. Failed decisions retain the draft; explicit Reload discards drafts and starts from current server values.
 
 Advisor keeps unsent drafts in memory while switching conversations. Leaving Advisor clears those drafts. Deleting a conversation requires confirmation.

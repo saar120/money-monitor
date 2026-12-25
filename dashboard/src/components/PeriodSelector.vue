@@ -105,7 +105,7 @@ function onSelect(v: any) {
       @update:model-value="onSelect"
     >
       <SelectTrigger
-        class="w-[90px]"
+        class="w-[110px]"
         :aria-label="language === 'he' ? 'טווח תאריכים' : 'Date range'"
       >
         <SelectValue />

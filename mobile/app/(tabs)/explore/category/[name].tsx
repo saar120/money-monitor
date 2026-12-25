@@ -1,6 +1,5 @@
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { ChartScrubber, MonthSwipe, MotionRow, RollingAmount } from '@/Motion';
-import { DirectionalChevron } from '@/DirectionalChevron';
 import { categoryLabel } from '@/translations';
 import { t } from '@/localization';
 import { currentLocale, formatMonthShort } from '@/locale-state';
@@ -23,7 +22,10 @@ import {
   spendingTotal,
 } from '@/money';
 import type { ExploreMonth } from '@/mobile-api';
-import { useAppColors } from '@/theme';
+import { useAppColors, layout } from '@/theme';
+import { ListRow } from '@/ListRow';
+import { CategoryMark } from '@/CategoryMark';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function CategoryScreen() {
   const colors = useAppColors();
@@ -126,6 +128,15 @@ function CategoryContent({
     ? Math.round((category.spent / snapshot.spending) * 100)
     : 0;
 
+  const change = (value: number) => (
+    <Text
+      maxFontSizeMultiplier={1.4}
+      style={[styles.rowDelta, { color: value > 0 ? colors.warning : colors.positive }]}
+    >
+      {formatSpendingChange(value, snapshot.currencyCode)}
+    </Text>
+  );
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
@@ -144,7 +155,7 @@ function CategoryContent({
       >
         <View style={styles.contextRow}>
           <View style={styles.identity}>
-            <View style={[styles.identityMark, { backgroundColor: category.color }]} />
+            <CategoryMark name={name} color={category.color} />
             <Text numberOfLines={1} style={[styles.identityName, { color: colors.text }]}>
               {categoryLabel(name)}
             </Text>
@@ -159,7 +170,10 @@ function CategoryContent({
             testID="category-month-picker"
           />
         </View>
-        <RollingAmount style={[styles.amount, { color: colors.text }]} value={total.amount} />
+        <RollingAmount
+          style={[layout.figure, styles.amount, { color: colors.text }]}
+          value={total.amount}
+        />
         <Text style={[styles.totalLabel, { color: colors.secondary }]}>
           {t('spendingShare', { percent: percentOfSpending, label: total.label.toLowerCase() })}
         </Text>
@@ -184,7 +198,11 @@ function CategoryContent({
       </View>
 
       <View
-        style={styles.chart}
+        style={[
+          layout.surface,
+          styles.chart,
+          { backgroundColor: colors.surface, borderColor: colors.separator },
+        ]}
         accessibilityLabel={t('spendingTrendMonths', {
           name: categoryLabel(name),
           count: range,
@@ -262,7 +280,7 @@ function CategoryContent({
         </View>
       </View>
 
-      <View style={[styles.stats, { backgroundColor: colors.surfaceSoft }]}>
+      <View style={styles.stats}>
         <StatRow
           label={t('monthlyAverage')}
           value={formatUnsignedMoney(average, snapshot.currencyCode)}
@@ -274,11 +292,10 @@ function CategoryContent({
         <StatRow
           label={t('lowestMonth')}
           value={`${formatUnsignedMoney(history[lowestIndex]!.total, snapshot.currencyCode)} (${formatMonthShort(historyMonths[lowestIndex]!.month)})`}
-          last
         />
       </View>
 
-      <Text style={[styles.title, { color: colors.text }]}>{t('topMerchants')}</Text>
+      <Text style={[layout.sectionTitle, { color: colors.text }]}>{t('topMerchants')}</Text>
       {merchants.length ? (
         merchants.map((merchant) => {
           const merchantDelta = merchant.current - merchant.previous;
@@ -295,30 +312,15 @@ function CategoryContent({
                   params: { name: merchant.name, month: snapshot.month },
                 })
               }
-              style={({ pressed }) => [
-                styles.row,
-                { borderBottomColor: colors.separator, opacity: pressed ? 0.68 : 1 },
-              ]}
+              style={({ pressed }) => ({ opacity: pressed ? 0.68 : 1 })}
             >
-              <View style={styles.rowText}>
-                <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.text }]}>
-                  {merchant.name}
-                </Text>
-                <Text style={[styles.rowMeta, { color: colors.secondary }]}>
-                  {merchantTotal.amount} {merchantTotal.label.toLowerCase()} ·{' '}
-                  {t('transactionCount', { count: merchant.count })}
-                </Text>
-                <Text
-                  allowFontScaling={false}
-                  style={[
-                    styles.rowDelta,
-                    { color: merchantDelta > 0 ? colors.warning : colors.positive },
-                  ]}
-                >
-                  {formatSpendingChange(merchantDelta, snapshot.currencyCode)}
-                </Text>
-              </View>
-              <DirectionalChevron direction="forward" size={11} tintColor={colors.tertiary} />
+              <ListRow
+                mark={<MerchantMark name={merchant.name} size={36} />}
+                title={merchant.name}
+                detail={`${merchantTotal.label} · ${t('transactionCount', { count: merchant.count })}`}
+                amount={merchantTotal.amount}
+                amountDetail={change(merchantDelta)}
+              />
             </Pressable>
           );
         })
@@ -328,24 +330,15 @@ function CategoryContent({
         </Text>
       ) : null}
       {Math.abs(merchantRemainder) >= 1 ? (
-        <View style={[styles.row, { borderBottomColor: colors.separator }]}>
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>{t('otherMerchants')}</Text>
-            <Text style={[styles.rowMeta, { color: colors.secondary }]}>{t('combinedChange')}</Text>
-            <Text
-              allowFontScaling={false}
-              style={[
-                styles.rowDelta,
-                { color: merchantRemainder > 0 ? colors.warning : colors.positive },
-              ]}
-            >
-              {formatSpendingChange(merchantRemainder, snapshot.currencyCode)}
-            </Text>
-          </View>
-        </View>
+        <ListRow
+          title={t('otherMerchants')}
+          detail={t('combinedChange')}
+          amount={formatSpendingChange(merchantRemainder, snapshot.currencyCode)}
+          amountColor={merchantRemainder > 0 ? colors.warning : colors.positive}
+        />
       ) : null}
 
-      <Text style={[styles.title, { color: colors.text }]}>{t('transactions')}</Text>
+      <Text style={[layout.sectionTitle, { color: colors.text }]}>{t('transactions')}</Text>
       {matching.length ? (
         matching.map((transaction) => (
           <MotionRow key={transaction.id}>
@@ -353,30 +346,17 @@ function CategoryContent({
               accessibilityHint={t('opensTransactionDetails')}
               accessibilityRole="button"
               onPress={() => router.push(`/transaction/${transaction.id}`)}
-              style={[styles.transaction, { borderBottomColor: colors.separator }]}
             >
-              <View style={styles.rowText}>
-                <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.text }]}>
-                  {transaction.merchant}
-                </Text>
-                <Text style={[styles.rowMeta, { color: colors.secondary }]}>
-                  {new Intl.DateTimeFormat(currentLocale(), {
-                    month: 'short',
-                    day: 'numeric',
-                  }).format(new Date(transaction.occurredAt))}{' '}
-                  · {transaction.account}
-                </Text>
-              </View>
-              <Text
-                allowFontScaling={false}
-                style={[styles.transactionAmount, { color: colors.text }]}
-              >
-                {formatMoney(
+              <ListRow
+                mark={<MerchantMark name={transaction.merchant} size={36} />}
+                title={transaction.merchant}
+                detail={`${new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(new Date(transaction.occurredAt))} · ${transaction.account}`}
+                amount={formatMoney(
                   transaction.amount,
                   transaction.currencyCode ?? snapshot.currencyCode,
                   true,
                 )}
-              </Text>
+              />
             </Pressable>
           </MotionRow>
         ))
@@ -389,18 +369,10 @@ function CategoryContent({
   );
 }
 
-function StatRow({ label, last = false, value }: { label: string; last?: boolean; value: string }) {
+function StatRow({ label, value }: { label: string; value: string }) {
   const colors = useAppColors();
   return (
-    <View
-      style={[
-        styles.statRow,
-        {
-          borderBottomColor: colors.separator,
-          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
+    <View style={styles.statRow}>
       <Text style={[styles.statLabel, { color: colors.secondary }]}>{label}</Text>
       <Text allowFontScaling={false} style={[styles.statValue, { color: colors.text }]}>
         {value}
@@ -426,20 +398,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   identity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  identityMark: { width: 10, height: 36, borderRadius: 5 },
   identityName: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 22, fontWeight: '700' },
-  amount: {
-    marginTop: 22,
-    fontSize: 42,
-    lineHeight: 49,
-    fontWeight: '700',
-    letterSpacing: -1.4,
-    fontVariant: ['tabular-nums'],
-  },
+  amount: { marginTop: 18 },
   totalLabel: { marginTop: 3, fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  summary: { marginTop: 6, fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  summary: { marginTop: 4, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   rangeRow: { marginTop: 22, alignItems: 'center' },
-  chart: { height: 166, marginTop: 18, direction: 'ltr', flexDirection: 'row', gap: 9 },
+  chart: { height: 198, marginTop: 14, direction: 'ltr', flexDirection: 'row', gap: 9 },
   chartAxis: {
     width: 28,
     height: 153,
@@ -482,42 +446,22 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: '600',
   },
-  stats: { marginTop: 20, paddingHorizontal: 14, borderRadius: 16 },
+  stats: { marginTop: 14 },
   statRow: {
-    minHeight: 45,
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
   },
-  statLabel: { fontSize: 12.5 },
+  statLabel: { fontSize: 15 },
   statValue: {
     flexShrink: 1,
     textAlign: 'right',
-    fontSize: 12.5,
+    fontSize: 15,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  title: { marginTop: 34, marginBottom: 8, fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  row: {
-    minHeight: 64,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 11,
-  },
-  rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
-  rowMeta: { marginTop: 3, fontSize: 12.5, lineHeight: 17 },
-  rowDelta: { marginTop: 5, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rowDelta: { fontSize: 13, lineHeight: 18, fontWeight: '500', fontVariant: ['tabular-nums'] },
   empty: { marginTop: 10, fontSize: 14, lineHeight: 20 },
-  transaction: {
-    minHeight: 64,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  transactionAmount: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

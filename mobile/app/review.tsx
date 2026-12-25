@@ -35,6 +35,7 @@ import {
 } from '@/review-state';
 import { useAppColors, type AppColors } from '@/theme';
 import type { TransactionUpdate } from '@/mobile-api';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function ReviewScreen() {
   const colors = useAppColors();
@@ -439,6 +440,9 @@ export default function ReviewScreen() {
                   contentContainerStyle={styles.reviewContent}
                   showsVerticalScrollIndicator={false}
                 >
+                  <View style={styles.mark}>
+                    <MerchantMark name={current.merchant} size={56} />
+                  </View>
                   <Text style={[styles.date, { color: colors.secondary }]}>
                     {relativeDate(current.occurredAt, home?.currentDate)} · {current.account}
                   </Text>
@@ -494,7 +498,7 @@ export default function ReviewScreen() {
                       ))}
                     </View>
                   ) : null}
-                  <View style={[styles.fields, { borderTopColor: colors.separator }]}>
+                  <View style={styles.fields}>
                     <Field
                       symbol="tag"
                       label={t('category')}
@@ -513,7 +517,7 @@ export default function ReviewScreen() {
                       onPress={() => setPicker('owner')}
                       testID="review-owner"
                     />
-                    <View style={[styles.fieldRow, { borderBottomColor: colors.separator }]}>
+                    <View style={styles.fieldRow}>
                       <SymbolView name="chart.bar" size={18} tintColor={colors.secondary} />
                       <Text numberOfLines={2} style={[styles.fieldLabel, { color: colors.text }]}>
                         {t('includeInReports')}
@@ -532,7 +536,7 @@ export default function ReviewScreen() {
                       </View>
                     </View>
                     {current.effectiveDate !== current.occurredAt.slice(0, 10) ? (
-                      <View style={[styles.fieldRow, { borderBottomColor: colors.separator }]}>
+                      <View style={styles.fieldRow}>
                         <SymbolView name="calendar" size={18} tintColor={colors.secondary} />
                         <Text style={[styles.fieldLabel, { color: colors.text }]}>
                           {t('reportingDate')}
@@ -649,11 +653,7 @@ function Field({
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={[
-        styles.fieldRow,
-        { borderBottomColor: colors.separator },
-        disabled && styles.disabled,
-      ]}
+      style={[styles.fieldRow, disabled && styles.disabled]}
     >
       <SymbolView name={symbol} size={18} tintColor={colors.secondary} />
       <Text style={[styles.fieldLabel, { color: colors.text }]}>{label}</Text>
@@ -705,7 +705,7 @@ function OptionSheet({
               accessibilityState={{ selected: selected === option.value }}
               key={option.value}
               onPress={() => onSelect(option.value)}
-              style={[styles.option, { borderBottomColor: colors.separator }]}
+              style={styles.option}
             >
               <Text style={[styles.optionText, { color: colors.text }]}>{option.label}</Text>
               {selected === option.value ? (
@@ -773,32 +773,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 20,
   },
+  mark: { alignItems: 'center', marginBottom: 14 },
   date: { fontSize: 13, textAlign: 'center', writingDirection: 'auto' },
   merchant: {
-    marginTop: 16,
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '700',
+    marginTop: 6,
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '600',
     textAlign: 'center',
     writingDirection: 'ltr',
   },
   amount: {
-    marginTop: 8,
-    fontSize: 42,
-    lineHeight: 49,
+    marginTop: 4,
+    fontSize: 38,
+    lineHeight: 45,
     fontWeight: '700',
-    letterSpacing: -1.2,
+    letterSpacing: -1,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   description: { marginTop: 8, fontSize: 14, textAlign: 'center', writingDirection: 'auto' },
-  fields: { marginTop: 28, borderTopWidth: StyleSheet.hairlineWidth },
+  fields: { marginTop: 28 },
   fieldRow: {
-    minHeight: 56,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   // UISwitch ignores its Yoga offset on iOS 27; a sized wrapper keeps it on the row's center line.
   fieldSwitch: { width: 64, height: 31, alignItems: 'flex-end' },
@@ -843,8 +843,7 @@ const styles = StyleSheet.create({
   sheetButtonText: { fontSize: 16 },
   sheetList: { paddingHorizontal: 20, paddingBottom: 40 },
   option: {
-    minHeight: 54,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

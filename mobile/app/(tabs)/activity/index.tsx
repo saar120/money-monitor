@@ -15,7 +15,6 @@ import {
   SectionList,
   StyleSheet,
   TextInput,
-  useColorScheme,
   View,
   type ViewProps,
 } from 'react-native';
@@ -26,8 +25,9 @@ import { CategoryPickerSheet } from '@/CategoryPickerSheet';
 import { useActivityTransactions, useMoneyData, type ActivityCriteria } from '@/MoneyData';
 import { formatMoney } from '@/money';
 import type { Transaction } from '@/fixtures';
-import { categoryMarkColor, useAppColors } from '@/theme';
-import { categoryLabel, fixtureCategoryKey } from '@/translations';
+import { useAppColors } from '@/theme';
+import { categoryLabel } from '@/translations';
+import { MerchantMark } from '@/MerchantMark';
 
 export default function ActivityScreen() {
   return <ActivityList />;
@@ -479,15 +479,7 @@ export function ActivityList({ initial }: { initial?: ActivityCriteria }) {
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <View
-            style={[
-              styles.sectionHeader,
-              {
-                backgroundColor: colors.background,
-                borderBottomColor: colors.separator,
-              },
-            ]}
-          >
+          <View style={[styles.sectionHeader, { backgroundColor: colors.background }]}>
             <Text
               maxFontSizeMultiplier={1.5}
               numberOfLines={1}
@@ -507,10 +499,9 @@ export function ActivityList({ initial }: { initial?: ActivityCriteria }) {
             )}
           </View>
         )}
-        renderItem={({ item, index, section }) => (
+        renderItem={({ item }) => (
           <TransactionRow
             transaction={item}
-            isLast={index === section.data.length - 1}
             selecting={selecting}
             selected={selectedSet.has(item.id)}
             onPress={() => {
@@ -679,21 +670,18 @@ function ActivityCell({ children, ...props }: ViewProps) {
 
 function TransactionRow({
   transaction,
-  isLast,
   selecting,
   selected,
   onPress,
   onLongPress,
 }: {
   transaction: Transaction;
-  isLast: boolean;
   selecting: boolean;
   selected: boolean;
   onPress: () => void;
   onLongPress?: () => void;
 }) {
   const colors = useAppColors();
-  const isDark = useColorScheme() === 'dark';
   const positive = transaction.amount > 0;
   return (
     <Pressable
@@ -734,31 +722,8 @@ function TransactionRow({
           />
         </View>
       ) : null}
-      <View
-        style={[
-          styles.merchantMark,
-          {
-            backgroundColor: categoryMarkColor(
-              fixtureCategoryKey(transaction.category),
-              isDark,
-              colors.surfaceSoft,
-            ),
-          },
-        ]}
-      >
-        <Text allowFontScaling={false} style={[styles.merchantInitial, { color: colors.text }]}>
-          {merchantInitial(transaction.merchant)}
-        </Text>
-      </View>
-      <View
-        style={[
-          styles.rowBody,
-          !isLast && {
-            borderBottomColor: colors.separator,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
-      >
+      <MerchantMark name={transaction.merchant} size={36} />
+      <View style={styles.rowBody}>
         <View style={styles.rowTop}>
           <Text
             maxFontSizeMultiplier={1.5}
@@ -847,10 +812,6 @@ function dayLabel(day: string, currentDate: string) {
     month: 'short',
     day: 'numeric',
   }).format(new Date(`${day}T12:00:00Z`));
-}
-
-function merchantInitial(merchant: string) {
-  return merchant.trim().charAt(0).toLocaleUpperCase();
 }
 
 const styles = StyleSheet.create({
@@ -993,9 +954,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   sectionHeader: {
-    minHeight: 44,
+    minHeight: 40,
+    marginTop: 8,
     paddingHorizontal: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1014,22 +975,13 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
-  row: { minHeight: 76, flexDirection: 'row', paddingStart: 20 },
-  merchantMark: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 17,
-  },
-  merchantInitial: { fontSize: 16, fontWeight: '700' },
+  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingStart: 20 },
   rowBody: {
     flex: 1,
     minWidth: 0,
     marginStart: 12,
     paddingEnd: 20,
-    paddingVertical: 14,
+    paddingVertical: 9,
     justifyContent: 'center',
   },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
@@ -1043,19 +995,13 @@ const styles = StyleSheet.create({
   amount: {
     flexShrink: 0,
     textAlign: 'right',
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 21,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  rowBottom: {
-    minHeight: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-    gap: 8,
-  },
-  metadata: { flex: 1, minWidth: 0, fontSize: 12.5 },
+  rowBottom: { minHeight: 20, flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 },
+  metadata: { flex: 1, minWidth: 0, fontSize: 13 },
   flags: { flexDirection: 'row', gap: 5 },
   flag: {
     height: 20,

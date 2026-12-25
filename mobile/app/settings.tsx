@@ -22,20 +22,13 @@ export default function SettingsScreen() {
     >
       <Text style={[styles.heading, { color: colors.text }]}>{t('appLanguage')}</Text>
       <View style={[styles.group, { backgroundColor: colors.surface }]}>
-        {choices.map(({ value, label }, index) => (
+        {choices.map(({ value, label }) => (
           <Pressable
             accessibilityRole="radio"
             accessibilityState={{ selected: choice === value }}
             key={value}
             onPress={() => setChoice(value)}
-            style={({ pressed }) => [
-              styles.row,
-              {
-                borderBottomColor: colors.separator,
-                borderBottomWidth: index === choices.length - 1 ? 0 : StyleSheet.hairlineWidth,
-                opacity: pressed ? 0.65 : 1,
-              },
-            ]}
+            style={({ pressed }) => [styles.row, { opacity: pressed ? 0.65 : 1 }]}
             testID={`language-${value}`}
           >
             <Text style={[styles.label, { color: colors.text }]}>{t(label)}</Text>
@@ -57,9 +50,9 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   content: { padding: 20 },
   heading: { fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  group: { borderRadius: 16, paddingHorizontal: 16 },
+  group: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 6 },
   row: {
-    minHeight: 54,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

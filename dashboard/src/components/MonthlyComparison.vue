@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { categoryMotionName } from '@/lib/cardMotion';
 import AnimatedAmount from './AnimatedAmount.vue';
+import CategoryMark from './CategoryMark.vue';
 import { computed, onMounted, onUnmounted, watch, ref, onScopeDispose } from 'vue';
 import { useRoute } from 'vue-router';
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next';
@@ -267,9 +268,9 @@ onUnmounted(() => endScrub());
           :style="{ viewTransitionName: categoryMotionName(item.category ?? 'uncategorized') }"
           class="explore-row"
         >
-          <span
-            class="category-dot"
-            :style="{ background: categoryMap.get(item.category ?? '')?.color ?? 'var(--accent)' }"
+          <CategoryMark
+            :name="item.category ?? 'uncategorized'"
+            :color="categoryMap.get(item.category ?? '')?.color"
           />
           <span class="explore-row-title">{{
             categoryMap.get(item.category ?? '')?.label ??

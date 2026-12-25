@@ -4,7 +4,7 @@ Current visual and interaction conventions for the desktop app. Use the [desktop
 
 ## Visual foundations
 
-Anchor the desktop with navy navigation and a cobalt selection. Use a pale, cool canvas with white surfaces in light mode and layered blue-gray surfaces in dark mode. Keep the palette consistent across charts, controls, and keyboard focus. Merchant marks use restrained pastels.
+Anchor the desktop with navy navigation and a cobalt selection. Use a pale, cool canvas with white surfaces in light mode and layered blue-gray surfaces in dark mode. Keep the palette consistent across charts, controls, and keyboard focus. Merchants show their bundled logo, or their initial on a soft pastel. Categories show a pictogram, or their initial, on the category's own color. The same merchant or category looks the same everywhere.
 
 Desktop color roles follow the tokens in [style.css](../dashboard/src/style.css).
 
@@ -47,6 +47,10 @@ Use one containment boundary per group. Do not combine a strong border, shadow, 
 
 Interaction supplies the remaining sense of responsiveness: a neutral hover fill, a visible active cell, accurate save feedback, and a clearly separated popup. Button presses can darken the fill for 100–150ms without movement. Keyboard navigation stays immediate, and reduced motion preserves state feedback. Static mockups only illustrate states; validate their behavior in a working component before adoption. Essential controls, focus indicators, and text must remain legible even when decorative boundaries are subtle.
 
+## Subscriptions calendar
+
+Subscriptions opens on a wall calendar of charged and expected payments. Its paper, rings and page curl belong to that page alone. One large amount sits under a quiet label, with the estimated monthly and yearly cost as smaller supporting amounts. Each payment row has a mark, a name over one quiet line, and an amount at the end.
+
 ## Navigation and page structure
 
 Keep Home, Activity, Explore, and Advisor as the primary destinations. Make their selected state unmistakable. Keep Planning and Manage subordinate, with quieter section labels and typography. Begin with a desktop sidebar at 220px, 36–39px navigation rows, and 16px icons; allow longer translations and narrower windows to reflow appropriately.
@@ -73,7 +77,7 @@ Reuse the transaction identity row, amount formatting, category picker, owner pi
 
 In Review, keep the queue order stable, offer Skip for the current session, and show completed and remaining counts separately. Skipped items remain unresolved. Advance only after a successful complete decision. An Undo action must restore the committed fields and review state; use the versioned backend receipt and reject an Undo that would overwrite a newer edit. Failed or conflicting writes retain the draft and expose recovery.
 
-Use 100–150ms for pointer feedback and 160–220ms for short detail transitions. Keyboard navigation updates immediately. Keep the detail surface stable as selection changes. Honor reduced motion and avoid replaying number animations for unchanged data.
+Use 100–150ms for pointer feedback and 160–220ms for short detail transitions. Keyboard navigation updates immediately. Keep the detail surface stable as selection changes. The Subscriptions calendar page turn is the one deliberate exception (760ms): a new tap interrupts it, and reduced motion skips it. Honor reduced motion and avoid replaying number animations for unchanged data.
 
 ## Financial data and charts
 

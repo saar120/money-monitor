@@ -60,6 +60,33 @@ describe('recurring payment discovery', () => {
     expect(changed).toEqual(original);
   });
 
+  it('dates past and expected charges for the calendar without losing the 31st', () => {
+    const rows = ['2026-07-31', '2026-08-31', '2026-09-30'].map((date) => ({ ...base, date }));
+    const charges = discoverRecurringPayments(rows, '2026-10-01').suggestions[0].charges;
+    expect(charges.slice(0, 3)).toEqual(
+      rows.map(({ date }) => ({ date, amount: 50, status: 'charged' })),
+    );
+    const expected = charges.slice(3);
+    expect(expected.every((charge) => charge.status === 'expected' && charge.amount === 50)).toBe(
+      true,
+    );
+    expect(expected.map((charge) => charge.date)).toEqual([
+      '2026-10-31',
+      '2026-11-30',
+      '2026-12-31',
+      '2027-01-31',
+      '2027-02-28',
+      '2027-03-31',
+      '2027-04-30',
+      '2027-05-31',
+      '2027-06-30',
+      '2027-07-31',
+      '2027-08-31',
+      '2027-09-30',
+      '2027-10-31',
+    ]);
+  });
+
   it('includes only strong service judgments and keeps uncertain ones in Review', () => {
     const rows = charges('Any Provider');
     const automatic = discoverRecurringPayments(
