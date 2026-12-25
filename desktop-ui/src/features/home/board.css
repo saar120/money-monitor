@@ -1,0 +1,167 @@
+/*
+ * Home MonthBoard transitions: one set of marks flying between Calendar (--cx, --cy)
+ * and Pace (--px, --py) with spring `pop` and zero JS per frame.
+ */
+.home-board {
+  --home-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077 20.7%,
+    1.121,
+    1.149 24.3%,
+    1.163 27%,
+    1.154 30.3%,
+    1.063 40.6%,
+    1.018 47%,
+    0.991 53.6%,
+    0.983 60.3%,
+    0.999 78%,
+    1
+  );
+}
+
+.home-board-fade {
+  transition: opacity 140ms ease-out;
+}
+
+.home-board-cal-only {
+  opacity: 1;
+}
+
+.home-board-pace-only {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home-board[data-view='pace'] .home-board-cal-only {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home-board[data-view='pace'] .home-board-pace-only {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 220ms ease-out 130ms;
+}
+
+.home-mark-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--hit);
+  height: var(--hit);
+  margin: calc(var(--hit) / -2);
+  transform: translate(var(--cx), var(--cy));
+  transition: transform 460ms var(--home-spring);
+  transition-delay: calc(var(--i, 0) * 7ms);
+}
+
+.home-board[data-view='pace'] .home-mark-btn {
+  transform: translate(var(--px), var(--py));
+}
+
+.home-mark-inner {
+  display: block;
+  transition:
+    transform 460ms var(--home-spring),
+    opacity 160ms ease-out;
+  transition-delay: inherit;
+}
+
+.home-board[data-view='pace'] .home-mark-inner {
+  transform: scale(var(--k2, 1));
+}
+
+.home-board[data-view='pace'] .home-mark-btn[data-pace-role='hidden'] {
+  pointer-events: none;
+}
+
+.home-board[data-view='pace'] .home-mark-btn[data-pace-role='hidden'] .home-mark-inner {
+  opacity: 0;
+}
+
+/* Hover and selection lift */
+.home-mark-btn:hover .home-mark-inner {
+  transform: translateY(-3px);
+}
+
+.home-board[data-view='pace'] .home-mark-btn:hover .home-mark-inner,
+.home-board[data-view='pace'] .home-mark-btn[data-scrubbed='true'] .home-mark-inner {
+  transform: scale(var(--k2, 1)) translateY(-3px);
+}
+
+.home-mark-btn[data-selected='true'] .mark {
+  rotate: 0deg;
+}
+
+.home-mark-btn:focus-visible {
+  outline: none;
+}
+
+.home-mark-btn:focus-visible .mark {
+  outline: 2px solid var(--control);
+  outline-offset: 3px;
+}
+
+/* Dot mode on Pace: inner icon fades out, shape rounds into a crisp ringed dot. */
+.home-mark-btn[data-pace-role='dot'] .mark > svg,
+.home-mark-btn[data-pace-role='dot'] .mark > span[data-letter] {
+  transition: opacity 140ms ease-out;
+}
+
+.home-board[data-view='pace'] .home-mark-btn[data-pace-role='dot'] .mark > svg,
+.home-board[data-view='pace'] .home-mark-btn[data-pace-role='dot'] .mark > span[data-letter] {
+  opacity: 0;
+}
+
+.home-board[data-view='pace'] .home-mark-btn[data-pace-role='dot'] .mark {
+  border-radius: 50%;
+  box-shadow: 0 0 0 7px var(--raised);
+  rotate: 0deg;
+}
+
+.home-day-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(calc(var(--cx) + var(--bx)), calc(var(--cy) + var(--by)));
+  height: 18px;
+  min-width: 18px;
+  margin: -9px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 140ms ease-out;
+}
+
+.home-day-chip[data-today='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* Keyboard switches and reduced motion are completely instant. */
+.home-board-cut *,
+.home-board-cut *::before,
+.home-board-cut *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-board *,
+  .home-board *::before,
+  .home-board *::after {
+    transition: none !important;
+  }
+}
