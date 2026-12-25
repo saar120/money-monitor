@@ -10,6 +10,15 @@ export function tone(color: string, [lightness, strongest]: ToneStep): string {
   return toHex(lightness, Math.min(chroma, strongest), hue);
 }
 
+/**
+ * The colour itself as an object on the page: a mark, a bar, a line in a chart. Very dark and very
+ * pale colours move into the range that shows on both themes; `.mark` in CSS uses the same range.
+ */
+export function solid(color: string): string {
+  const { lightness, chroma, hue } = toOklch(color);
+  return toHex(Math.min(Math.max(lightness, 0.58), 0.8), chroma, hue);
+}
+
 function toOklch(color: string) {
   const [r, g, b] = [1, 3, 5].map((at) => {
     const value = parseInt(color.slice(at, at + 2), 16) / 255;
@@ -20,7 +29,8 @@ function toOklch(color: string) {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
   const y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return { chroma: Math.hypot(x, y), hue: Math.atan2(y, x) };
+  const lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  return { lightness, chroma: Math.hypot(x, y), hue: Math.atan2(y, x) };
 }
 
 function toLinearRgb(lightness: number, chroma: number, hue: number): number[] {
