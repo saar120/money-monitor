@@ -7,8 +7,11 @@ export const THIS_MONTH = '2026-09';
 export const LAST_MONTH = '2026-08';
 export const TIMEZONE = 'Asia/Jerusalem';
 
-/** `seeded` is a household in daily use; `firstRun` is a new install before setup. */
-export type World = 'seeded' | 'firstRun';
+/**
+ * `seeded` is a household in daily use; `firstRun` is a new install before setup;
+ * `large` adds three years of history (~10,000 transactions) for speed measurements.
+ */
+export type World = 'seeded' | 'firstRun' | 'large';
 
 export interface SeededTransaction {
   description: string;

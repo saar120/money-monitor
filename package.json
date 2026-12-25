@@ -26,6 +26,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test -c e2e",
+    "perf": "node --disable-warning=ExperimentalWarning e2e/perf/run.ts",
     "mobile:bootstrap-schema:generate": "node --import tsx scripts/mobile-bootstrap-schema.ts --write",
     "mobile:bootstrap-schema:check": "node --import tsx scripts/mobile-bootstrap-schema.ts --check",
     "lint": "eslint .",

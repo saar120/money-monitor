@@ -20,9 +20,9 @@ registerSafeStorage({
 
 const { createServer } = await import('../../dist/server.js');
 const server = await createServer({ dashboardDir: options.uiDir });
-if (options.world === 'seeded') {
+if (options.world === 'seeded' || options.world === 'large') {
   const { seedWorld } = await import('./seed.ts');
-  await seedWorld(server.app);
+  await seedWorld(server.app, { large: options.world === 'large' });
 }
 const port = await server.start({ port: 0, host: '127.0.0.1' });
 send({ type: 'ready', port });

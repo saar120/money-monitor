@@ -90,7 +90,7 @@ function settings(world: World): Record<string, string> {
     ONBOARDING_COMPLETED: String(world !== 'firstRun'),
     // Scheduled syncs would add data behind a running spec.
     SCRAPE_CRON: '0 0 1 1 *',
-    ...(world === 'seeded' ? { ANTHROPIC_API_KEY: 'e2e-model-key' } : {}),
+    ...(world !== 'firstRun' ? { ANTHROPIC_API_KEY: 'e2e-model-key' } : {}),
   };
 }
 

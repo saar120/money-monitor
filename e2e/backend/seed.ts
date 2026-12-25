@@ -6,7 +6,10 @@ import { transactions } from '../../dist/db/schema.js';
 import { known, THIS_MONTH, type SeededTransaction } from './world.ts';
 
 /** The demo household, plus the named records in world.ts and accounts the fake bank can sync. */
-export async function seedWorld(app: FastifyInstance): Promise<void> {
+export async function seedWorld(
+  app: FastifyInstance,
+  options: { large?: boolean } = {},
+): Promise<void> {
   seedDemoData(db, sqlite);
 
   const { accounts } = await get<{ accounts: { id: number; accountType: string }[] }>('/accounts');
@@ -91,6 +94,15 @@ export async function seedWorld(app: FastifyInstance): Promise<void> {
     lastPrice: 220_000,
   });
 
+  if (options.large) {
+    seedLargeHistory(
+      accounts.map((account) => account.id),
+      members.map((member) => member.id),
+    );
+    sqlite.exec(`INSERT OR IGNORE INTO transactions_fts(rowid, description, memo, note)
+      SELECT id, description, COALESCE(memo, ''), COALESCE(note, '') FROM transactions`);
+  }
+
   function get<T>(path: string) {
     return call<T>('GET', path);
   }
@@ -130,4 +142,132 @@ function monthly(payment: {
     category: payment.category,
     account: 'card',
   }));
+}
+
+interface HistoryTemplate {
+  description: string;
+  category: string | null;
+  min: number;
+  max: number;
+  accountSlot: number;
+}
+
+const HISTORY_TEMPLATES: readonly HistoryTemplate[] = [
+  { description: 'שופרסל אונליין', category: 'groceries', min: -90, max: -480, accountSlot: 2 },
+  { description: 'רמי לוי באינטרנט', category: 'groceries', min: -140, max: -420, accountSlot: 2 },
+  { description: 'ויקטורי שכונתי', category: 'groceries', min: -45, max: -220, accountSlot: 3 },
+  { description: 'טיב טעם אקספרס', category: 'groceries', min: -30, max: -190, accountSlot: 3 },
+  { description: 'Wolt Delivery', category: 'restaurants', min: -45, max: -165, accountSlot: 2 },
+  { description: '10bis Lunch', category: 'restaurants', min: -35, max: -85, accountSlot: 3 },
+  { description: 'קפה נואר', category: 'restaurants', min: -70, max: -260, accountSlot: 2 },
+  { description: 'ארומה סניף מרכז', category: 'cafe-bar', min: -18, max: -52, accountSlot: 2 },
+  { description: 'קפה גרג', category: 'cafe-bar', min: -24, max: -68, accountSlot: 3 },
+  { description: 'פז ילו', category: 'fuel', min: -140, max: -340, accountSlot: 2 },
+  { description: 'דלק מנטה', category: 'fuel', min: -120, max: -310, accountSlot: 3 },
+  {
+    description: 'רב קו אונליין',
+    category: 'public-transport',
+    min: -40,
+    max: -160,
+    accountSlot: 2,
+  },
+  { description: 'Gett Taxi', category: 'public-transport', min: -28, max: -95, accountSlot: 3 },
+  { description: 'פנגו מובייל', category: 'parking', min: -10, max: -42, accountSlot: 2 },
+  { description: 'חברת החשמל חשבון', category: 'utilities', min: -220, max: -680, accountSlot: 0 },
+  { description: 'מי אביבים', category: 'utilities', min: -90, max: -230, accountSlot: 0 },
+  { description: 'Partner Fiber', category: 'utilities', min: -110, max: -160, accountSlot: 2 },
+  { description: 'סופר פארם סניף צפון', category: 'health', min: -35, max: -190, accountSlot: 2 },
+  { description: 'כללית שירותי בריאות', category: 'health', min: -45, max: -180, accountSlot: 0 },
+  { description: 'Space Gym', category: 'fitness', min: -220, max: -320, accountSlot: 2 },
+  { description: 'Zara Tel Aviv', category: 'clothing', min: -90, max: -380, accountSlot: 3 },
+  { description: 'Terminal X', category: 'clothing', min: -70, max: -310, accountSlot: 2 },
+  { description: 'KSP Online', category: 'shopping', min: -80, max: -750, accountSlot: 3 },
+  { description: 'IKEA Rishon', category: 'house-expenses', min: -150, max: -1100, accountSlot: 3 },
+  { description: 'Apple Services', category: 'subscriptions', min: -15, max: -65, accountSlot: 2 },
+  { description: 'Google One', category: 'subscriptions', min: -12, max: -40, accountSlot: 2 },
+  { description: 'Yes Planet', category: 'entertainment', min: -45, max: -150, accountSlot: 3 },
+  { description: 'הפניקס ביטוח', category: 'insurance', min: -180, max: -460, accountSlot: 0 },
+  { description: 'Coursera Plus', category: 'education', min: -60, max: -180, accountSlot: 2 },
+  { description: 'ZER4U Flowers', category: 'gifts', min: -120, max: -320, accountSlot: 3 },
+  { description: 'העברה בנקאית', category: 'transfer', min: -500, max: -2500, accountSlot: 1 },
+  { description: 'הפקדה לחסכון', category: 'savings', min: -600, max: -1800, accountSlot: 1 },
+  { description: 'משכורת חודשית', category: 'income', min: 14500, max: 19500, accountSlot: 0 },
+  { description: 'שכר דירה חודשי', category: 'rent', min: -4200, max: -5400, accountSlot: 0 },
+  { description: 'חיוב כרטיס חריג', category: null, min: -25, max: -240, accountSlot: 2 },
+];
+
+/**
+ * Inserts ~10,000 synthetic transactions spanning three years up to TODAY in one SQLite
+ * transaction so perf runs stay fast and deterministic.
+ */
+function seedLargeHistory(accountIds: number[], memberIds: number[]): void {
+  const insert = sqlite.prepare(`
+    INSERT INTO transactions (
+      account_id, date, processed_date, original_amount, original_currency,
+      charged_amount, charged_currency, description, memo, note,
+      type, status, category, category_source,
+      expense_owner_type, expense_owner_member_id, owner_source, owner_confidence,
+      needs_review, review_reason, confidence, hash
+    ) VALUES (
+      ?, ?, ?, ?, 'ILS',
+      ?, 'ILS', ?, ?, ?,
+      'normal', 'completed', ?, 'local',
+      'member', ?, 'account', 1,
+      ?, ?, ?, ?
+    )
+  `);
+
+  const anchor = new Date();
+  let state = 0x1a2b3c4d;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  let seq = 0;
+  sqlite.transaction(() => {
+    // 35 full past months (280 each) + 210 in the current half-month = 10,010 rows total,
+    // guaranteeing > 4 pages (240+ rows) on the default THIS_MONTH Activity view.
+    for (let monthBack = 0; monthBack < 36; monthBack++) {
+      const monthDate = new Date(anchor.getFullYear(), anchor.getMonth() - monthBack, 1);
+      const year = monthDate.getFullYear();
+      const monthNum = monthDate.getMonth() + 1;
+      const monthPrefix = `${year}-${String(monthNum).padStart(2, '0')}`;
+      const maxDay = monthBack === 0 ? anchor.getDate() : new Date(year, monthNum, 0).getDate();
+      const count = monthBack === 0 ? 210 : 280;
+
+      for (let i = 0; i < count; i++) {
+        const template = HISTORY_TEMPLATES[Math.floor(next() * HISTORY_TEMPLATES.length)]!;
+        const day = 1 + Math.floor(next() * maxDay);
+        const date = `${monthPrefix}-${String(day).padStart(2, '0')}`;
+        const rawAmount = template.min + next() * (template.max - template.min);
+        const amount = Math.round(rawAmount * 100) / 100;
+        const accountId = accountIds[template.accountSlot % accountIds.length]!;
+        const memberId = memberIds[template.accountSlot >= 3 ? 1 % memberIds.length : 0]!;
+        const needsReview = next() < 0.02 ? 1 : 0;
+        const memo = next() < 0.15 ? `Ref ${1000 + (seq % 9000)}` : null;
+        const note = next() < 0.08 ? 'Checked receipt' : null;
+        seq += 1;
+
+        insert.run(
+          accountId,
+          date,
+          date,
+          amount,
+          amount,
+          template.description,
+          memo,
+          note,
+          template.category,
+          memberId,
+          needsReview,
+          needsReview ? 'Low confidence categorization' : null,
+          needsReview ? 0.55 : 0.94,
+          `perf-tx-${seq}`,
+        );
+      }
+    }
+  })();
 }

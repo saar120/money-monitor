@@ -114,7 +114,10 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
         included: (await inspector.getByRole('switch').getAttribute('aria-checked')) === 'true',
       };
     },
-    closeDetails: () => inspector.locator('.proto-inspector-head button').click(),
+    async closeDetails() {
+      await inspector.locator('.proto-inspector-head button').click();
+      await inspector.waitFor({ state: 'detached' });
+    },
     async edit(changes) {
       if (changes.category !== undefined)
         await choose(page, field('Category').getByRole('combobox'), changes.category);

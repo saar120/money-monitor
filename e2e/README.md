@@ -37,3 +37,25 @@ Two runs at the same time need their own `--output .e2e/<name>`, or they delete 
 ## What is real
 
 Everything in this repository: routes, services, database, migrations, streaming, the Advisor agent and its tools. Fakes replace only the AI model, the bank scraper library, and outgoing network calls (exchange rates answer, anything else is refused). A test cannot reach a real service, and keys in your shell are not passed on.
+
+## Speed
+
+Repeatable speed checks against a production build and a synthetic three-year database (~10,000 transactions), run once per UI in a single browser with reduced motion off. Results print as one table, write to `.e2e/perf/<ui>.json`, and exit with 1 if any budget in `perf/budgets.ts` is broken.
+
+```bash
+npm run perf                  # React UI (default)
+npm run perf -- vue           # Vue UI baseline
+npm run perf -- --shell       # also measure cold Electron start (needs npm run electron:prebuild)
+```
+
+What each number means:
+
+- **Bundle (gzip)**: first JS is `index.html` entry scripts plus all static JS imports; largest page is the biggest non-entry, non-chart JS closure; CSS is all stylesheets in the build.
+- **Cold start to usable**: fresh context with cache disabled, from navigation start until Activity shows rows and the main thread is free to answer a click (normal CPU and 4x throttled).
+- **Page change**: click in sidebar navigation until the destination paints its content, measured on the first visit (no data yet; the page before it has been still for half a second, as when someone reads it) and on a return visit, at normal CPU and 4x throttled.
+- **Input latency**: Event Timing (`PerformanceObserver` type `event`, `durationThreshold: 16`) from input to next paint on a four-page (~240-row) Activity list for search typing, opening details, ticking a row, and opening a row category select, at normal CPU and 4x throttled.
+- **Desktop start (`--shell`)**: launching the isolated Electron shell (`electron/testing/launch.ts`) until the first page paints and the main thread is free.
+
+Each timed measure repeats several times and reports the median (checked against the budget) alongside the worst sample. To add a newly built React screen to page-change measurements, append one line with its destination and driver-based readiness check to `perfPages.react` in `perf/pages.ts`.
+
+Numbers from a busy machine mean nothing: check the printed `loadavg` and close heavy background work before trusting a regression or comparing runs.

@@ -111,7 +111,10 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
             .getAttribute('aria-checked')) === 'true',
       };
     },
-    closeDetails: () => inspector.getByRole('button', { name: 'Close' }).click(),
+    async closeDetails() {
+      await inspector.getByRole('button', { name: 'Close' }).click();
+      await inspector.waitFor({ state: 'detached' });
+    },
     async edit(changes) {
       if (changes.category !== undefined)
         await choose(page, inspector.getByRole('combobox', { name: 'Category' }), changes.category);
