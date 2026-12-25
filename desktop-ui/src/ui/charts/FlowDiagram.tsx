@@ -3,7 +3,7 @@ import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import { IconButton } from '../Button';
+import { IconButton } from '../IconButton';
 import { categorySolid, useChartTheme } from './chart-theme';
 import { buildFlowGraph, escapeHtml, type FlowBranch } from './flow-layout';
 import { chartTexts } from './texts';

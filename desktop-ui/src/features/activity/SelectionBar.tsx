@@ -1,9 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { categorizeWithAi, editTransaction, type Transaction } from '@/api/transactions';
-import { uncategorized, useCategoryOptions } from '@/domain/categories';
+import { useCategoryOptions } from '@/domain/categories';
+import { uncategorized } from '@/lib/category';
 import { useText } from '@/i18n/text';
-import { Button, IconButton } from '@/ui/Button';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import { Select } from '@/ui/Select';
 import { toasts } from '@/ui/toast';
 import { activityTexts } from './texts';

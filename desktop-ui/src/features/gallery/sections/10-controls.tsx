@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { defineText, useText } from '@/i18n/text';
-import { Button, IconButton } from '@/ui/Button';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import { Chip } from '@/ui/Chip';
 import { Menu, MenuItem, MenuSection, MenuSeparator } from '@/ui/Menu';
 import { Popover } from '@/ui/Popover';

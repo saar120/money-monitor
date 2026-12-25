@@ -9,7 +9,7 @@ const merge = extendTailwindMerge({
         ...['micro', 'small', 'body', 'title', 'heading'],
         ...['figure-sm', 'figure-md', 'figure-lg', 'figure-hero'],
       ],
-      radius: ['small', 'item', 'control', 'popup', 'tile', 'object'],
+      radius: ['small', 'item', 'control', 'popup', 'card', 'tile', 'object'],
       shadow: ['object', 'popup', 'panel', 'sticker'],
     },
   },

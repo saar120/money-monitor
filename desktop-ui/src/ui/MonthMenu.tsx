@@ -6,7 +6,7 @@ import { useLanguage, type Language } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { thisMonth, type Month } from '@/lib/month';
-import { IconButton } from './Button';
+import { IconButton } from './IconButton';
 import { parseTypedMonth } from './date-picker';
 import { popupClass } from './popup';
 

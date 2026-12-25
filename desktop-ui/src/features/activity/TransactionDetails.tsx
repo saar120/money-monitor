@@ -9,13 +9,15 @@ import {
   withEdit,
   type TransactionPatch,
 } from '@/api/transactions';
-import { uncategorized, useCategoryOptions } from '@/domain/categories';
+import { useCategoryOptions } from '@/domain/categories';
+import { uncategorized } from '@/lib/category';
 import { useOwnerOptions } from '@/domain/owners';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { merchantName } from '@/lib/merchant';
 import { ownerKey, parseOwner } from '@/lib/owner';
-import { Button, IconButton } from '@/ui/Button';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import { DraftInput, DraftTextarea } from '@/ui/DraftInput';
 import { Field } from '@/ui/Field';
 import { Select } from '@/ui/Select';
@@ -38,7 +40,7 @@ export function TransactionDetails({ id, onClose }: { id: number; onClose: () =>
   const edit = (patch: TransactionPatch) => editTransaction(transaction, patch);
 
   return (
-    <div className="grid gap-4 p-5">
+    <div className="grid grid-cols-1 gap-4 p-5">
       <header className="flex items-start gap-2">
         <div className="min-w-0 grow">
           <h2 className="text-title font-semibold select-text">

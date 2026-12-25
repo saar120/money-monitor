@@ -30,3 +30,7 @@ export const owner = z.catch(
 export function oneOf<const T extends string>(...values: [T, ...T[]]) {
   return z.catch(z.optional(z.enum(values)), undefined);
 }
+
+/** What Home and every page of Explore keep in their address. */
+export const monthAndOwner = z.object({ month, owner });
+export type MonthAndOwner = z.output<typeof monthAndOwner>;

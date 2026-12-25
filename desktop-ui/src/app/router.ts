@@ -13,6 +13,9 @@ export const router = createRouter({
   defaultPreloadDelay: 30,
   // TanStack Query decides what is fresh. The router only asks it.
   defaultPreloadStaleTime: 0,
+  // A page whose data is slow shows its own shape after this long, instead of the page before it.
+  defaultPendingMs: 500,
+  defaultPendingMinMs: 200,
   defaultStructuralSharing: true,
   scrollRestoration: true,
   scrollToTopSelectors: ['#main'],

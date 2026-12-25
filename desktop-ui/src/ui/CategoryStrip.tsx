@@ -10,6 +10,7 @@ import {
 import { formatAmountParts } from '@/i18n/format';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
+import { textWidth } from '@/lib/text-width';
 import { Amount } from './Amount';
 
 const texts = defineText({
@@ -50,18 +51,6 @@ interface StripSegment {
 
 const GAP = 3;
 const MIN_SEGMENT_WIDTH = 38;
-
-let measureContext: CanvasRenderingContext2D | null | undefined;
-
-function measureTextWidth(text: string, font: string, fallbackCharWidth: number): number {
-  if (typeof document === 'undefined') return Math.ceil(text.length * fallbackCharWidth);
-  if (measureContext === undefined) {
-    measureContext = document.createElement('canvas').getContext('2d');
-  }
-  if (!measureContext) return Math.ceil(text.length * fallbackCharWidth);
-  measureContext.font = font;
-  return Math.ceil(measureContext.measureText(text).width);
-}
 
 function buildSegments(
   items: readonly CategoryStripItem[],
@@ -169,8 +158,8 @@ export function CategoryStrip({
           sign: 'never',
           decimals: 0,
         }).text;
-        const labelWidth = measureTextWidth(segment.label, '550 13px system-ui, sans-serif', 7.2);
-        const amountWidth = measureTextWidth(formatted, '550 12px system-ui, sans-serif', 6.8);
+        const labelWidth = textWidth(segment.label, 550, 13);
+        const amountWidth = textWidth(formatted, 550, 12);
         const iconSlot = segment.icon ? 23 : 0;
 
         // Keep at least 12px gap between label and amount at every width; drop before clipping.

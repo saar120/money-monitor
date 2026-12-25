@@ -41,7 +41,7 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
 export function SkeletonRow({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cn('flex h-12 items-center gap-3', className)}>
-      <Skeleton rounded="control" className="size-8 shrink-0 squircle" />
+      <Skeleton rounded="control" className="size-8 shrink-0" />
       <div className="min-w-0 grow grid gap-1.5">
         <Skeleton rounded="small" className="h-3.5 w-36" />
         <Skeleton rounded="small" className="h-3 w-24" />

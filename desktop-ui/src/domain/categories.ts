@@ -1,10 +1,8 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { categoryQueries } from '@/api/categories';
 import { defineText, useText } from '@/i18n/text';
+import { uncategorized } from '@/lib/category';
 import type { Option } from '@/ui/Select';
-
-/** How a missing category is written in addresses, requests and selects. */
-export const uncategorized = 'uncategorized';
 
 const texts = defineText({
   en: { uncategorized: 'Uncategorized' },

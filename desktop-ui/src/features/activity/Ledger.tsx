@@ -8,7 +8,8 @@ import {
   withEdit,
   type TransactionFilters,
 } from '@/api/transactions';
-import { uncategorized, useCategoryOptions } from '@/domain/categories';
+import { useCategoryOptions } from '@/domain/categories';
+import { uncategorized } from '@/lib/category';
 import { useText } from '@/i18n/text';
 import { Button } from '@/ui/Button';
 import { SelectMenu } from '@/ui/Select';

@@ -21,7 +21,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
       {icon && (
         <div
           aria-hidden
-          className="mb-1 grid size-10 place-items-center rounded-tile bg-fill text-muted squircle"
+          className="mb-1 grid size-10 place-items-center rounded-card bg-fill text-muted"
         >
           {icon}
         </div>

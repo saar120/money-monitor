@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { defineText, useText } from '@/i18n/text';
 import { shiftMonth, type Month } from '@/lib/month';
-import { IconButton } from './Button';
+import { IconButton } from './IconButton';
 import { inputClass } from './Field';
 
 const texts = defineText({

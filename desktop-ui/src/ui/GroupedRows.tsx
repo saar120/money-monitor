@@ -12,9 +12,9 @@ interface GroupedRowsProps {
 /** Settings-style container separating rows with subtle hairlines. */
 export function GroupedRows({ title, children, className }: GroupedRowsProps) {
   return (
-    <div className={cn('grid gap-2', className)}>
+    <div className={cn('grid grid-cols-1 gap-2', className)}>
       {title && <h3 className="px-1 text-small font-medium text-muted">{title}</h3>}
-      <div className="divide-y divide-line overflow-hidden rounded-tile bg-raised shadow-[0_0_0_var(--hair)_var(--line)] squircle">
+      <div className="divide-y divide-line overflow-hidden rounded-card bg-raised shadow-[0_0_0_var(--hair)_var(--line)]">
         {children}
       </div>
     </div>

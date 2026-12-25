@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { TransactionFilters } from '@/api/transactions';
-import { parseOwner } from '@/lib/owner';
+import { ownerFilters } from '@/lib/owner';
 import { monthRange, thisMonth } from '@/lib/month';
 import { date, id, month, oneOf, owner, text } from '@/lib/search-params';
 
@@ -56,7 +56,6 @@ const sortColumns = { date: 'date', description: 'description', amount: 'charged
 /** What the address asks for, in the server's terms. */
 export function toFilters(search: ActivitySearch): TransactionFilters {
   const { direction, inclusion, startDate, endDate } = search;
-  const owner = search.owner ? parseOwner(search.owner) : undefined;
   const dates =
     search.search || hasDateRange(search)
       ? { startDate, endDate }
@@ -67,8 +66,7 @@ export function toFilters(search: ActivitySearch): TransactionFilters {
     category: search.category,
     accountId: search.account,
     accountType: search.accountType,
-    ownerType: owner?.type,
-    ownerMemberId: owner?.memberId ?? undefined,
+    ...ownerFilters(search.owner),
     status: search.status,
     // Money in is positive.
     minAmount: direction === 'income' ? 0.01 : undefined,

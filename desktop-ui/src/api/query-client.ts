@@ -54,6 +54,14 @@ export async function preload(...queries: (AnyQuery | AnyInfiniteQuery)[]): Prom
   );
 }
 
+/**
+ * For data that can take seconds, such as subscriptions while new ones are being recognised.
+ * The page does not wait long for it: it opens without it and shows it when it comes.
+ */
+export async function preloadIfFast(...queries: AnyQuery[]): Promise<void> {
+  await Promise.race([preload(...queries), new Promise((done) => setTimeout(done, 150))]);
+}
+
 // The queries have nothing in common but being loaded, so their data types do not matter here.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyQuery = QueryExecuteOptions<any, any, any, any, any>;

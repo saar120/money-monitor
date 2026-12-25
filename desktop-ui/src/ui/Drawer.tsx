@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useLanguage } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import { IconButton } from './Button';
+import { IconButton } from './IconButton';
 
 const texts = defineText({
   en: { close: 'Close' },
@@ -63,7 +63,7 @@ export function Drawer({
               transform: 'translateX(var(--drawer-swipe-movement-x, 0px))',
             }}
             className={cn(
-              'fixed inset-y-2 end-2 flex flex-col overflow-hidden rounded-object bg-raised shadow-object outline-none squircle',
+              'fixed inset-y-2 end-2 flex flex-col overflow-hidden rounded-object bg-raised shadow-object outline-none',
               'transition-[transform,opacity] duration-[260ms] ease-out data-swiping:transition-none',
               'data-starting-style:translate-x-[calc(100%+1rem)] rtl:data-starting-style:-translate-x-[calc(100%+1rem)]',
               'data-ending-style:translate-x-[calc(100%+1rem)] data-ending-style:duration-[180ms] rtl:data-ending-style:-translate-x-[calc(100%+1rem)]',

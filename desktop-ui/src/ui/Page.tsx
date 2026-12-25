@@ -1,32 +1,56 @@
-import { useEffect, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
+import { Drawer } from './Drawer';
+import { PageFrame, type PageFrameProps } from './PageFrame';
 
-interface PageProps {
-  title: string;
-  /** Controls for the whole page. They share the window's title bar. */
-  toolbar?: ReactNode;
-  children: ReactNode;
+export interface PageRail {
+  label: string;
+  content: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-/** Frame of every page: a title bar the window is dragged by, and one scroll area below it. */
-export function Page({ title, toolbar, children }: PageProps) {
-  useEffect(() => {
-    document.title = `${title} · Money Monitor`;
-  }, [title]);
+export interface PageProps extends Omit<PageFrameProps, 'aside'> {
+  /** Details beside the page; a drawer when the window is narrow. */
+  rail?: PageRail;
+}
+
+/** Frame of every page. */
+export function Page({ rail, ...frame }: PageProps) {
+  const roomForRail = useWideWindow();
 
   return (
-    <div className="flex h-full min-w-0 grow flex-col">
-      <header className="drag-region flex h-12 shrink-0 items-center gap-3 border-b border-line ps-6 pe-6 ltr:pr-[calc(var(--window-controls-right)+1.5rem)] rtl:pl-[calc(var(--window-controls-left)+1.5rem)]">
-        <h1 className="grow truncate font-semibold">{title}</h1>
-        {toolbar}
-      </header>
-      {/* The router remembers this element's scroll position for Back and Forward. */}
-      <main
-        id="main"
-        data-scroll-restoration-id="main"
-        className="grow overflow-y-auto overscroll-contain"
-      >
-        {children}
-      </main>
-    </div>
+    <>
+      <PageFrame
+        {...frame}
+        aside={
+          rail?.open &&
+          roomForRail && (
+            <aside
+              aria-label={rail.label}
+              className="m-[14px] ms-0 flex w-[344px] shrink-0 flex-col overflow-y-auto overscroll-contain rounded-object bg-raised shadow-object"
+            >
+              {rail.content}
+            </aside>
+          )
+        }
+      />
+      {rail && !roomForRail && (
+        <Drawer open={rail.open} onOpenChange={rail.onOpenChange} title={rail.label} width="sm">
+          {rail.content}
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+const wideWindow = window.matchMedia('(min-width: 1120px)');
+
+function useWideWindow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      wideWindow.addEventListener('change', onChange);
+      return () => wideWindow.removeEventListener('change', onChange);
+    },
+    () => wideWindow.matches,
   );
 }

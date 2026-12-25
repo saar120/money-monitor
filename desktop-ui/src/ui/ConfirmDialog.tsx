@@ -53,7 +53,7 @@ export function ConfirmDialog({
         <AlertDialog.Viewport className="fixed inset-0 z-40 grid place-items-center p-4">
           <AlertDialog.Popup
             className={cn(
-              'w-[min(400px,calc(100vw-2rem))] rounded-object bg-raised p-6 shadow-object outline-none squircle',
+              'w-[min(400px,calc(100vw-2rem))] rounded-object bg-raised p-6 shadow-object outline-none',
               'transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-opacity',
               'data-starting-style:translate-y-2 data-starting-style:scale-[0.97] data-starting-style:opacity-0',
               'data-ending-style:translate-y-2 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-120',

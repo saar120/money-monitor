@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import { IconButton } from './Button';
+import { IconButton } from './IconButton';
 
 const texts = defineText({
   en: { close: 'Close' },
@@ -60,7 +60,7 @@ export function Dialog({
         <BaseDialog.Viewport className="fixed inset-0 z-40 grid place-items-center p-4">
           <BaseDialog.Popup
             className={cn(
-              'flex max-h-[90vh] flex-col overflow-hidden rounded-object bg-raised shadow-object outline-none squircle',
+              'flex max-h-[90vh] flex-col overflow-hidden rounded-object bg-raised shadow-object outline-none',
               'transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-opacity',
               'data-starting-style:translate-y-2 data-starting-style:scale-[0.97] data-starting-style:opacity-0',
               'data-ending-style:translate-y-2 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-120',
@@ -71,7 +71,7 @@ export function Dialog({
             )}
           >
             <header className="flex shrink-0 items-start justify-between gap-3 px-6 pt-5 pb-3">
-              <div className="min-w-0 grid gap-1">
+              <div className="grid min-w-0 grid-cols-1 gap-1">
                 <BaseDialog.Title className="text-heading text-ink">{title}</BaseDialog.Title>
                 {description && (
                   <BaseDialog.Description className="text-body text-muted">

@@ -33,7 +33,7 @@ export type {
 export type SummaryFilters = Omit<SummaryQuery, 'groupBy'>;
 
 export const summaryQueries = {
-  byGroup: <G extends SummaryGroupBy = 'category'>(groupBy: G, filters: SummaryFilters = {}) =>
+  byGroup: <G extends SummaryGroupBy>(groupBy: G, filters: SummaryFilters = {}) =>
     queryOptions({
       queryKey: ['summary', groupBy, filters],
       queryFn: ({ signal }) =>
@@ -41,6 +41,7 @@ export const summaryQueries = {
           query: { ...filters, groupBy },
           signal,
         }),
+      select: ({ summary }) => summary,
     }),
 
   cashflow: (filters: SummaryFilters = {}) =>

@@ -1,29 +1,19 @@
 import { brandMark, merchantInitial } from '@shared/brand-marks';
-import { categoryIcon as resolveCategoryIcon, type CategoryIcon } from '@shared/category-icons';
 import { merchantName } from '@/lib/merchant';
 import { Mark, type MarkProps } from '@/ui/Mark';
-import { uncategorized } from './categories';
+import { uncategorized } from '@/lib/category';
+import { categoryPictogram } from './category-icons';
 import { CategoryMark } from './CategoryMark';
-
-function stableHue(name: string): number {
-  let hash = 7;
-  for (const ch of name) {
-    hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
-  }
-  return hash % 360;
-}
+import { merchantHue } from './colors';
 
 export interface MerchantMarkProps extends Omit<
   MarkProps,
   'color' | 'glyph' | 'brandPath' | 'icon' | 'letter' | 'hue'
 > {
   description: string;
-  /** Category name/slug when known; used for the pictogram fallback. */
+  /** Slug of its category when known: the picture of a merchant without a bundled logo. */
   category?: string | null;
-  /** Category display colour when known. */
   categoryColor?: string | null;
-  /** Explicit category icon id when already known. */
-  categoryIcon?: CategoryIcon;
 }
 
 /**
@@ -34,7 +24,6 @@ export function MerchantMark({
   description,
   category,
   categoryColor,
-  categoryIcon,
   size = 28,
   ...props
 }: MerchantMarkProps) {
@@ -46,28 +35,9 @@ export function MerchantMark({
     );
   }
 
-  const hasCategory = Boolean(category && category !== uncategorized);
-  const resolvedIcon =
-    categoryIcon ?? (hasCategory && category ? resolveCategoryIcon(category) : undefined);
-
-  if (resolvedIcon && (categoryColor || hasCategory)) {
-    return (
-      <CategoryMark
-        size={size}
-        category={category ?? resolvedIcon}
-        color={categoryColor ?? undefined}
-        icon={resolvedIcon}
-        {...props}
-      />
-    );
+  if (category && category !== uncategorized && categoryPictogram(category)) {
+    return <CategoryMark size={size} category={category} color={categoryColor} {...props} />;
   }
 
-  return (
-    <Mark
-      size={size}
-      letter={merchantInitial(name)}
-      hue={stableHue(name.toLocaleLowerCase())}
-      {...props}
-    />
-  );
+  return <Mark size={size} letter={merchantInitial(name)} hue={merchantHue(name)} {...props} />;
 }

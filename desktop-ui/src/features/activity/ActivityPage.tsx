@@ -45,6 +45,7 @@ export function ActivityPage() {
   return (
     <Page
       title={text.title}
+      wide
       toolbar={
         <>
           <SearchField

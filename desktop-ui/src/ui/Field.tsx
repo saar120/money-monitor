@@ -24,7 +24,7 @@ export function Field({ label, trailing, error, htmlFor, className, children }: 
 
   if (htmlFor) {
     return (
-      <div className={cn('grid gap-1.5', className)}>
+      <div className={cn('grid grid-cols-1 gap-1.5', className)}>
         <label htmlFor={htmlFor} className="block">
           {header}
         </label>
@@ -39,7 +39,7 @@ export function Field({ label, trailing, error, htmlFor, className, children }: 
   }
 
   return (
-    <label className={cn('grid gap-1.5', className)}>
+    <label className={cn('grid grid-cols-1 gap-1.5', className)}>
       {header}
       {children}
       {error && (

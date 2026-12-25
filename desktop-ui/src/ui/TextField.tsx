@@ -58,7 +58,7 @@ export function TextField({
 
   if (!error) return field;
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       {field}
       <p id={errorId} role="alert" className="text-small text-critical">
         {error}

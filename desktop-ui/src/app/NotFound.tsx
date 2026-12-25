@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { defineText, useText } from '@/i18n/text';
-import { Page } from '@/ui/Page';
+import { PageFrame } from '@/ui/PageFrame';
 
 const texts = defineText({
   en: { title: 'Page not found', home: 'Go to Home' },
@@ -10,10 +10,10 @@ const texts = defineText({
 export function NotFound() {
   const text = useText(texts);
   return (
-    <Page title={text.title}>
-      <Link to="/" className="m-6 inline-block text-accent">
+    <PageFrame title={text.title}>
+      <Link to="/" className="inline-block text-accent">
         {text.home}
       </Link>
-    </Page>
+    </PageFrame>
   );
 }

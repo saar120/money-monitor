@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
-import { IconButton } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import type { ActivitySearch } from './search';
 import { activityTexts } from './texts';
 

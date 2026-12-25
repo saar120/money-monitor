@@ -131,12 +131,13 @@
   --radius-item: 8px;
   --radius-control: 9px;
   --radius-popup: 12px;
-  --radius-tile: 16px;
-  --radius-object: 20px;
+  --radius-card: 14px;
+  --radius-tile: 20px;
+  --radius-object: 24px;
   --radius-full: 9999px;
 }
 
-/* Rounder than a circle's arc, like the system's own icons. For marks, tiles, objects, buttons. */
+/* Fuller than a circle's arc, like the system's own icons. For marks and tiles. */
 @utility squircle {
   corner-shape: squircle;
 }
@@ -170,6 +171,7 @@
     --radius-item: 4px;
     --radius-control: 4px;
     --radius-popup: 8px;
+    --radius-card: 8px;
     --radius-object: 8px;
   }
 

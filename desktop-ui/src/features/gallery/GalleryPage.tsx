@@ -25,6 +25,7 @@ export function GalleryPage() {
   return (
     <Page
       title="Gallery"
+      wide
       toolbar={
         <>
           {platforms.map((platform) => (

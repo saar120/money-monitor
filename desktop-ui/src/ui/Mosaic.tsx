@@ -14,6 +14,7 @@ import { useLanguage } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { layoutMosaic } from '@/lib/squarify';
+import { textWidth } from '@/lib/text-width';
 import { Amount } from './Amount';
 
 const texts = defineText({
@@ -54,18 +55,6 @@ function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
-}
-
-let measureContext: CanvasRenderingContext2D | null | undefined;
-
-function measureLabelWidth(label: string): number {
-  if (typeof document === 'undefined') return Math.ceil(label.length * 7.2);
-  if (measureContext === undefined) {
-    measureContext = document.createElement('canvas').getContext('2d');
-  }
-  if (!measureContext) return Math.ceil(label.length * 7.2);
-  measureContext.font = '550 13px system-ui, sans-serif';
-  return Math.ceil(measureContext.measureText(label).width);
 }
 
 /**
@@ -257,10 +246,16 @@ export function Mosaic({
         }).text;
         const accessibleName = `${label}, ${formatted}, ${percent}%`;
 
-        const labelWidth = measureLabelWidth(label);
+        const short = formatAmountParts(value, currency, { sign: 'never', compact: true }).text;
+        // 13px of padding on each side. An amount too wide for its tile is shown as `₪1.5M`.
+        const room = rect.width - 26;
+        const compact = textWidth(formatted, 650, 15) > room;
+        const amountFits = !compact || textWidth(short, 650, 15) <= room;
         const fitsNameAndAmount =
-          rect.height >= 54 && (rect.width >= Math.max(72, labelWidth + 26) || rect.width >= 150);
-        const fitsIconAndAmount = !fitsNameAndAmount && rect.width >= 58 && rect.height >= 52;
+          amountFits &&
+          rect.height >= 54 &&
+          rect.width >= Math.min(150, Math.max(72, textWidth(label, 550, 13) + 26));
+        const fitsIconAndAmount = !fitsNameAndAmount && amountFits && rect.height >= 52;
         const showCornerMark =
           !isOther && Boolean(source?.mark) && rect.width >= 100 && rect.height >= 80;
 
@@ -308,6 +303,7 @@ export function Mosaic({
                     currency={currency}
                     sign="never"
                     decimals={0}
+                    compact={compact}
                     tone="inherit"
                     className="text-[15px]/[20px] font-[650] tracking-[-0.02em] select-none"
                   />
@@ -324,6 +320,7 @@ export function Mosaic({
                     currency={currency}
                     sign="never"
                     decimals={0}
+                    compact={compact}
                     tone="inherit"
                     className="text-[14px]/[18px] font-[650] tracking-[-0.02em] select-none"
                   />

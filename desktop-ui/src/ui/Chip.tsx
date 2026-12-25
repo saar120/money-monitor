@@ -45,7 +45,7 @@ export function Chip({
       <span
         data-disabled={disabled || undefined}
         className={cn(
-          'inline-flex h-7 max-w-full items-center gap-1.5 rounded-control bg-fill ps-2.5 pe-1 text-small font-medium text-ink squircle',
+          'inline-flex h-7 max-w-full items-center gap-1.5 rounded-control bg-fill ps-2.5 pe-1 text-small font-medium text-ink',
           disabled && 'opacity-45',
           className,
         )}
@@ -92,7 +92,7 @@ export function Chip({
         onClick?.();
       }}
       className={cn(
-        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-control px-2.5 text-small font-medium squircle press-scale focus-ring',
+        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-control px-2.5 text-small font-medium press-scale focus-ring',
         isPressed
           ? 'bg-ink font-[550] text-on-ink hover:bg-ink/88'
           : 'bg-fill text-ink hover:bg-press',

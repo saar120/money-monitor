@@ -14,7 +14,7 @@ import { defineText, useText } from '@/i18n/text';
 import { calendarLayout } from '@/lib/calendar';
 import { cn } from '@/lib/cn';
 import { shiftMonth, type Month } from '@/lib/month';
-import { IconButton } from './Button';
+import { IconButton } from './IconButton';
 
 /** Damped spring `pop` (stiffness 520, damping 26) as a CSS `linear()` curve. */
 const popEasing =
@@ -337,7 +337,7 @@ export function MonthCalendar({
   return (
     <div
       className={cn(
-        'relative flex h-[460px] flex-col rounded-[24px] squircle bg-raised px-6 pt-5 pb-4 shadow-object',
+        'relative flex h-[460px] flex-col rounded-object bg-raised px-6 pt-5 pb-4 shadow-object',
         className,
       )}
     >
@@ -447,7 +447,7 @@ export function MonthCalendar({
                 onKeyDown={(event) => handleDayKeyDown(cell.day, event)}
                 onClick={() => onSelect?.(isSelected ? null : cell.day)}
                 className={cn(
-                  'group relative grid place-items-center rounded-[16px] squircle focus-ring transition-colors duration-120',
+                  'group relative grid place-items-center rounded-[16px] focus-ring transition-colors duration-120',
                   isSelected ? 'bg-fill' : 'hover:bg-hover',
                 )}
                 style={{

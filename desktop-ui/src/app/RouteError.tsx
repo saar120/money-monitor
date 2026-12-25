@@ -2,7 +2,7 @@ import { useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { defineText, useText } from '@/i18n/text';
 import { Button } from '@/ui/Button';
-import { Page } from '@/ui/Page';
+import { PageFrame } from '@/ui/PageFrame';
 
 const texts = defineText({
   en: { title: 'Something went wrong', retry: 'Try again' },
@@ -16,9 +16,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   useEffect(() => console.error(error), [error]);
 
   return (
-    <Page title={text.title}>
+    <PageFrame title={text.title}>
       <Button
-        className="m-6"
+        className="my-2"
         onClick={() => {
           reset();
           void router.invalidate();
@@ -26,6 +26,6 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
       >
         {text.retry}
       </Button>
-    </Page>
+    </PageFrame>
   );
 }

@@ -28,14 +28,14 @@ interface StripProps {
   className?: string;
 }
 
-/** Flat, squircle status or notice strip (plain, warning, critical, positive). */
+/** Flat status or notice strip (plain, warning, critical, positive). */
 export function Strip({ tone = 'plain', icon, action, role, children, className }: StripProps) {
   const resolvedIcon = icon === undefined ? <DefaultIcon tone={tone} /> : icon;
   return (
     <div
       role={role}
       className={cn(
-        'flex min-h-11 items-center gap-2.5 rounded-tile px-3.5 py-2 text-body font-medium squircle',
+        'flex min-h-11 items-center gap-2.5 rounded-card px-3.5 py-2 text-body font-medium',
         tones[tone],
         className,
       )}

@@ -28,11 +28,19 @@ export interface AmountParts {
   text: string;
 }
 
+/** `950`, `1.2k`, `14k`, `1.5M`, for places too small for the whole amount. */
+function compactNumber(value: number): string {
+  if (value >= 999_500) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 9_950) return `${Math.round(value / 1000)}k`;
+  if (value >= 999.5) return `${(value / 1000).toFixed(1)}k`;
+  return String(Math.round(value));
+}
+
 /** Splits an amount so currency symbol, integer and decimals can be styled apart. */
 export function formatAmountParts(
   value: number,
   currency: string,
-  options?: { sign?: AmountSign; decimals?: number },
+  options?: { sign?: AmountSign; decimals?: number; compact?: boolean },
 ): AmountParts {
   const signMode = options?.sign ?? 'auto';
   const decimalsCount = options?.decimals ?? 2;
@@ -45,10 +53,13 @@ export function formatAmountParts(
         : signMode === 'always' && normalized > 0
           ? '+'
           : '';
-  const formatted = numberFormat(decimalsCount).format(Math.abs(normalized));
+  const formatted = options?.compact
+    ? compactNumber(Math.abs(normalized))
+    : numberFormat(decimalsCount).format(Math.abs(normalized));
   const dotIndex = formatted.indexOf('.');
-  const integer = dotIndex === -1 ? formatted : formatted.slice(0, dotIndex);
-  const decimals = dotIndex === -1 ? '' : formatted.slice(dotIndex);
+  const whole = dotIndex === -1 || Boolean(options?.compact);
+  const integer = whole ? formatted : formatted.slice(0, dotIndex);
+  const decimals = whole ? '' : formatted.slice(dotIndex);
   const knownSymbol = symbols[currency];
   const symbol = knownSymbol ?? '';
   const suffix = knownSymbol ? '' : ` ${currency}`;
@@ -69,6 +80,12 @@ export interface Format {
   signedAmount(value: number, currency: string): string;
   /** A calendar date: `Sep 12` or `Sep 12, 2026`. */
   date(value: string, options?: { year?: boolean }): string;
+  /** `September 30`. */
+  longDate(value: string): string;
+  /** `Saturday, Sep 5`. */
+  weekdayDate(value: string): string;
+  /** `Friday 11`, where the month is already on screen. `short` gives `Fri 11`. */
+  weekdayDay(value: string, options?: { short?: boolean }): string;
   /** `September 2026`. */
   month(value: string): string;
   /** Month name and year separately, for calendar headers. */
@@ -82,6 +99,10 @@ function createFormat(language: Language): Format {
     new Intl.DateTimeFormat(locales[language], { timeZone: 'UTC', ...options });
   const day = formatter({ month: 'short', day: 'numeric' });
   const dayAndYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' });
+  const longDay = formatter({ month: 'long', day: 'numeric' });
+  const weekdayDate = formatter({ weekday: 'long', month: 'short', day: 'numeric' });
+  const weekdayLong = formatter({ weekday: 'long' });
+  const weekdayShort = formatter({ weekday: 'short' });
   const month = formatter({ month: 'long', year: 'numeric' });
   const monthOnly = formatter({ month: 'long' });
   const weekdayFormatter = formatter({ weekday: language === 'he' ? 'narrow' : 'short' });
@@ -90,6 +111,8 @@ function createFormat(language: Language): Format {
     weekdayFormatter.format(new Date(Date.UTC(2026, 10, 29 + index))),
   );
 
+  const utc = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00Z`);
+
   function amount(value: number, currency: string) {
     return formatAmountParts(value, currency, { sign: 'never', decimals: 2 }).text;
   }
@@ -97,8 +120,11 @@ function createFormat(language: Language): Format {
     amount,
     signedAmount: (value, currency) =>
       formatAmountParts(value, currency, { sign: 'always', decimals: 2 }).text,
-    date: (value, { year = false } = {}) =>
-      (year ? dayAndYear : day).format(new Date(`${value.slice(0, 10)}T00:00:00Z`)),
+    date: (value, { year = false } = {}) => (year ? dayAndYear : day).format(utc(value)),
+    longDate: (value) => longDay.format(utc(value)),
+    weekdayDate: (value) => weekdayDate.format(utc(value)),
+    weekdayDay: (value, { short = false } = {}) =>
+      `${(short ? weekdayShort : weekdayLong).format(utc(value))} ${utc(value).getUTCDate()}`,
     month: (value) => month.format(new Date(`${value}-01T00:00:00Z`)),
     monthParts: (value) => ({
       month: monthOnly.format(new Date(`${value}-01T00:00:00Z`)),

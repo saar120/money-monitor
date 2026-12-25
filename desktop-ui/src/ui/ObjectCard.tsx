@@ -13,15 +13,11 @@ interface ObjectCardProps extends ComponentProps<'div'> {
   children: ReactNode;
 }
 
-/** Elevated squircle surface reserved for objects with an identity (details, calendar, cards). */
+/** Raised surface, only for objects with an identity: details, the calendar, a card. */
 export function ObjectCard({ padding = 'md', className, children, ...props }: ObjectCardProps) {
   return (
     <div
-      className={cn(
-        'rounded-object bg-raised shadow-object squircle',
-        paddings[padding],
-        className,
-      )}
+      className={cn('rounded-object bg-raised shadow-object', paddings[padding], className)}
       {...props}
     >
       {children}

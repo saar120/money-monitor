@@ -7,7 +7,8 @@ import { useLanguage } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { shiftMonth, thisMonth } from '@/lib/month';
-import { Button, IconButton } from './Button';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
 import {
   addDaysIso,
   buildMonthGrid,

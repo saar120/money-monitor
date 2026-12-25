@@ -10,6 +10,8 @@ export interface AmountProps {
   size?: AmountSize;
   sign?: AmountSign;
   decimals?: number;
+  /** `₪14k`. Screen readers still hear the whole amount. */
+  compact?: boolean;
   tone?: AmountTone;
   className?: string;
 }
@@ -21,16 +23,18 @@ export function Amount({
   size = 'body',
   sign = 'auto',
   decimals = 2,
+  compact = false,
   tone = 'default',
   className,
 }: AmountProps) {
-  const parts = formatAmountParts(value, currency, { sign, decimals });
+  const parts = formatAmountParts(value, currency, { sign, decimals, compact });
+  const whole = compact ? formatAmountParts(value, currency, { sign, decimals }).text : parts.text;
   return (
     <span
       dir="ltr"
       className={cn(amountClass(size, tone, parts.text.length), 'select-text', className)}
     >
-      <span className="sr-only select-none">{parts.text}</span>
+      <span className="sr-only select-none">{whole}</span>
       {parts.sign && (
         <span aria-hidden className={partClass('sign', size, tone)}>
           {parts.sign}
