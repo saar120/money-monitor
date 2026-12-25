@@ -120,7 +120,7 @@ export function vueNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
         value: figure(/value/)!,
         invested: figure(/invested|contributed|purchase/i),
         return: figure(/return/i),
-        rent: figure(/rent/) ?? undefined,
+        rent: figure(/\brent\b/) ?? undefined,
       };
     },
     async updateValue(value, contribution) {

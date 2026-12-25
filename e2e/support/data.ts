@@ -46,3 +46,35 @@ export async function editElsewhere(
     patch,
   });
 }
+
+/** Connects an account as if it was added earlier; the password picks the fake bank's outcome. */
+export async function connectAccount(
+  backend: Backend,
+  companyId: 'leumi' | 'oneZero',
+  displayName: string,
+  password: 'right' | 'wrong' | 'slow' = 'right',
+): Promise<number> {
+  const signIn = companyId === 'leumi' ? { username: 'e2e' } : { email: 'e2e@example.com' };
+  const { account } = await backend.send<{ account: { id: number } }>('POST', '/accounts', {
+    companyId,
+    displayName,
+    memberId: 1,
+    credentials: { ...signIn, password },
+  });
+  return account.id;
+}
+
+/** Everything that counts in reports between two dates, both included, newest first. */
+export async function reportedTransactions(
+  backend: Backend,
+  startDate: string,
+  endDate: string,
+): Promise<SavedTransaction[]> {
+  const query = new URLSearchParams({ startDate, endDate, ignored: 'false', limit: '500' });
+  const { transactions, pagination } = await backend.get<{
+    transactions: SavedTransaction[];
+    pagination: { hasMore: boolean };
+  }>(`/transactions?${query}`);
+  if (pagination.hasMore) throw new Error('Choose a shorter period: not everything fits one page');
+  return transactions;
+}

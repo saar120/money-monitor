@@ -11,6 +11,8 @@ const knownMerchants: [RegExp, string][] = [
   [/bakery|kiosk|coffee/i, 'cafe-bar'],
   [/cinema/i, 'entertainment'],
   [/market/i, 'groceries'],
+  [/airport/i, 'public-transport'],
+  [/flowers/i, 'gifts'],
 ];
 
 export const ADVISOR_ANSWER = 'Groceries are your largest flexible category this month.';
