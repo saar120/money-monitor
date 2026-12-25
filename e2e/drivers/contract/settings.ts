@@ -14,7 +14,8 @@ export interface AppSettings {
   detailedCardCategories: boolean;
   aiProvider: 'Anthropic' | 'OpenAI' | 'ChatGPT Plus/Pro' | 'OpenCode Go' | 'Google Gemini';
   aiModel: string;
-  thinking: 'Off' | 'Minimal' | 'Low' | 'Medium' | 'High' | 'Extra high' | 'Maximum';
+  /** `null` when the chosen model does not support thinking levels. */
+  thinking: 'Off' | 'Minimal' | 'Low' | 'Medium' | 'High' | 'Extra high' | 'Maximum' | null;
   /** Who looks at new transactions that the offline directory does not know. */
   unknownMerchants: 'Review locally' | 'AI model' | 'TypeSafe';
   /** Tool rounds per reply, 1 to 20. */
