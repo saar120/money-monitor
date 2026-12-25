@@ -7,6 +7,9 @@ For the approved app-wide visual and interaction direction, see [the design lang
 | Change                                     | Entry points                                                                                                                  |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | Desktop pages and routing                  | `dashboard/src/main.ts`, `dashboard/src/components/`, `dashboard/README.md`                                                   |
+| New desktop UI in React                    | `desktop-ui/`, `desktop-ui/README.md` for its structure and rules                                                             |
+| HTTP contract of the desktop API           | `src/shared/api/`, used by the routes and by `desktop-ui`                                                                     |
+| Desktop end-to-end journeys                | `e2e/`, `e2e/README.md`                                                                                                       |
 | iPhone screens and navigation              | `mobile/app/`, `mobile/src/navigation-state.ts`, `mobile/README.md`                                                           |
 | Financial calculations and reporting dates | `src/services/`, `src/db/schema.ts`, `src/shared/dates.ts`, `CONTEXT.md`                                                      |
 | Desktop API and validation                 | `src/server.ts`, `src/api/`, `src/api/validation.ts`                                                                          |
@@ -84,7 +87,9 @@ After changing the bootstrap contract, use `npm run mobile:bootstrap-schema:gene
 
 ### Desktop
 
-Start `npm run dashboard:dev`, then in another terminal:
+The journeys in `e2e/` run the real backend on disposable data: see [e2e/README.md](../e2e/README.md).
+
+For the older smoke scripts, start `npm run dashboard:dev`, then in another terminal:
 
 ```bash
 node scripts/smoke-dashboard-motion.mjs
