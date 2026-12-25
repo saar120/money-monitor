@@ -1,4 +1,5 @@
 import {
+  discardTransactionEdit,
   retryTransactionEdit,
   useTransactionEdits,
   type TransactionEdits,
@@ -8,7 +9,7 @@ import { merchantName } from '@/lib/merchant';
 import { Button } from '@/ui/Button';
 import { activityTexts } from './texts';
 
-/** Edits that could not be saved. They stay on screen, and here, until a retry works. */
+/** Edits that could not be saved. They stay on screen, and here, until a retry works or they are discarded. */
 export function FailedEdits() {
   const text = useText(activityTexts);
   const failed = [...useTransactionEdits().values()].filter(({ failure }) => failure);
@@ -24,6 +25,7 @@ export function FailedEdits() {
           {edit.failure?.reason === 'conflict' ? text.changedElsewhere : text.saveFailed}
         </span>
         <Button onClick={() => retryTransactionEdit(edit.item.id)}>{text.retry}</Button>
+        <Button onClick={() => discardTransactionEdit(edit.item.id)}>{text.discard}</Button>
       </div>
     ),
   );

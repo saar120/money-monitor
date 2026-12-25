@@ -41,20 +41,40 @@ export function Ledger({ filters, search, selection, onSelect, onFind, onOpen }:
     anchor: HTMLButtonElement;
     open: boolean;
   } | null>(null);
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
   const { pages } = list.data;
   // The newest page knows the current totals: they cover every match, not only its own rows.
   const { totals, pagination, contextToken } = pages.at(-1)!;
   const transactions = pages.flatMap((page) => page.transactions);
   const selected = transactions.filter(({ id }) => selection.has(id));
+  const anchor = selection.size > 0 ? lastChecked : null;
   const showYear = Boolean(search.search || search.startDate || search.endDate);
   const categoryRow = categoryMenu
     ? transactions.find(({ id }) => id === categoryMenu.id)
     : undefined;
   const activeTransaction = categoryRow ? withEdit(categoryRow, edits) : undefined;
 
-  function toggle(id: number) {
+  function toggle(id: number, range: boolean) {
     const next = new Set(selection);
-    if (!next.delete(id)) next.add(id);
+    const shouldCheck = !next.has(id);
+    if (range && anchor !== null) {
+      const start = transactions.findIndex((item) => item.id === anchor);
+      const end = transactions.findIndex((item) => item.id === id);
+      if (start !== -1 && end !== -1) {
+        const [from, to] = start < end ? [start, end] : [end, start];
+        for (let index = from; index <= to; index++) {
+          const rowId = transactions[index]!.id;
+          if (shouldCheck) next.add(rowId);
+          else next.delete(rowId);
+        }
+        setLastChecked(id);
+        onSelect(next);
+        return;
+      }
+    }
+    if (shouldCheck) next.add(id);
+    else next.delete(id);
+    setLastChecked(id);
     onSelect(next);
   }
 
@@ -86,12 +106,20 @@ export function Ledger({ filters, search, selection, onSelect, onFind, onOpen }:
             if (box)
               box.indeterminate = selected.length > 0 && selected.length < transactions.length;
           }}
-          onChange={(event) =>
-            onSelect(new Set(event.target.checked ? transactions.map(({ id }) => id) : []))
-          }
+          onChange={(event) => {
+            setLastChecked(null);
+            onSelect(new Set(event.target.checked ? transactions.map(({ id }) => id) : []));
+          }}
         />
         {selected.length > 0 ? (
-          <SelectionBar selected={selected} contextToken={contextToken} onSelect={onSelect} />
+          <SelectionBar
+            selected={selected}
+            contextToken={contextToken}
+            onSelect={(next) => {
+              setLastChecked(null);
+              onSelect(next);
+            }}
+          />
         ) : (
           (['date', 'description', 'amount'] as const).map((column) => (
             <SortButton key={column} column={column} search={search} onFind={onFind} />

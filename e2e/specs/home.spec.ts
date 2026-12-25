@@ -96,6 +96,62 @@ test.describe('the month at a glance', () => {
       .toMatchObject({ spending: before.spending, income: before.income });
   });
 
+  test('shows the month chosen last when an earlier month reply arrives late', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    const july = await reported(backend, { startDate: '2026-07-01', endDate: '2026-07-31' });
+    const august = await reported(backend, lastMonth);
+    expect(july.spending).not.toBe(august.spending);
+
+    await app.home.open();
+    const slowAugust = await network.holdResponse('GET', /\/api\/transactions\/summary$/);
+    await app.home.previousMonth();
+    await slowAugust.arrived;
+
+    await app.home.previousMonth();
+    await expect.poll(() => app.home.month()).toBe('2026-07');
+    await expect.poll(() => app.shell.busy()).toBe(false);
+    await expect
+      .poll(() => app.home.figures())
+      .toMatchObject({ spending: july.spending, income: july.income });
+
+    await slowAugust.release();
+    expect(await app.home.month()).toBe('2026-07');
+    expect(await app.home.figures()).toMatchObject({
+      spending: july.spending,
+      income: july.income,
+    });
+  });
+
+  test('monthly budget pace agrees with the Budgets page', async ({ app, backend }) => {
+    // A yearly budget must stay out of Home's monthly pace totals.
+    await backend.send('POST', '/budgets', {
+      name: 'Annual travel',
+      amount: 12_000,
+      period: 'yearly',
+      categoryNames: ['travel'],
+      alertThreshold: 80,
+      alertEnabled: true,
+    });
+
+    await app.home.open();
+    await expect.poll(() => app.home.budgetPace()).not.toBeNull();
+    const pace = (await app.home.budgetPace())!;
+
+    await app.home.openBudgets();
+    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
+    expect(app.shell.location().searchParams.get('month')).toBe(THIS_MONTH);
+    await expect.poll(() => app.shell.busy()).toBe(false);
+    await expect.poll(async () => (await app.budgets.rows()).length).toBeGreaterThan(0);
+
+    const totals = await app.budgets.totals();
+    expect(pace.planned).toBeCloseTo(totals.limit, 2);
+    expect(pace.remaining).toBeCloseTo(totals.left, 2);
+    expect(pace.percent).toBe(Math.round((totals.spent / totals.limit) * 100));
+  });
+
   test("one person's money and everyone else's add up", async ({ app }) => {
     await app.home.open();
     const everyone = await app.home.figures();

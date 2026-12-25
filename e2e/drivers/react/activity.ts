@@ -101,6 +101,8 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         return {
           description: await textOf(inspector.getByRole('heading')),
           amount: parseAmount(await textOf(inspector.locator('header p'))),
+          needsReview:
+            (await inspector.getByRole('button', { name: 'Confirm review' }).count()) > 0,
           category: await textOf(inspector.getByRole('combobox', { name: 'Category' })),
           owner: await textOf(inspector.getByRole('combobox', { name: 'Owner' })),
           note: await inspector.getByLabel('Note').inputValue(),
@@ -136,17 +138,48 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         await date.blur();
       }
     },
+    async draft(changes) {
+      if (changes.note !== undefined) await inspector.getByLabel('Note').fill(changes.note);
+      if (changes.effectiveDate !== undefined)
+        await inspector.getByLabel('Effective date').fill(changes.effectiveDate);
+    },
     async saveState() {
       if (await saveAlert.count()) return 'failed';
       const status = await optionalText(inspector.getByRole('status'));
       return status ? 'saved' : 'none';
     },
-    retrySave: () => saveAlert.first().getByRole('button', { name: 'Retry' }).click(),
+    async failedSaves() {
+      const names = await saveAlert.locator('bdi').allTextContents();
+      return names.map(clean);
+    },
+    retrySave: (description) => {
+      const alert = description
+        ? saveAlert.filter({ has: page.locator('bdi', { hasText: description }) }).first()
+        : saveAlert.first();
+      return alert.getByRole('button', { name: 'Retry' }).click();
+    },
     confirmReview: () => inspector.getByRole('button', { name: 'Confirm review' }).click(),
 
     async select(...descriptions) {
       for (const description of descriptions)
         for (const box of await row(description).getByRole('checkbox').all()) await box.click();
+    },
+    selectWithShift: (description) =>
+      row(description)
+        .first()
+        .getByRole('checkbox')
+        .click({ modifiers: ['Shift'] }),
+    async selectedRows() {
+      const names = await page
+        .locator('li[data-transaction]')
+        .evaluateAll((rows) =>
+          rows
+            .filter(
+              (item) => item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
+            )
+            .map((item) => item.querySelector('button bdi')?.textContent ?? ''),
+        );
+      return names.map(clean);
     },
     async selectedCount() {
       const summary = await optionalText(main.getByText(/^\d+ selected$/));

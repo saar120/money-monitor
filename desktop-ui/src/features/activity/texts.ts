@@ -62,6 +62,7 @@ export const activityTexts = defineText({
     saveFailed: 'Could not save the transaction. Try again.',
     changedElsewhere: 'It was changed on another device. Try again to add your change.',
     retry: 'Retry',
+    discard: 'Discard',
 
     selected: (count: number) => `${count} selected`,
     clearSelection: 'Clear selection',
@@ -133,6 +134,7 @@ export const activityTexts = defineText({
     saveFailed: 'לא ניתן לשמור את התנועה. נסו שוב.',
     changedElsewhere: 'התנועה השתנתה במכשיר אחר. נסו שוב כדי להוסיף את השינוי שלכם.',
     retry: 'ניסיון נוסף',
+    discard: 'ביטול השינוי',
 
     selected: (count) => `${count} נבחרו`,
     clearSelection: 'ניקוי בחירה',

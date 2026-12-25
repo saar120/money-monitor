@@ -54,12 +54,18 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
       return Number(total);
     },
     async totals() {
-      const currency = page.locator('.activity-total-currency').first();
-      // The totals show a dash until they arrive, after the list.
-      await currency.filter({ hasText: /\d/, hasNotText: '—' }).waitFor();
-      const cells = currency.locator('strong');
-      const [income, spending] = await cells.allInnerTexts();
-      return { income: parseAmount(income!), spending: parseAmount(spending!) };
+      const currency = page
+        .locator('.proto-shell[aria-busy="false"] .activity-total-currency')
+        .first()
+        .filter({ hasText: /\d/, hasNotText: '—' });
+      while (true) {
+        await currency.waitFor();
+        const [income, spending] = await currency
+          .locator('strong')
+          .evaluateAll((cells) => cells.map((cell) => cell.textContent ?? ''));
+        if (income && spending && /\d/.test(income) && /\d/.test(spending))
+          return { income: parseAmount(income), spending: parseAmount(spending) };
+      }
     },
     month: () => page.locator('.month-stepper-input').inputValue(),
     previousMonth: () => page.locator('.month-stepper').getByLabel('Previous').click(),
@@ -110,6 +116,7 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
         return {
           description: await textOf(inspector.locator('h3 bdi')),
           amount: parseAmount(await textOf(inspector.locator('.proto-detail-amount'))),
+          needsReview: (await inspector.locator('.proto-review').count()) > 0,
           category: await textOf(field('Category').getByRole('combobox')),
           owner: await textOf(field('Owner').getByRole('combobox')),
           note: await field('Note').locator('textarea').inputValue(),
@@ -138,17 +145,49 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
         await inspector.locator('.proto-save').click();
       }
     },
+    async draft(changes) {
+      if (changes.note !== undefined) await field('Note').locator('textarea').fill(changes.note);
+      if (changes.effectiveDate !== undefined)
+        await field('Effective date').locator('input').fill(changes.effectiveDate);
+    },
     async saveState() {
       if (await table.locator('.proto-error').count()) return 'failed';
       return (await inspector.locator('.proto-saved').count()) ? 'saved' : 'none';
     },
-    retrySave: () => table.locator('.proto-error').first().getByRole('button').click(),
+    async failedSaves() {
+      const names = await page.locator('.proto-ledger-column > .proto-error bdi').allTextContents();
+      return names.map(clean);
+    },
+    retrySave: (description) => {
+      const alert = description
+        ? page
+            .locator('.proto-ledger-column > .proto-error')
+            .filter({ has: page.locator('bdi', { hasText: description }) })
+            .first()
+        : table.locator('.proto-error').first();
+      return alert.getByRole('button').click();
+    },
     confirmReview: () => inspector.getByRole('button', { name: 'Confirm review' }).click(),
 
     async select(...descriptions) {
       for (const description of descriptions)
         for (const box of await row(description).locator('.proto-row-checkbox').all())
           await box.click();
+    },
+    selectWithShift: (description) =>
+      row(description)
+        .first()
+        .locator('.proto-row-checkbox')
+        .click({ modifiers: ['Shift'] }),
+    async selectedRows() {
+      const names = await page
+        .locator('.proto-table tbody tr')
+        .evaluateAll((rows) =>
+          rows
+            .filter((item) => item.querySelector<HTMLInputElement>('.proto-row-checkbox')?.checked)
+            .map((item) => item.querySelector('.proto-merchant bdi')?.textContent ?? ''),
+        );
+      return names.map(clean);
     },
     async selectedCount() {
       const summary = await optionalText(page.locator('.activity-selection-summary strong'));

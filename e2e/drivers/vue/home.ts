@@ -112,6 +112,22 @@ export function vueHome(page: Page, shell: ShellDriver): HomeDriver {
       return parseAmount(amount!);
     },
 
+    async budgetPace() {
+      const content = home.locator('.home-budget-content');
+      if ((await content.count()) === 0) return null;
+      const [percent, planned, remaining] = await content.evaluate((el) => [
+        el.querySelector('strong')?.textContent ?? '',
+        el.querySelector(':scope > span:first-of-type')?.textContent ?? '',
+        el.querySelector(':scope > span:last-of-type')?.textContent ?? '',
+      ]);
+      return {
+        percent: Number.parseInt(percent!, 10),
+        planned: parseAmount(planned!),
+        remaining: parseAmount(remaining!),
+      };
+    },
+    openBudgets: () => home.locator('.home-budget-section a[href^="/budgets"]').click(),
+
     openFigure: (figure) => home.locator(links[figure]).click(),
     openCategory: (category) => home.locator('.category-ledger-row', { hasText: category }).click(),
     openRecentTransaction: (description) =>

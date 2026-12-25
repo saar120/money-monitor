@@ -204,10 +204,184 @@ test.describe('editing one transaction', () => {
       note: 'Written on the phone',
     });
   });
+
+  test('keeps edits made during a slow save, also after opening another row', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.activity.open();
+    await app.activity.openTransaction(coffee.description);
+
+    const firstSave = await network.holdResponse('POST', /\/api\/transactions\/\d+\/commands$/);
+    await app.activity.edit({ category: 'Restaurants' });
+    await firstSave.arrived;
+
+    await app.activity.edit({ owner: 'Together', included: false });
+    await app.activity.openTransaction(books.description);
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(books.description);
+
+    await firstSave.release();
+    await expect
+      .poll(() => savedTransaction(backend, coffee.description))
+      .toMatchObject({
+        category: 'restaurants',
+        expenseOwnerType: 'shared',
+        ignored: true,
+      });
+    await expect.poll(() => categoryOf(app, coffee.description)).toBe('Restaurants');
+  });
+
+  test('ends with the first category when changed and changed back during a slow save', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.activity.open();
+    const { resourceVersion } = await savedTransaction(backend, market.description);
+    await app.activity.openTransaction(market.description);
+
+    const firstSave = await network.holdResponse('POST', /\/api\/transactions\/\d+\/commands$/);
+    await app.activity.edit({ category: 'Shopping' });
+    await firstSave.arrived;
+
+    await app.activity.edit({ category: 'Groceries' });
+    await firstSave.release();
+
+    await expect
+      .poll(() => savedTransaction(backend, market.description))
+      .toMatchObject({
+        category: 'groceries',
+        resourceVersion: resourceVersion + 2,
+      });
+    await expect.poll(() => categoryOf(app, market.description)).toBe('Groceries');
+  });
+
+  test('keeps a failed save visible with the merchant name after opening another row and saves on retry', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.activity.open();
+    await app.activity.openTransaction(coffee.description);
+    await network.failNextRequest('POST', /\/api\/transactions\/\d+\/commands$/, 500);
+
+    await app.activity.edit({ category: 'Restaurants' });
+    await expect.poll(() => app.activity.saveState()).toBe('failed');
+
+    await app.activity.openTransaction(books.description);
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(books.description);
+    await expect.poll(() => app.activity.failedSaves()).toContain(coffee.description);
+
+    await app.activity.retrySave(coffee.description);
+    await expect.poll(() => app.activity.failedSaves()).toEqual([]);
+    await expect
+      .poll(async () => (await savedTransaction(backend, coffee.description)).category)
+      .toBe('restaurants');
+    await expect.poll(() => categoryOf(app, coffee.description)).toBe('Restaurants');
+  });
+
+  test('confirms a transaction that needs review from its details', async ({ app, backend }) => {
+    const [workshop] = known.review;
+    await app.activity.open();
+    await expect
+      .poll(
+        async () =>
+          (await app.activity.rows()).find((row) => row.description === workshop.description)
+            ?.needsReview,
+      )
+      .toBe(true);
+
+    await app.activity.openTransaction(workshop.description);
+    await expect.poll(async () => (await app.activity.details())?.needsReview).toBe(true);
+    await app.activity.confirmReview();
+
+    await expect.poll(async () => (await app.activity.details())?.needsReview).toBe(false);
+    await expect
+      .poll(
+        async () =>
+          (await app.activity.rows()).find((row) => row.description === workshop.description)
+            ?.needsReview,
+      )
+      .toBe(false);
+    await expect.poll(() => app.activity.saveState()).toBe('saved');
+    expect(await savedTransaction(backend, workshop.description)).toMatchObject({
+      needsReview: false,
+      category: 'shopping',
+    });
+  });
+
+  test('keeps an unfinished note or effective date when leaving details, and drops it on Escape', async ({
+    app,
+    backend,
+  }) => {
+    await app.activity.open();
+
+    // Escape drops an unfinished note.
+    await app.activity.openTransaction(coffee.description);
+    await app.activity.draft({ note: 'Drop this note' });
+    await app.shell.press('Escape');
+    await expect.poll(async () => (await app.activity.details())?.note ?? '').toBe('');
+    await app.activity.openTransaction(market.description);
+    expect((await savedTransaction(backend, coffee.description)).note).toBeNull();
+
+    // Escape drops an unfinished effective date.
+    await app.activity.openTransaction(coffee.description);
+    await app.activity.draft({ effectiveDate: `${LAST_MONTH}-31` });
+    await app.shell.press('Escape');
+    await expect.poll(async () => (await app.activity.details())?.effectiveDate ?? '').toBe('');
+    await app.activity.openTransaction(market.description);
+    expect((await savedTransaction(backend, coffee.description)).effectiveDate).toBeNull();
+
+    // Leaving the details keeps an unfinished note.
+    await app.activity.openTransaction(coffee.description);
+    await app.activity.draft({ note: 'Kept on leaving' });
+    await app.activity.openTransaction(market.description);
+    await expect
+      .poll(async () => (await savedTransaction(backend, coffee.description)).note)
+      .toBe('Kept on leaving');
+
+    // Leaving the details keeps an unfinished effective date.
+    await app.activity.openTransaction(books.description);
+    await app.activity.draft({ effectiveDate: `${LAST_MONTH}-31` });
+    await app.activity.openTransaction(market.description);
+    await expect
+      .poll(async () => (await savedTransaction(backend, books.description)).effectiveDate)
+      .toBe(`${LAST_MONTH}-31`);
+    await expect
+      .poll(async () => (await app.activity.rows()).map((row) => row.description))
+      .not.toContain(books.description);
+  });
 });
 
 test.describe('categorizing several transactions', () => {
   const [bakery, , cinema] = bulk;
+
+  test('selects every row in between with Shift and a click', async ({ app }) => {
+    await app.activity.open();
+    const listed = (await app.activity.rows()).map((row) => row.description);
+    const first = listed.indexOf(books.description);
+    const last = listed.indexOf(market.description);
+    const [from, to] = first < last ? [first, last] : [last, first];
+    const span = listed.slice(from, to + 1);
+    expect(span.length).toBeGreaterThanOrEqual(4);
+
+    await app.activity.select(span[0]!);
+    await app.activity.selectWithShift(span.at(-1)!);
+    await expect.poll(() => app.activity.selectedRows()).toEqual(span);
+    expect(await app.activity.selectedCount()).toBe(span.length);
+
+    await app.shell.press('Escape');
+    await expect.poll(() => app.activity.selectedCount()).toBe(0);
+
+    await app.activity.select(span.at(-1)!);
+    await app.activity.selectWithShift(span[0]!);
+    await expect.poll(() => app.activity.selectedRows()).toEqual(span);
+  });
 
   test('lets AI categorize the selected ones', async ({ app, backend }) => {
     await app.activity.open();

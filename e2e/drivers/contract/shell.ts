@@ -35,6 +35,10 @@ export interface ShellDriver {
   focused(): Promise<string>;
   /** Whether focus is currently inside an open dialog. */
   focusInDialog(): Promise<boolean>;
+  /** The count shown on the Review navigation link, or `0` when absent. */
+  reviewBadge(): Promise<number>;
+  /** Visible buttons, links and fields without a name a screen reader can say. */
+  unnamedControls(): Promise<string[]>;
   /** Whether the current page is still loading its content. */
   busy(): Promise<boolean>;
   /** Whether content is wider than the window. */

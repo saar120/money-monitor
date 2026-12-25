@@ -101,7 +101,11 @@ const queue = createEditQueue<Transaction, TransactionPatch>({
 /** Shows the edit at once and saves it in the background. */
 export const editTransaction = queue.edit;
 export const retryTransactionEdit = queue.retry;
-export const discardTransactionEdit = queue.discard;
+/** Drops a failed edit. After a lost reply it may have been saved, so the list is read again. */
+export function discardTransactionEdit(id: number): void {
+  queue.discard(id);
+  void refresh(queryClient, 'transactions');
+}
 export const clearTransactionEdits = queue.clear;
 export const flushTransactionEdits = queue.flush;
 export const hasPendingTransactionEdits = () => queue.getEdits().size > 0;

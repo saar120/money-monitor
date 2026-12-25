@@ -170,7 +170,7 @@ test('refuses a second sync while one is already running', async ({
   await connectAccount(backend, 'leumi', 'Harbor Savings');
 
   await backend.send('POST', `/scrape/${checkingId}`);
-  const releaseHydrate = await network.holdNextResponse('GET', /\/api\/scrape\/sessions/);
+  const state = await network.holdResponse('GET', /\/api\/scrape\/sessions/);
   await app.accounts.open();
   await app.accounts.openAccount('Harbor Savings');
 
@@ -186,7 +186,7 @@ test('refuses a second sync while one is already running', async ({
   expect(sessions).toHaveLength(1);
   expect(JSON.parse(activeSessions[0]!.accountIds)).toEqual([checkingId]);
 
-  releaseHydrate();
+  await state.release();
   await expect.poll(() => app.sync.state()).toBe('running');
   await app.sync.open();
   expect(await app.sync.canSync()).toBe(false);

@@ -17,7 +17,7 @@ interface TransactionRowProps {
   selected: boolean;
   categoryOpen: boolean;
   categoryListId: string;
-  onToggle: (id: number) => void;
+  onToggle: (id: number, range: boolean) => void;
   onOpen: (id: number) => void;
   onOpenCategory: (id: number, anchor: HTMLButtonElement) => void;
 }
@@ -53,7 +53,8 @@ export const TransactionRow = memo(function TransactionRow(props: TransactionRow
         type="checkbox"
         aria-label={text.select(name)}
         checked={selected}
-        onChange={() => onToggle(id)}
+        onClick={(event) => onToggle(id, event.shiftKey)}
+        onChange={() => {}}
       />
       <button
         type="button"

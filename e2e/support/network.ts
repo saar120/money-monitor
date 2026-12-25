@@ -1,14 +1,21 @@
 import type { Page, Route } from '@playwright/test';
 import type { PageGuard } from './guard.ts';
 
+export interface HeldResponse {
+  /** Resolves once the matching request reached the server and its reply is waiting. */
+  arrived: Promise<void>;
+  /** Delivers the held reply to the app and waits until Playwright finishes fulfilling it. */
+  release(): Promise<void>;
+}
+
 /** Breaks one request at the network edge; everything after it works again. */
 export interface Network {
   /** The next matching request never reaches the server. */
   dropNextRequest(method: string, path: RegExp): Promise<void>;
   /** The server saves the next matching request, but the app never hears back. */
   loseNextResponse(method: string, path: RegExp): Promise<void>;
-  /** The server handles the next matching request, but its reply waits for the returned function. */
-  holdNextResponse(method: string, path: RegExp): Promise<() => void>;
+  /** The server handles the next matching request, but its reply waits until it is released. */
+  holdResponse(method: string, path: RegExp): Promise<HeldResponse>;
   /** The server answers the next matching request with this error. */
   failNextRequest(method: string, path: RegExp, status: number): Promise<void>;
   /** Cuts off every request to the server until the returned function restores it. */
@@ -34,14 +41,30 @@ export function controlNetwork(page: Page, guard: PageGuard): Network {
         await route.fetch();
         await route.abort('failed');
       }),
-    async holdNextResponse(method, path) {
+    async holdResponse(method, path) {
+      const { promise: arrived, resolve: markArrived } = Promise.withResolvers<void>();
       const { promise: released, resolve: release } = Promise.withResolvers<void>();
+      const { promise: delivered, resolve: markDelivered } = Promise.withResolvers<void>();
       await once(method, path, async (route) => {
         const response = await route.fetch();
+        markArrived();
         await released;
         await route.fulfill({ response });
+        markDelivered();
       });
-      return release;
+      return {
+        arrived,
+        async release() {
+          release();
+          await delivered;
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done())),
+              ),
+          );
+        },
+      };
     },
     async failNextRequest(method, path, status) {
       guard.expectFailure(path, status);

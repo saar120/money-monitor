@@ -8,7 +8,10 @@ export interface ActivityRow {
   hasNote: boolean;
 }
 
-export interface TransactionDetails extends Pick<ActivityRow, 'description' | 'amount'> {
+export interface TransactionDetails extends Pick<
+  ActivityRow,
+  'description' | 'amount' | 'needsReview'
+> {
   category: string;
   owner: string;
   note: string;
@@ -63,14 +66,22 @@ export interface ActivityDriver {
       Pick<TransactionDetails, 'category' | 'owner' | 'note' | 'effectiveDate' | 'included'>
     >,
   ): Promise<void>;
+  /** Types into the note or effective date without leaving the field or saving. */
+  draft(changes: Partial<Pick<TransactionDetails, 'note' | 'effectiveDate'>>): Promise<void>;
   /** The outcome shown for the last change. */
   saveState(): Promise<'saved' | 'failed' | 'none'>;
-  retrySave(): Promise<void>;
+  /** Merchants named in failed-save banners above the list. */
+  failedSaves(): Promise<string[]>;
+  retrySave(description?: string): Promise<void>;
   /** Marks the open transaction as reviewed. */
   confirmReview(): Promise<void>;
 
   /** Ticks every row with one of these descriptions. */
   select(...descriptions: string[]): Promise<void>;
+  /** Shift-clicks the checkbox of the first matching row. */
+  selectWithShift(description: string): Promise<void>;
+  /** Descriptions of the currently selected rows, in list order. */
+  selectedRows(): Promise<string[]>;
   selectedCount(): Promise<number>;
   categorizeSelectedWithAi(): Promise<void>;
   setSelectedCategory(category: string): Promise<void>;

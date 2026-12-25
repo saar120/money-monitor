@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Destination, ShellDriver } from '../contract/shell.ts';
 import { addresses, documentDriver } from '../document.ts';
-import { textOf, whileShown } from '../text.ts';
+import { optionalText, textOf, whileShown } from '../text.ts';
 
 export function vueShell(page: Page, origin: string): ShellDriver {
   const link = (path: string) => page.locator(`.app-sidebar a.nav-link[href="${path}"]`);
@@ -22,6 +22,10 @@ export function vueShell(page: Page, origin: string): ShellDriver {
       });
     },
     title: () => textOf(page.locator('main h1').first()),
+    async reviewBadge() {
+      const count = await optionalText(link('/insights').locator('.nav-count'));
+      return count ? Number.parseInt(count, 10) : 0;
+    },
     busy: () =>
       page.evaluate(() => {
         const inner = document.querySelector('main .content-inner');

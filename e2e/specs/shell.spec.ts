@@ -24,15 +24,18 @@ const destinations: Destination[] = [
 const { books, market } = known;
 
 test.describe('navigation and addresses', () => {
-  test('opens every page from the navigation, marks it as current and titles it', async ({
+  test('opens every page from the navigation, marks it as current, titles it and names its controls', async ({
     app,
     backend,
   }) => {
+    test.slow();
     await app.shell.visit('/');
     for (const destination of destinations) {
       await app.shell.goTo(destination);
       await expect.poll(() => app.shell.currentDestination()).toBe(destination);
       await expect.poll(() => app.shell.title()).not.toBe('');
+      await expect.poll(() => app.shell.busy(), destination).toBe(false);
+      expect(await app.shell.unnamedControls(), destination).toEqual([]);
     }
 
     // Detail pages keep their parent section marked as current and carry their own title.
@@ -48,6 +51,75 @@ test.describe('navigation and addresses', () => {
       await app.shell.visit(path);
       await expect.poll(() => app.shell.currentDestination()).toBe(parent);
       await expect.poll(() => app.shell.title()).not.toBe('');
+      await expect.poll(() => app.shell.busy(), path).toBe(false);
+      expect(await app.shell.unnamedControls(), path).toEqual([]);
+    }
+
+    // Dialogs and editors that the drivers can open also name every visible control.
+    await app.budgets.open();
+    await app.budgets.startNew();
+    await expect.poll(() => app.budgets.form()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'new budget dialog').toEqual([]);
+    await app.budgets.cancel();
+
+    const [firstBudget] = await app.budgets.rows();
+    await app.budgets.startEditing(firstBudget!.name);
+    await expect.poll(() => app.budgets.form()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'edit budget dialog').toEqual([]);
+    await app.budgets.cancel();
+
+    await app.shell.visit('/accounts?add=1');
+    await expect.poll(() => app.shell.busy()).toBe(false);
+    expect(await app.shell.unnamedControls(), 'add account dialog').toEqual([]);
+    await app.shell.press('Escape');
+    const [firstAccount] = await app.accounts.accounts();
+    await app.accounts.openAccount(firstAccount!.name);
+    await expect.poll(() => app.accounts.details()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'account details').toEqual([]);
+
+    await app.categories.open();
+    await app.categories.startNew();
+    await expect.poll(() => app.categories.form()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'new category editor').toEqual([]);
+
+    await app.activity.open();
+    await app.activity.openTransaction(books.description);
+    await expect.poll(() => app.activity.details()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'activity details').toEqual([]);
+
+    await app.subscriptions.open();
+    await app.subscriptions.openPayment(known.subscription.name);
+    await expect.poll(() => app.subscriptions.payment()).not.toBeNull();
+    expect(await app.shell.unnamedControls(), 'subscription details').toEqual([]);
+  });
+
+  test('the Review badge follows reviews made in Activity and in Review', async ({ app }) => {
+    const [workshop] = known.review;
+    const start = known.review.length + 1;
+
+    await app.home.open();
+    await expect.poll(() => app.shell.reviewBadge()).toBe(start);
+
+    await app.shell.goTo('activity');
+    await expect.poll(() => app.shell.busy()).toBe(false);
+    await app.activity.openTransaction(workshop.description);
+    await app.activity.confirmReview();
+    await expect.poll(() => app.shell.reviewBadge()).toBe(start - 1);
+
+    await app.shell.goTo('review');
+    await expect.poll(() => app.review.current()).not.toBeNull();
+    await app.review.confirm();
+    await expect.poll(() => app.shell.reviewBadge()).toBe(start - 2);
+
+    await app.review.undo();
+    await expect.poll(() => app.shell.reviewBadge()).toBe(start - 1);
+
+    for (let remaining = start - 1; remaining > 0; remaining--) {
+      await expect.poll(() => app.review.current()).not.toBeNull();
+      const current = (await app.review.current())!;
+      if (!current.ready) await app.review.choose({ category: 'Shopping' });
+      await app.review.confirm();
+      await expect.poll(() => app.shell.reviewBadge()).toBe(remaining - 1);
     }
   });
 
@@ -134,6 +206,7 @@ for (const { width, height, theme } of [
         expect(await app.shell.theme(), route).toBe(theme);
         expect(await app.shell.title(), route).not.toBe('');
         expect(await app.shell.overflows(), route).toBe(false);
+        expect(await app.shell.unnamedControls(), route).toEqual([]);
       }
     });
   });

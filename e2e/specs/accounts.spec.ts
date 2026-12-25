@@ -351,7 +351,7 @@ test.describe('a One Zero statement', () => {
     await app.accounts.chooseStatement(statement([['2026-09-03', 'Harbor Ferry', -36]]));
     await expect.poll(() => app.accounts.statement()).toMatchObject({ added: 1, canImport: true });
 
-    const release = await network.holdNextResponse('POST', /\/api\/accounts\/\d+\/onezero\/import/);
+    const saving = await network.holdResponse('POST', /\/api\/accounts\/\d+\/onezero\/import/);
     await app.accounts.importStatement();
     await expect
       .poll(() => app.accounts.statementControls())
@@ -365,7 +365,7 @@ test.describe('a One Zero statement', () => {
       canChooseFile: false,
     });
 
-    release();
+    await saving.release();
     await expect
       .poll(async () => (await app.accounts.accounts()).find((row) => row.name === name)?.synced)
       .toBe(true);

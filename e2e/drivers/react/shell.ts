@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Destination, ShellDriver } from '../contract/shell.ts';
 import { addresses, documentDriver } from '../document.ts';
-import { textOf, whileShown } from '../text.ts';
+import { optionalText, textOf, whileShown } from '../text.ts';
 
 export function reactShell(page: Page, origin: string): ShellDriver {
   const sidebar = page.getByRole('complementary').filter({ has: page.getByRole('navigation') });
@@ -24,5 +24,9 @@ export function reactShell(page: Page, origin: string): ShellDriver {
     },
     busy: async () => (await page.getByRole('main').locator('[aria-busy="true"]').count()) > 0,
     title: () => textOf(page.getByRole('heading', { level: 1 })),
+    async reviewBadge() {
+      const count = await optionalText(link('/insights').locator('span').nth(1));
+      return count ? Number.parseInt(count, 10) : 0;
+    },
   };
 }
