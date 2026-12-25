@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './LocalizedText';
 import { useAppColors } from './theme';
+
+/** From this font scale on, one line or one third of the width no longer holds a name or amount. */
+export const LARGE_TEXT = 1.4;
 
 /** The app's one list row: mark, name over a quiet line, amount. Rows are parted by space alone. */
 export function ListRow({
@@ -19,21 +22,22 @@ export function ListRow({
   title: string;
   detail?: string;
   detailColor?: string;
-  amount?: string;
+  amount?: ReactNode;
   amountColor?: string;
   amountDetail?: ReactNode;
   accessory?: ReactNode;
   children?: ReactNode;
 }) {
   const colors = useAppColors();
+  const largeText = useWindowDimensions().fontScale >= LARGE_TEXT;
   return (
     <View style={styles.row}>
       {mark}
       <View style={styles.copy}>
         <Text
           maxFontSizeMultiplier={1.6}
-          numberOfLines={1}
-          style={[styles.title, { color: colors.text }]}
+          numberOfLines={largeText ? 2 : 1}
+          style={[styles.title, { color: colors.ink }]}
         >
           {title}
         </Text>
@@ -41,7 +45,7 @@ export function ListRow({
           <Text
             maxFontSizeMultiplier={1.5}
             numberOfLines={1}
-            style={[styles.detail, { color: detailColor ?? colors.secondary }]}
+            style={[styles.detail, { color: detailColor ?? colors.muted }]}
           >
             {detail}
           </Text>
@@ -51,18 +55,22 @@ export function ListRow({
       {accessory}
       {amount ? (
         <View style={styles.amounts}>
-          <Text
-            maxFontSizeMultiplier={1.4}
-            numberOfLines={1}
-            style={[styles.amount, { color: amountColor ?? colors.text }]}
-          >
-            {amount}
-          </Text>
+          {typeof amount === 'string' ? (
+            <Text
+              maxFontSizeMultiplier={1.4}
+              numberOfLines={1}
+              style={[styles.amount, { color: amountColor ?? colors.ink }]}
+            >
+              {amount}
+            </Text>
+          ) : (
+            amount
+          )}
           {typeof amountDetail === 'string' ? (
             <Text
               maxFontSizeMultiplier={1.4}
               numberOfLines={1}
-              style={[styles.detail, { color: colors.secondary }]}
+              style={[styles.detail, { color: colors.muted }]}
             >
               {amountDetail}
             </Text>
@@ -76,10 +84,10 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 56, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: 62, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 14 },
   copy: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
-  detail: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.17 },
+  detail: { fontSize: 14, lineHeight: 18, fontVariant: ['tabular-nums'] },
   amounts: { flexShrink: 0, alignItems: 'flex-end', gap: 2 },
-  amount: { fontSize: 16, lineHeight: 21, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  amount: { fontSize: 17, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
 });

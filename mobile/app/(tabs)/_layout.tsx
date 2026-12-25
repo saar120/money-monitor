@@ -8,7 +8,7 @@ export default function TabsLayout() {
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
-      tintColor={colors.accent}
+      tintColor={colors.ink}
       labelStyle={{ fontSize: 11, fontWeight: '600' }}
     >
       <NativeTabs.Trigger name="home" accessibilityLabel={t('homeTab1Of4')} testID="tab-home">

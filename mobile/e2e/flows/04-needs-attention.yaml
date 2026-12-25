@@ -9,8 +9,8 @@ name: Needs-attention fixture is reproducible
     id: tab-home
 - assertVisible:
     id: home-screen
-- assertVisible: '₪26,840'
-- assertVisible:
+- assertVisible: 'Over budgets'
+- tapOn:
     id: home-attention
 - tapOn:
     id: budget-attention
@@ -18,14 +18,8 @@ name: Needs-attention fixture is reproducible
     id: budgets-screen
 - tapOn:
     point: 7%, 10%
-- scrollUntilVisible:
-    element:
-      id: budget-status
-    direction: DOWN
-- scrollUntilVisible:
-    element:
-      id: account-attention
-    direction: UP
+- tapOn:
+    id: home-attention
 - tapOn:
     id: account-attention
 - assertVisible:

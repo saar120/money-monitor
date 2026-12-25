@@ -12,7 +12,7 @@ export default function HomeLayout() {
         headerLargeStyle: { backgroundColor: colors.background },
         headerLargeTitleStyle: { color: colors.text },
         headerTitleStyle: { color: colors.text },
-        headerTintColor: colors.accent,
+        headerTintColor: colors.ink,
         contentStyle: { backgroundColor: colors.background },
       }}
     >
