@@ -12,7 +12,7 @@ For the approved app-wide visual and interaction direction, see [the design lang
 | Desktop end-to-end journeys                | `e2e/`, `e2e/README.md`                                                                                                       |
 | iPhone screens and navigation              | `mobile/app/`, `mobile/src/navigation-state.ts`, `mobile/README.md`                                                           |
 | Financial calculations and reporting dates | `src/services/`, `src/db/schema.ts`, `src/shared/dates.ts`, `CONTEXT.md`                                                      |
-| Desktop API and validation                 | `src/server.ts`, `src/api/`, `src/api/validation.ts`                                                                          |
+| Desktop API and validation                 | `src/server.ts`, `src/api/`                                                                                                   |
 | Authenticated mobile API and projections   | `src/mobile/mobile-server.ts`, `src/mobile/production-mobile-access.ts`, `src/mobile/*-contract.ts`, `src/mobile/*-routes.ts` |
 | iPhone connection and data                 | `mobile/src/mobile-api.ts`, `mobile/src/MoneyData.tsx`, `mobile/src/security/`                                                |
 | Pairing and Tailscale on the Mac           | `electron/main.ts`, `electron/mobile-access/`, `src/mobile/pairing-routes.ts`                                                 |

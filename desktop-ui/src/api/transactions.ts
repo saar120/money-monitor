@@ -101,6 +101,10 @@ const queue = createEditQueue<Transaction, TransactionPatch>({
 /** Shows the edit at once and saves it in the background. */
 export const editTransaction = queue.edit;
 export const retryTransactionEdit = queue.retry;
+export const discardTransactionEdit = queue.discard;
+export const clearTransactionEdits = queue.clear;
+export const flushTransactionEdits = queue.flush;
+export const hasPendingTransactionEdits = () => queue.getEdits().size > 0;
 
 export type TransactionEdits = ReadonlyMap<number, PendingEdit<Transaction, TransactionPatch>>;
 

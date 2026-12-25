@@ -32,26 +32,37 @@ const everywhere = [
   { regex: '^zod$', message: 'Use zod/mini: full Zod runs new Function, which our CSP blocks.' },
 ];
 
-const boundaries = Object.entries(mayImport).map(([folder, allowed]) => {
+const escapeMessage = 'Do not leave this folder with ../; import allowed folders through @/.';
+
+const boundaries = Object.entries(mayImport).flatMap(([folder, allowed]) => {
   const regex = `^@/(?!(${allowed.join('|') || '-'})/)`;
   const message = `src/${folder} may import only: ${allowed.join(', ') || 'nothing'}, and itself with ./ or ../`;
-  return {
-    files: [`src/${folder}/**`],
+  const base = folder === 'features' ? 'src/features/*' : `src/${folder}`;
+  const rule = (files, extra = []) => ({
+    files: [files],
     ignores: ['**/*.test.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [{ regex, message }, ...everywhere] },
+        { patterns: [{ regex, message }, ...extra, ...everywhere] },
       ],
       'no-restricted-syntax': [
         'error',
-        {
-          selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\u002F')}/]`,
-          message,
-        },
+        ...[{ regex, message }, ...extra].map((entry) => ({
+          selector: `ImportExpression[source.value=/${entry.regex.replaceAll('/', '\\u002F')}/]`,
+          message: entry.message,
+        })),
       ],
     },
-  };
+  });
+  return [
+    rule(`src/${folder}/**`),
+    ...[1, 2, 3].map((depth) =>
+      rule(`${base}${'/*'.repeat(depth - 1)}/*.{ts,tsx}`, [
+        { regex: `^(\\.\\./){${depth - 1}}\\.\\.(?:/|$)`, message: escapeMessage },
+      ]),
+    ),
+  ];
 });
 
 export default defineConfig(

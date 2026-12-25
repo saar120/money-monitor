@@ -7,7 +7,8 @@ export type Language = 'en' | 'he';
 const choice = storedChoice<LanguageChoice>(
   'money-monitor-language',
   ['system', 'en', 'he'],
-  bridge?.getAppearance().language ?? 'system',
+  'system',
+  bridge?.getAppearance().language,
 );
 
 export const useLanguageChoice = choice.use;
@@ -33,6 +34,16 @@ export function applyLanguage(): void {
   const language = currentLanguage();
   document.documentElement.lang = language;
   document.documentElement.dir = language === 'he' ? 'rtl' : 'ltr';
+}
+
+/** Keeps the stored language choice and `<html>` in step with the desktop shell. */
+export function watchLanguage(): () => void {
+  applyLanguage();
+  const unsubscribe = bridge?.onAppearanceChange(({ language }) => {
+    choice.set(language);
+    applyLanguage();
+  });
+  return () => unsubscribe?.();
 }
 
 function resolve(value: LanguageChoice): Language {

@@ -27,8 +27,9 @@ jobs:
       - name: Extract version from tag
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
 
+      # npm would run node-gyp for better-sqlite3, which ships ready binaries.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts && npx patch-package
 
       - name: Set package version
         run: npm version "$VERSION" --no-git-tag-version --allow-same-version

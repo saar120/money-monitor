@@ -5,7 +5,8 @@ import { bridge } from './bridge';
 const choice = storedChoice<ThemeChoice>(
   'money-monitor-theme',
   ['system', 'light', 'dark'],
-  bridge?.getAppearance().theme ?? 'system',
+  'system',
+  bridge?.getAppearance().theme,
 );
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -19,16 +20,30 @@ export function setThemeChoice(theme: ThemeChoice): void {
 }
 
 /** Keeps `<html>` in step with the choice, the system and the system's accent colour. */
-export function watchAppearance(): void {
-  applyTheme();
-  systemDark.addEventListener('change', applyTheme);
-  bridge?.onAppearanceChange(({ accent }) => {
+export function watchAppearance(): () => void {
+  const appearance = bridge?.getAppearance();
+  if (appearance?.accent) {
+    document.documentElement.style.setProperty('--system-accent', appearance.accent);
+  }
+  applyTheme(appearance?.dark);
+  const onSystemChange = () => applyTheme(bridge?.getAppearance().dark);
+  systemDark.addEventListener('change', onSystemChange);
+  const unsubscribe = bridge?.onAppearanceChange(({ theme, dark, accent }) => {
     document.documentElement.style.setProperty('--system-accent', accent);
-    applyTheme();
+    choice.set(theme);
+    applyTheme(dark);
   });
+  return () => {
+    systemDark.removeEventListener('change', onSystemChange);
+    unsubscribe?.();
+  };
 }
 
-function applyTheme() {
+function applyTheme(resolvedDark?: boolean) {
+  if (resolvedDark !== undefined) {
+    document.documentElement.dataset.theme = resolvedDark ? 'dark' : 'light';
+    return;
+  }
   const theme = choice.get();
   document.documentElement.dataset.theme =
     theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme;

@@ -102,9 +102,6 @@ export const otpSubmitSchema = z.object({
 });
 export type OtpSubmitInput = z.output<typeof otpSubmitSchema>;
 
-export const manualConfirmSchema = z.object({
-  challengeId: z.string().optional(),
-});
 export type ManualConfirmInput = {
   challengeId: string;
 };

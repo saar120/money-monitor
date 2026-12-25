@@ -405,7 +405,9 @@ function broadcastAppearance(): void {
   mainWindow.webContents.send('shell:appearance', current);
 }
 
-async function savePreference(settings: { APP_THEME: string } | { APP_LANGUAGE: string }) {
+async function savePreference(
+  settings: { APP_THEME: string } | { APP_LANGUAGE: string } | { AUTO_UPDATE_ENABLED: string },
+) {
   const { saveConfigFile } = await import('../dist/config.js');
   saveConfigFile({ ...settings });
 }
@@ -570,15 +572,8 @@ function isAutoUpdateEnabled(): boolean {
 }
 
 /** Persist the AUTO_UPDATE_ENABLED flag to config.json. */
-function setAutoUpdateEnabled(enabled: boolean): void {
-  let raw: Record<string, string> = {};
-  try {
-    raw = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf-8'));
-  } catch {
-    // file doesn't exist yet
-  }
-  raw.AUTO_UPDATE_ENABLED = String(enabled);
-  writeFileSync(join(dataDir, 'config.json'), JSON.stringify(raw, null, 2), { mode: 0o600 });
+async function setAutoUpdateEnabled(enabled: boolean): Promise<void> {
+  await savePreference({ AUTO_UPDATE_ENABLED: String(enabled) });
 }
 
 function sendUpdateStatus(
@@ -701,9 +696,10 @@ function setupAutoUpdater() {
     return isAutoUpdateEnabled();
   });
 
-  ipcMain.handle('auto-update:set-enabled', (event, enabled: boolean) => {
+  ipcMain.handle('auto-update:set-enabled', async (event, enabled: unknown) => {
     assertTrustedRenderer(event);
-    setAutoUpdateEnabled(enabled);
+    if (typeof enabled !== 'boolean') throw new Error('Invalid auto-update flag');
+    await setAutoUpdateEnabled(enabled);
     if (enabled) {
       startPeriodicChecks();
     } else {

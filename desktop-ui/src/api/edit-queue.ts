@@ -54,7 +54,9 @@ export function createEditQueue<Item extends Versioned, Patch extends object>(op
 
   const entries = new Map<number, Entry<Item, Patch>>();
   const listeners = new Set<() => void>();
+  const inflight = new Map<Entry<Item, Patch>, Promise<void>>();
   let edits: Edits = new Map();
+  let generation = 0;
 
   function publish() {
     edits = new Map(
@@ -78,19 +80,31 @@ export function createEditQueue<Item extends Versioned, Patch extends object>(op
     return entry.sent;
   }
 
-  async function run(entry: Entry<Item, Patch>) {
+  function start(entry: Entry<Item, Patch>) {
     if (entry.running) return;
+    const task = run(entry).finally(() => {
+      if (inflight.get(entry) === task) inflight.delete(entry);
+    });
+    inflight.set(entry, task);
+  }
+
+  async function run(entry: Entry<Item, Patch>) {
     entry.running = true;
-    while (!entry.failure && (entry.sent ?? !isEmpty(entry.waiting))) {
+    const gen = generation;
+    const id = entry.item.id;
+    const active = () => gen === generation && entries.get(id) === entry;
+    while (active() && !entry.failure && (entry.sent ?? !isEmpty(entry.waiting))) {
       const command = entry.sent ?? nextCommand(entry);
       publish();
       try {
-        const saved = await options.submit(entry.item.id, command);
+        const saved = await options.submit(id, command);
+        if (!active()) return;
         const previous = entry.item;
         entry.item = saved;
         options.onSaved(saved, previous);
         entry.sent = null;
       } catch (error) {
+        if (!active()) return;
         entry.failure = { reason: reasonFor(error) };
         if (entry.failure.reason !== 'unknown') {
           // Not saved: the next attempt is a new command, on the version that is there now.
@@ -101,7 +115,7 @@ export function createEditQueue<Item extends Versioned, Patch extends object>(op
       }
     }
     entry.running = false;
-    publish();
+    if (active()) publish();
   }
 
   return {
@@ -123,15 +137,37 @@ export function createEditQueue<Item extends Versioned, Patch extends object>(op
       entries.set(item.id, entry);
       if (item.resourceVersion > entry.item.resourceVersion) entry.item = item;
       entry.waiting = { ...entry.waiting, ...patch };
+      if (entry.failure?.reason === 'rejected') entry.failure = null;
       publish();
-      void run(entry);
+      start(entry);
     },
 
     retry: (id: number) => {
       const entry = entries.get(id);
       if (!entry) return;
       entry.failure = null;
-      void run(entry);
+      start(entry);
+    },
+
+    discard: (id: number) => {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entries.delete(id);
+      inflight.delete(entry);
+      publish();
+    },
+
+    /** Drops every queued and cached record; replies from before this call are ignored. */
+    clear: () => {
+      generation++;
+      entries.clear();
+      inflight.clear();
+      if (edits.size > 0) publish();
+    },
+
+    /** Waits for any in-flight saves to settle (succeed or fail). */
+    flush: async () => {
+      while (inflight.size > 0) await Promise.all([...inflight.values()]);
     },
   };
 }

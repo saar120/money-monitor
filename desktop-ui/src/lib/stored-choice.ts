@@ -11,9 +11,11 @@ export function storedChoice<const T extends string>(
   key: string,
   values: readonly T[],
   fallback: T,
+  /** When set (e.g. from the desktop shell), wins over any value in localStorage. */
+  initial?: T,
 ): StoredChoice<T> {
   const listeners = new Set<() => void>();
-  const stored = localStorage.getItem(key);
+  const stored = initial ?? localStorage.getItem(key);
   let current = values.find((value) => value === stored) ?? fallback;
   const get = () => current;
   const subscribe = (listener: () => void) => {
@@ -23,9 +25,10 @@ export function storedChoice<const T extends string>(
   return {
     get,
     set(value) {
+      const changed = value !== current;
       current = value;
       localStorage.setItem(key, value);
-      for (const listener of listeners) listener();
+      if (changed) for (const listener of listeners) listener();
     },
     use: () => useSyncExternalStore(subscribe, get),
   };

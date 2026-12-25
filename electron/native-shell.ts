@@ -82,6 +82,9 @@ export function registerNativeShell(options: NativeShellOptions): void {
     });
     notification.on('failed', release);
     shownNotifications.add(notification);
+    if (shownNotifications.size > 20) {
+      shownNotifications.delete(shownNotifications.values().next().value!);
+    }
     notification.show();
   });
 }

@@ -8,12 +8,12 @@ import { Direction } from './app/Direction';
 import { preloadPages } from './app/preload-pages';
 import { router } from './app/router';
 import { reportSaveErrors } from './app/save-errors';
-import { applyLanguage } from './i18n/language';
+import { watchLanguage } from './i18n/language';
 import { watchAppearance } from './platform/theme';
 import './styles.css';
 import { Toaster } from './ui/Toaster';
 
-applyLanguage();
+watchLanguage();
 watchAppearance();
 reportSaveErrors();
 preloadPages();

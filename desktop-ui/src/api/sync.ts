@@ -186,7 +186,9 @@ function clearAccountWaiting(
 export function reduceSyncState(state: SyncState, action: SyncAction): SyncState {
   switch (action.type) {
     case 'connection-changed':
-      return { ...state, connection: action.connection };
+      return state.connection === action.connection
+        ? state
+        : { ...state, connection: action.connection };
 
     case 'hydrated': {
       const serverActive = action.snapshot.activeSessions[0];
@@ -234,6 +236,7 @@ export function reduceSyncState(state: SyncState, action: SyncAction): SyncState
     }
 
     case 'start-requested':
+      if (state.active) return state;
       return {
         ...state,
         lastOutcome: null,
@@ -259,21 +262,21 @@ export function reduceSyncState(state: SyncState, action: SyncAction): SyncState
       if (state.active?.stage !== 'starting') return state;
       return { ...state, active: null };
 
-    case 'otp-submitted':
-      return {
-        ...state,
-        otpChallenge:
-          state.otpChallenge?.challengeId === action.challengeId ? null : state.otpChallenge,
-        active: clearAccountWaiting(state.active, action.accountId, 'waiting-otp'),
-      };
+    case 'otp-submitted': {
+      const otpChallenge =
+        state.otpChallenge?.challengeId === action.challengeId ? null : state.otpChallenge;
+      const active = clearAccountWaiting(state.active, action.accountId, 'waiting-otp');
+      if (otpChallenge === state.otpChallenge && active === state.active) return state;
+      return { ...state, otpChallenge, active };
+    }
 
-    case 'manual-confirmed':
-      return {
-        ...state,
-        manualChallenge:
-          state.manualChallenge?.challengeId === action.challengeId ? null : state.manualChallenge,
-        active: clearAccountWaiting(state.active, action.accountId, 'waiting-login'),
-      };
+    case 'manual-confirmed': {
+      const manualChallenge =
+        state.manualChallenge?.challengeId === action.challengeId ? null : state.manualChallenge;
+      const active = clearAccountWaiting(state.active, action.accountId, 'waiting-login');
+      if (manualChallenge === state.manualChallenge && active === state.active) return state;
+      return { ...state, manualChallenge, active };
+    }
 
     case 'dismiss-outcome':
       return state.lastOutcome ? { ...state, lastOutcome: null } : state;
@@ -286,7 +289,7 @@ export function reduceSyncState(state: SyncState, action: SyncAction): SyncState
 function reduceScrapeEvent(state: SyncState, event: ScrapeEvent, now: string): SyncState {
   switch (event.type) {
     case 'connected':
-      return { ...state, connection: 'connected' };
+      return state.connection === 'connected' ? state : { ...state, connection: 'connected' };
 
     case 'session-started': {
       const startedAt =
@@ -385,35 +388,45 @@ function reduceScrapeEvent(state: SyncState, event: ScrapeEvent, now: string): S
         },
       };
 
-    case 'otp-required':
-      return {
-        ...state,
-        active: setAccountWaiting(state.active, event.accountId, event.sessionId, 'waiting-otp'),
-        otpChallenge:
-          state.otpChallenge?.challengeId === event.challengeId
-            ? state.otpChallenge
-            : {
-                accountId: event.accountId,
-                challengeId: event.challengeId,
-                sessionId: event.sessionId,
-                message: event.message,
-              },
-      };
+    case 'otp-required': {
+      const active = setAccountWaiting(
+        state.active,
+        event.accountId,
+        event.sessionId,
+        'waiting-otp',
+      );
+      const otpChallenge =
+        state.otpChallenge?.challengeId === event.challengeId
+          ? state.otpChallenge
+          : {
+              accountId: event.accountId,
+              challengeId: event.challengeId,
+              sessionId: event.sessionId,
+              message: event.message,
+            };
+      if (active === state.active && otpChallenge === state.otpChallenge) return state;
+      return { ...state, active, otpChallenge };
+    }
 
-    case 'manual-action-required':
-      return {
-        ...state,
-        active: setAccountWaiting(state.active, event.accountId, event.sessionId, 'waiting-login'),
-        manualChallenge:
-          state.manualChallenge?.challengeId === event.challengeId
-            ? state.manualChallenge
-            : {
-                accountId: event.accountId,
-                challengeId: event.challengeId,
-                sessionId: event.sessionId,
-                message: event.message,
-              },
-      };
+    case 'manual-action-required': {
+      const active = setAccountWaiting(
+        state.active,
+        event.accountId,
+        event.sessionId,
+        'waiting-login',
+      );
+      const manualChallenge =
+        state.manualChallenge?.challengeId === event.challengeId
+          ? state.manualChallenge
+          : {
+              accountId: event.accountId,
+              challengeId: event.challengeId,
+              sessionId: event.sessionId,
+              message: event.message,
+            };
+      if (active === state.active && manualChallenge === state.manualChallenge) return state;
+      return { ...state, active, manualChallenge };
+    }
 
     case 'session-completed': {
       const current = state.active;
@@ -460,13 +473,19 @@ function reduceScrapeEvent(state: SyncState, event: ScrapeEvent, now: string): S
 const liveKey = ['sync', 'live'] as const;
 let eventSequence = 0;
 
-function dispatch(action: SyncAction): void {
-  if (action.type !== 'connection-changed' && action.type !== 'hydrated') {
+function dispatch(action: SyncAction): boolean {
+  const previous = queryClient.getQueryData<SyncState>(liveKey) ?? initialSyncState;
+  const next = reduceSyncState(previous, action);
+  if (next === previous) return false;
+  queryClient.setQueryData<SyncState>(liveKey, next);
+  if (
+    action.type !== 'connection-changed' &&
+    action.type !== 'hydrated' &&
+    !(action.type === 'event' && action.event.type === 'connected')
+  ) {
     eventSequence++;
   }
-  queryClient.setQueryData<SyncState>(liveKey, (current) =>
-    reduceSyncState(current ?? initialSyncState, action),
-  );
+  return true;
 }
 
 export const syncQueries = {
@@ -619,31 +638,39 @@ function cachedScheduledAccountIds(): number[] {
 
 export const startSyncAll = mutationOptions({
   mutationFn: () => http.post<ScrapeTriggerResponse>('/scrape/all'),
-  onMutate: () => {
-    dispatch({
+  onMutate: () => ({
+    started: dispatch({
       type: 'start-requested',
       trigger: 'manual',
       accountIds: cachedScheduledAccountIds(),
       startedAt: new Date().toISOString(),
-    });
+    }),
+  }),
+  onSuccess: ({ sessionId }, _variables, context) => {
+    if (context.started) dispatch({ type: 'start-accepted', sessionId });
   },
-  onSuccess: ({ sessionId }) => dispatch({ type: 'start-accepted', sessionId }),
-  onError: () => dispatch({ type: 'start-failed' }),
+  onError: (_error, _variables, context) => {
+    if (context?.started) dispatch({ type: 'start-failed' });
+  },
   meta: { changes: ['sync'] },
 });
 
 export const startAccountSync = mutationOptions({
   mutationFn: (accountId: number) => http.post<ScrapeTriggerResponse>(`/scrape/${accountId}`),
-  onMutate: (accountId) => {
-    dispatch({
+  onMutate: (accountId) => ({
+    started: dispatch({
       type: 'start-requested',
       trigger: 'single',
       accountIds: [accountId],
       startedAt: new Date().toISOString(),
-    });
+    }),
+  }),
+  onSuccess: ({ sessionId }, _variables, context) => {
+    if (context.started) dispatch({ type: 'start-accepted', sessionId });
   },
-  onSuccess: ({ sessionId }) => dispatch({ type: 'start-accepted', sessionId }),
-  onError: () => dispatch({ type: 'start-failed' }),
+  onError: (_error, _variables, context) => {
+    if (context?.started) dispatch({ type: 'start-failed' });
+  },
   meta: { changes: ['sync'] },
 });
 

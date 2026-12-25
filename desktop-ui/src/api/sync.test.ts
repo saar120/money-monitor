@@ -2,7 +2,7 @@ import type { ScrapeSessionsResponse } from '@shared/api/sync';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/platform/bridge', () => ({ bridge: null }));
-vi.mock('./http', () => ({ http: { get: vi.fn() }, send: vi.fn() }));
+vi.mock('./http', () => ({ http: { get: vi.fn(), post: vi.fn() }, send: vi.fn() }));
 
 import { http, send } from './http';
 import { queryClient } from './query-client';
@@ -10,7 +10,10 @@ import {
   initialSyncState,
   isSyncActive,
   reduceSyncState,
+  startAccountSync,
+  startSyncAll,
   startSyncConnection,
+  syncQueries,
   type SyncAction,
   type SyncState,
 } from './sync';
@@ -268,10 +271,40 @@ describe('sync reducer', () => {
     expect(cleared.active).toBeNull();
     expect(cleared.otpChallenge).toBeNull();
   });
+
+  it('keeps an active sync intact when a duplicate start is requested and fails', () => {
+    const running = reduceSyncState(initialSyncState, {
+      type: 'event',
+      now: '2026-01-01T10:00:00Z',
+      event: {
+        type: 'session-started',
+        sessionId: 5,
+        accountIds: [1, 2],
+        trigger: 'manual',
+        stage: 'scraping',
+      },
+    });
+
+    const afterDuplicateStart = reduceSyncState(running, {
+      type: 'start-requested',
+      trigger: 'manual',
+      accountIds: [1, 2],
+      startedAt: '2026-01-01T10:00:05Z',
+    });
+    expect(afterDuplicateStart).toBe(running);
+
+    const after429 = reduceSyncState(afterDuplicateStart, { type: 'start-failed' });
+    expect(after429.active?.sessionId).toBe(5);
+    expect(after429.active?.stage).toBe('scraping');
+  });
 });
 
 describe('sync connection', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    queryClient.setQueryData(syncQueries.live().queryKey, initialSyncState);
+  });
 
   it('refreshes the data when a sync finished while the connection was down', async () => {
     vi.useFakeTimers();
@@ -305,5 +338,67 @@ describe('sync connection', () => {
     expect(isSyncActive()).toBe(false);
     expect(queryClient.getQueryState(['transactions', 'list'])?.isInvalidated).toBe(true);
     stop();
+  });
+
+  it('keeps a hydration snapshot when an ignored progress event arrives mid-fetch', async () => {
+    const encoder = new TextEncoder();
+    let emit!: (event: object) => void;
+    const sse = new ReadableStream<Uint8Array>({
+      start(controller) {
+        emit = (event) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      },
+    });
+    const snapshot = Promise.withResolvers<ScrapeSessionsResponse>();
+    vi.mocked(http.get).mockReturnValueOnce(snapshot.promise);
+    vi.mocked(send)
+      .mockResolvedValueOnce(new Response(sse))
+      .mockReturnValue(new Promise(() => {}));
+
+    const stop = startSyncConnection();
+    emit({ type: 'connected' });
+    await vi.waitFor(() => expect(http.get).toHaveBeenCalledTimes(1));
+
+    // Arrives before hydration completes, while state.active is still null.
+    emit({ type: 'account-scrape-started', sessionId: 77, accountId: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    snapshot.resolve({
+      sessions: [],
+      activeSessions: [
+        {
+          id: 77,
+          trigger: 'manual',
+          status: 'running',
+          accountIds: '[2]',
+          startedAt: '2026-01-01T10:00:00Z',
+          completedAt: null,
+          revision: 1,
+          stage: 'scraping',
+          accountStates: { 2: { accountId: 2, status: 'scraping' } },
+          logs: [],
+        },
+      ],
+      challenges: { otp: [], manual: [] },
+    });
+
+    await vi.waitFor(() => expect(isSyncActive()).toBe(true));
+    expect(
+      queryClient.getQueryData<SyncState>(syncQueries.live().queryKey)?.active?.sessionId,
+    ).toBe(77);
+    stop();
+  });
+
+  it('does not erase an in-progress start when a second start request fails', () => {
+    const firstContext = startSyncAll.onMutate!(undefined, {} as never) as { started: boolean };
+    expect(firstContext).toEqual({ started: true });
+
+    const secondContext = startAccountSync.onMutate!(9, {} as never) as { started: boolean };
+    expect(secondContext).toEqual({ started: false });
+
+    startAccountSync.onError!(new Error('429'), 9, secondContext, {} as never);
+    expect(isSyncActive()).toBe(true);
+    expect(queryClient.getQueryData<SyncState>(syncQueries.live().queryKey)?.active?.trigger).toBe(
+      'manual',
+    );
   });
 });

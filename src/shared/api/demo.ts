@@ -1,10 +1,8 @@
-import { z } from 'zod';
 import type { SuccessResponse } from './common.js';
 
-export const demoToggleSchema = z.object({
-  enabled: z.boolean().optional(),
-});
-export type DemoToggleInput = z.input<typeof demoToggleSchema>;
+export interface DemoToggleInput {
+  enabled?: boolean;
+}
 
 export interface DemoStatusResponse {
   demoMode: boolean;

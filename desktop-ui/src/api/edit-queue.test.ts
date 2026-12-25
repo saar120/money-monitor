@@ -85,4 +85,83 @@ describe('edit queue', () => {
     });
     expect(requests[1]!.command.commandId).not.toBe(requests[0]!.command.commandId);
   });
+
+  it('sends a corrected edit immediately after a rejection', async () => {
+    const { queue, requests, edit } = setup();
+    queue.edit(item, { category: 'deleted-category' });
+    requests[0]!.answer.reject(new ApiError(400, { error: 'Invalid category' }));
+    await vi.waitFor(() => expect(edit()?.failure).toEqual({ reason: 'rejected' }));
+
+    queue.edit(item, { category: 'groceries' });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.command).toMatchObject({
+      expectedVersion: 1,
+      patch: { category: 'groceries' },
+    });
+    expect(requests[1]!.command.commandId).not.toBe(requests[0]!.command.commandId);
+    expect(edit()?.failure).toBeNull();
+  });
+
+  it('discards a failed or in-flight edit and ignores stale replies', async () => {
+    const { queue, requests, saved, edit } = setup();
+    queue.edit(item, { category: 'deleted-category' });
+    requests[0]!.answer.reject(new ApiError(400, { error: 'Invalid category' }));
+    await vi.waitFor(() => expect(edit()?.failure).toEqual({ reason: 'rejected' }));
+
+    queue.discard(item.id);
+    expect(edit()).toBeUndefined();
+    queue.retry(item.id);
+    expect(requests).toHaveLength(1);
+
+    // Discarding while in flight ignores the late reply.
+    queue.edit(item, { note: 'cancelled' });
+    expect(requests).toHaveLength(2);
+    queue.discard(item.id);
+    requests[1]!.answer.resolve({ ...item, resourceVersion: 2, note: 'cancelled' });
+    await Promise.resolve();
+    expect(edit()).toBeUndefined();
+    expect(saved).toHaveLength(0);
+  });
+
+  it('clears the queue and ignores replies or retries from before the clear', async () => {
+    const { queue, requests, saved, edit } = setup();
+    queue.edit(item, { category: 'travel' });
+    queue.clear();
+    expect(queue.getEdits().size).toBe(0);
+
+    requests[0]!.answer.resolve({ ...item, resourceVersion: 2, category: 'travel' });
+    await Promise.resolve();
+    expect(saved).toHaveLength(0);
+    expect(edit()).toBeUndefined();
+
+    queue.edit(item, { category: 'dining' });
+    queue.clear();
+    requests[1]!.answer.reject(new TypeError('Failed to fetch'));
+    await Promise.resolve();
+    expect(edit()).toBeUndefined();
+
+    queue.retry(item.id);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('waits for in-flight saves to settle on flush', async () => {
+    const { queue, requests } = setup();
+    queue.edit(item, { category: 'travel' });
+    queue.edit(item, { note: 'trip' });
+
+    let flushed = false;
+    const flushing = queue.flush().then(() => {
+      flushed = true;
+    });
+    await Promise.resolve();
+    expect(flushed).toBe(false);
+
+    requests[0]!.answer.resolve({ ...item, resourceVersion: 2, category: 'travel' });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(flushed).toBe(false);
+
+    requests[1]!.answer.resolve({ ...item, resourceVersion: 3, category: 'travel', note: 'trip' });
+    await flushing;
+    expect(flushed).toBe(true);
+  });
 });

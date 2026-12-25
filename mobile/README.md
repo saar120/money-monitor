@@ -38,7 +38,7 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 
 - Use semantic roles from `src/theme.ts`; do not add screen-local canvas or surface colors.
 - Follow the desktop's soft neutrals and slate blue for interaction or chart focus. Green, amber, and red are reserved for financial or operational meaning. Use `onAccent` for labels and icons on filled accent buttons in both appearances.
-- Build screens from `ListRow` (mark, name, quiet line, amount), `MerchantMark`, `CategoryMark`, and the `layout` styles in `src/theme.ts` (leading figure, section title, chart surface). Part rows and sections with space, not hairlines. The rules are in [The shape of a page](../docs/design-language.md#the-shape-of-a-page).
+- Build screens from `ListRow` (mark, name, quiet line, amount), `MerchantMark`, `CategoryMark`, and the `layout` styles in `src/theme.ts` (leading figure, section title, chart surface). Part rows and sections with space, not hairlines. The rules are in [Navigation and page structure](../docs/design-language.md#navigation-and-page-structure).
 - Give charts labeled series, distinguish comparisons with a dashed line, and keep the spending total visually stronger than the chart container.
 - Keep one leading financial statement per viewport, align monetary values, and use tabular numerals.
 - Prefer native navigation, sheets, controls, Dynamic Type, VoiceOver semantics, and 44-point targets.

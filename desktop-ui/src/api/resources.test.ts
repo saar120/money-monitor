@@ -12,6 +12,7 @@ it('follows what is computed from a change, through other resources', () => {
   expect(affectedBy(['accounts'])).toEqual(
     new Set([
       'accounts',
+      'ownershipRules',
       'transactions',
       'summary',
       'budgets',

@@ -9,7 +9,7 @@ const computedFrom = {
   accounts: [],
   members: [],
   categories: [],
-  ownershipRules: [],
+  ownershipRules: ['accounts'],
   transactions: ['accounts', 'categories', 'ownershipRules', 'members'],
   summary: ['transactions'],
   budgets: ['transactions', 'categories'],

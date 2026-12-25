@@ -43,5 +43,5 @@ export const commitOneZeroImport = mutationOptions({
         'X-Money-Monitor-Command-Id': commandId,
       },
     }),
-  meta: { changes: ['transactions'], showsOwnError: true },
+  meta: { changes: ['accounts', 'transactions'], showsOwnError: true },
 });

@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 export type OAuthProvider = 'anthropic' | 'openai-codex';
 
 export interface OAuthStatusResponse {
@@ -15,10 +13,9 @@ export interface OAuthProviderStatusResponse {
   connected: boolean;
 }
 
-export const oauthCompleteSchema = z.object({
-  code: z.string().min(1),
-});
-export type OAuthCompleteInput = z.input<typeof oauthCompleteSchema>;
+export interface OAuthCompleteInput {
+  code: string;
+}
 
 export type SettingValue = string | number | boolean;
 export type SettingsUpdateInput = Record<string, SettingValue>;
