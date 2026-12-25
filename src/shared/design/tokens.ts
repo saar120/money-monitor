@@ -74,15 +74,15 @@ export const tones = {
     tileFrom: [0.93, 0.065],
     tileTo: [0.85, 0.125],
     tileInk: [0.3, 0.1],
-    auraStart: [0.84, 0.11],
-    auraEnd: [0.89, 0.07],
+    auraStart: [0.89, 0.08],
+    auraEnd: [0.93, 0.045],
   },
   dark: {
-    tileFrom: [0.53, 0.15],
-    tileTo: [0.37, 0.12],
+    tileFrom: [0.42, 0.115],
+    tileTo: [0.31, 0.09],
     tileInk: [1, 0],
-    auraStart: [0.5, 0.17],
-    auraEnd: [0.44, 0.13],
+    auraStart: [0.44, 0.14],
+    auraEnd: [0.38, 0.1],
   },
 } as const satisfies Record<Theme, Record<string, ToneStep>>;
 

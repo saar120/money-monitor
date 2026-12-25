@@ -28,6 +28,20 @@ function contrast(a: Rgb, b: Rgb): number {
   return (high + 0.05) / (low + 0.05);
 }
 
+/** Colours people picked, the extremes included. */
+const stored = [
+  '#22c55e',
+  '#f59e0b',
+  '#ffff00',
+  '#00ffff',
+  '#e879f9',
+  '#0000ff',
+  '#ff0000',
+  '#94a3b8',
+  '#000000',
+  '#ffffff',
+];
+
 describe('text contrast (WCAG AA)', () => {
   const text: ColorName[] = ['ink', 'muted', 'faint', 'positive', 'warning', 'critical'];
 
@@ -47,9 +61,21 @@ describe('text contrast (WCAG AA)', () => {
     }
   });
 
+  // The header carries ink only. Muted text starts under it, where less than half the light is left.
+  it.each(themes)('holds over the %s page light of any colour', (theme) => {
+    const canvas = rgb(colors[theme].canvas);
+    for (const color of stored)
+      for (const place of ['auraStart', 'auraEnd'] as const) {
+        const light = rgb(tone(color, tones[theme][place]));
+        const half = light.map((value, i) => (value + canvas[i]!) / 2) as Rgb;
+        const name = `${place} of ${color}`;
+        expect(contrast(rgb(colors[theme].ink), light), name).toBeGreaterThan(4.5);
+        expect(contrast(rgb(colors[theme].muted), half), name).toBeGreaterThan(4.5);
+      }
+  });
+
   it.each(themes)('holds on a %s tile of any colour', (theme) => {
-    const stored = ['#22c55e', '#f59e0b', '#ffff00', '#00ffff', '#e879f9', '#0000ff', '#ff0000'];
-    for (const color of [...stored, '#94a3b8', '#000000', '#ffffff'])
+    for (const color of stored)
       for (const place of ['tileFrom', 'tileTo'] as const)
         expect(
           contrast(rgb(tone(color, tones[theme].tileInk)), rgb(tone(color, tones[theme][place]))),
