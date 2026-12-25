@@ -14,6 +14,7 @@ interface Draft {
   value: string;
   /** Called with the finished text, and only when it differs from `value`. */
   onCommit: (text: string) => void;
+  invalid?: boolean;
 }
 
 /**
@@ -48,14 +49,40 @@ function useDraft({ value, onCommit }: Draft, finishes: (event: KeyboardEvent) =
 
 type Native<Tag extends 'input' | 'textarea'> = Omit<ComponentProps<Tag>, keyof Draft> & Draft;
 
-export function DraftInput({ value, onCommit, className, ...props }: Native<'input'>) {
+export function DraftInput({
+  value,
+  onCommit,
+  invalid = false,
+  className,
+  ...props
+}: Native<'input'>) {
   const draft = useDraft({ value, onCommit }, (event) => event.key === 'Enter');
-  return <input {...props} {...draft} className={cn(inputClass, className)} />;
+  return (
+    <input
+      {...props}
+      {...draft}
+      aria-invalid={invalid || undefined}
+      className={cn(inputClass, className)}
+    />
+  );
 }
 
-export function DraftTextarea({ value, onCommit, className, ...props }: Native<'textarea'>) {
+export function DraftTextarea({
+  value,
+  onCommit,
+  invalid = false,
+  className,
+  ...props
+}: Native<'textarea'>) {
   const draft = useDraft({ value, onCommit }, (event) =>
     matchesShortcut(event.nativeEvent, 'Enter'),
   );
-  return <textarea {...props} {...draft} className={cn(inputClass, 'h-auto py-1.5', className)} />;
+  return (
+    <textarea
+      {...props}
+      {...draft}
+      aria-invalid={invalid || undefined}
+      className={cn(inputClass, 'h-auto min-h-20 resize-y py-2', className)}
+    />
+  );
 }

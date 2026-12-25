@@ -2,6 +2,7 @@ import { QueryErrorResetBoundary } from '@tanstack/react-query';
 import { Component, Suspense, type ReactNode } from 'react';
 import { defineText, useText } from '@/i18n/text';
 import { Button } from './Button';
+import { Strip } from './Strip';
 
 const texts = defineText({
   en: { failed: 'This data could not load.', retry: 'Retry' },
@@ -35,10 +36,18 @@ export function Section({ loading = null, shows, children }: SectionProps) {
 export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   const text = useText(texts);
   return (
-    <div role="alert" className="flex items-center gap-3 p-4">
-      {text.failed}
-      <Button onClick={onRetry}>{text.retry}</Button>
-    </div>
+    <Strip
+      tone="critical"
+      role="alert"
+      className="my-2"
+      action={
+        <Button variant="secondary" onClick={onRetry}>
+          {text.retry}
+        </Button>
+      }
+    >
+      <span>{text.failed}</span>
+    </Strip>
   );
 }
 

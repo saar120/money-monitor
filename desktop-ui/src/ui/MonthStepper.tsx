@@ -18,7 +18,7 @@ export function MonthStepper({
 }) {
   const text = useText(texts);
   return (
-    <div className="flex items-center">
+    <div className="flex items-center gap-1">
       <IconButton label={text.previous} onClick={() => onChange(shiftMonth(month, -1))}>
         <ChevronLeft size={16} className="rtl:rotate-180" />
       </IconButton>
