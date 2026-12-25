@@ -7,6 +7,8 @@ export interface Network {
   dropNextRequest(method: string, path: RegExp): Promise<void>;
   /** The server saves the next matching request, but the app never hears back. */
   loseNextResponse(method: string, path: RegExp): Promise<void>;
+  /** The server handles the next matching request, but its reply waits for the returned function. */
+  holdNextResponse(method: string, path: RegExp): Promise<() => void>;
   /** The server answers the next matching request with this error. */
   failNextRequest(method: string, path: RegExp, status: number): Promise<void>;
   /** Cuts off every request to the server until the returned function restores it. */
@@ -32,6 +34,15 @@ export function controlNetwork(page: Page, guard: PageGuard): Network {
         await route.fetch();
         await route.abort('failed');
       }),
+    async holdNextResponse(method, path) {
+      const { promise: released, resolve: release } = Promise.withResolvers<void>();
+      await once(method, path, async (route) => {
+        const response = await route.fetch();
+        await released;
+        await route.fulfill({ response });
+      });
+      return release;
+    },
     async failNextRequest(method, path, status) {
       guard.expectFailure(path, status);
       await once(method, path, (route) =>
