@@ -7,15 +7,23 @@ export type ShortcutKey = string;
 
 const names: Partial<Record<string, string>> = { Enter: '↵', ',': ',' };
 
+function commandKeyActive(): boolean {
+  const activePlatform =
+    typeof document !== 'undefined' ? document.documentElement.dataset.platform : undefined;
+  if (activePlatform === 'mac') return true;
+  if (activePlatform === 'windows' || activePlatform === 'linux') return false;
+  return usesCommandKey;
+}
+
 /** What to print beside a menu item: `⌘F` or `Ctrl+F`. */
 export function shortcutLabel(key: ShortcutKey): string {
   const name = names[key] ?? key.toUpperCase();
-  return usesCommandKey ? `⌘${name}` : `Ctrl+${name}`;
+  return commandKeyActive() ? `⌘${name}` : `Ctrl+${name}`;
 }
 
 /** The same for `aria-keyshortcuts`. */
 export function ariaShortcut(key: ShortcutKey): string {
-  return `${usesCommandKey ? 'Meta' : 'Control'}+${key.length === 1 ? key.toUpperCase() : key}`;
+  return `${commandKeyActive() ? 'Meta' : 'Control'}+${key.length === 1 ? key.toUpperCase() : key}`;
 }
 
 export function matchesShortcut(event: KeyboardEvent, key: ShortcutKey): boolean {

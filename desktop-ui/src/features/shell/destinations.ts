@@ -1,12 +1,13 @@
-import type { AppDestination } from '@shared/desktop-bridge';
-import { linkOptions } from '@tanstack/react-router';
+import { APP_DESTINATIONS, type AppDestination } from '@shared/desktop-bridge';
+import { linkOptions, type LinkProps } from '@tanstack/react-router';
 import {
   Activity,
   Bell,
-  Building2,
   CircleCheck,
   Compass,
   House,
+  Landmark,
+  type LucideIcon,
   MessageCircle,
   Receipt,
   Repeat2,
@@ -21,9 +22,9 @@ export const destinationTexts = defineText({
   en: {
     home: 'Home',
     activity: 'Activity',
+    review: 'Review',
     explore: 'Explore',
     advisor: 'Advisor',
-    review: 'Review',
     budgets: 'Budgets',
     subscriptions: 'Subscriptions',
     netWorth: 'Net worth',
@@ -33,15 +34,13 @@ export const destinationTexts = defineText({
     sync: 'Account sync',
     settings: 'Settings',
     navigation: 'Main navigation',
-    planning: 'Planning',
-    manage: 'Manage',
   },
   he: {
     home: 'בית',
     activity: 'פעילות',
+    review: 'בדיקה',
     explore: 'סקירה',
     advisor: 'יועץ',
-    review: 'בדיקה',
     budgets: 'תקציבים',
     subscriptions: 'מנויים',
     netWorth: 'שווי נקי',
@@ -51,49 +50,95 @@ export const destinationTexts = defineText({
     sync: 'סנכרון חשבונות',
     settings: 'הגדרות',
     navigation: 'ניווט ראשי',
-    planning: 'תכנון',
-    manage: 'ניהול',
   },
 });
 
-/** The sidebar, in order. A destination with a `shortcut` opens with Command or Control and it. */
-export const primary = [
-  { ...linkOptions({ to: '/' }), name: 'home', icon: House, shortcut: '1' },
-  { ...linkOptions({ to: '/transactions' }), name: 'activity', icon: Receipt, shortcut: '2' },
-  { ...linkOptions({ to: '/explore' }), name: 'explore', icon: Compass, shortcut: '3' },
-  { ...linkOptions({ to: '/chat' }), name: 'advisor', icon: MessageCircle, shortcut: '4' },
-] as const;
+export type DestinationTextKey = Exclude<keyof typeof destinationTexts.en, 'navigation'>;
 
-export const planning = [
-  { ...linkOptions({ to: '/insights' }), name: 'review', icon: CircleCheck },
-  { ...linkOptions({ to: '/budgets' }), name: 'budgets', icon: Wallet },
-  { ...linkOptions({ to: '/recurring-payments' }), name: 'subscriptions', icon: Repeat2 },
-  { ...linkOptions({ to: '/net-worth' }), name: 'netWorth', icon: TrendingUp },
-] as const;
+export interface SidebarDestination {
+  readonly id: AppDestination | 'alerts' | 'settings';
+  readonly to: NonNullable<LinkProps['to']>;
+  readonly name: DestinationTextKey;
+  readonly icon: LucideIcon;
+  readonly shortcut?: string;
+}
 
-export const management = [
-  { ...linkOptions({ to: '/accounts' }), name: 'accounts', icon: Building2 },
-  { ...linkOptions({ to: '/categories' }), name: 'categories', icon: Tag },
-  { ...linkOptions({ to: '/alerts' }), name: 'alerts', icon: Bell },
-  { ...linkOptions({ to: '/scraping' }), name: 'sync', icon: Activity },
-] as const;
+const byId: Record<
+  AppDestination,
+  {
+    readonly to: SidebarDestination['to'];
+    readonly name: DestinationTextKey;
+    readonly icon: LucideIcon;
+  }
+> = {
+  home: { ...linkOptions({ to: '/' }), name: 'home', icon: House },
+  activity: { ...linkOptions({ to: '/transactions' }), name: 'activity', icon: Receipt },
+  review: { ...linkOptions({ to: '/insights' }), name: 'review', icon: CircleCheck },
+  explore: { ...linkOptions({ to: '/explore' }), name: 'explore', icon: Compass },
+  advisor: { ...linkOptions({ to: '/chat' }), name: 'advisor', icon: MessageCircle },
+  budgets: { ...linkOptions({ to: '/budgets' }), name: 'budgets', icon: Wallet },
+  subscriptions: {
+    ...linkOptions({ to: '/recurring-payments' }),
+    name: 'subscriptions',
+    icon: Repeat2,
+  },
+  'net-worth': { ...linkOptions({ to: '/net-worth' }), name: 'netWorth', icon: TrendingUp },
+  accounts: { ...linkOptions({ to: '/accounts' }), name: 'accounts', icon: Landmark },
+};
 
-export const settings = {
-  ...linkOptions({ to: '/settings' }),
-  name: 'settings',
-  icon: Settings,
-  shortcut: ',',
-} as const;
+/**
+ * The nine main sidebar pages in one order shared with shortcuts 1..9 and the native Go menu.
+ */
+export const numberedDestinations: readonly SidebarDestination[] = APP_DESTINATIONS.map(
+  (id, index) => ({
+    id,
+    ...byId[id],
+    shortcut: String(index + 1),
+  }),
+);
+
+/** First group: Home, Activity, Review, Explore, Advisor. */
+export const primaryDestinations: readonly SidebarDestination[] = numberedDestinations.slice(0, 5);
+
+/** Second group: Budgets, Subscriptions, Net worth, Accounts. */
+export const moneyDestinations: readonly SidebarDestination[] = numberedDestinations.slice(5);
+
+/** Footer destinations above the sync dock. */
+export const footerDestinations: readonly SidebarDestination[] = [
+  { id: 'alerts', ...linkOptions({ to: '/alerts' }), name: 'alerts', icon: Bell },
+  {
+    id: 'settings',
+    ...linkOptions({ to: '/settings' }),
+    name: 'settings',
+    icon: Settings,
+    shortcut: ',',
+  },
+];
 
 /** Where the shell's native menu items lead. */
-export const menuDestinations = {
-  home: '/',
-  activity: '/transactions',
-  explore: '/explore',
-  advisor: '/chat',
-  review: '/insights',
-  budgets: '/budgets',
-  subscriptions: '/recurring-payments',
-  'net-worth': '/net-worth',
-  accounts: '/accounts',
-} as const satisfies Record<AppDestination, string>;
+export const menuDestinations: Record<AppDestination, SidebarDestination['to']> = {
+  home: byId.home.to,
+  activity: byId.activity.to,
+  review: byId.review.to,
+  explore: byId.explore.to,
+  advisor: byId.advisor.to,
+  budgets: byId.budgets.to,
+  subscriptions: byId.subscriptions.to,
+  'net-worth': byId['net-worth'].to,
+  accounts: byId.accounts.to,
+};
+
+/** Route helper for active highlight matching, including `/cash-flow` under Explore. */
+export function isDestinationActive(pathname: string, to: string): boolean {
+  if (to === '/') return pathname === '/';
+  if (to === '/explore' && (pathname === '/cash-flow' || pathname.startsWith('/cash-flow/'))) {
+    return true;
+  }
+  return pathname === to || pathname.startsWith(`${to}/`);
+}
+
+// Kept for ComingPage while Categories and Sync routes are still placeholders.
+export const extraDestinationIcons: Record<'categories' | 'sync', LucideIcon> = {
+  categories: Tag,
+  sync: Activity,
+};

@@ -50,7 +50,7 @@ export function PageFrame({
         className={cn(
           'drag-region relative z-20 h-[52px] shrink-0 border-b',
           'transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none',
-          'pr-[var(--window-controls-right)] rtl:pr-0 rtl:pl-[var(--window-controls-left)]',
+          'rtl:pl-[var(--window-controls-left)]',
           scrolled ? 'border-line bg-canvas/80 backdrop-blur-md' : 'border-transparent',
         )}
       >

@@ -40,7 +40,12 @@ import { attachTextMenu, registerNativeShell } from './native-shell.js';
 import { startDesktopServer } from './security/desktop-server-bind-policy.js';
 import { isTrustedRendererURL, safeExternalURL } from './security/trusted-renderer.js';
 import { parsePreferences } from './shell-input.js';
-import { titleBarOverlay, windowBackground, windowChrome } from './window-chrome.js';
+import {
+  supportsWindowsMica,
+  titleBarOverlay,
+  windowBackground,
+  windowChrome,
+} from './window-chrome.js';
 import { MIN_SIZE, readWindowState, restoreWindow, trackWindowState } from './window-state.js';
 
 const execFileAsync = promisify(execFile);
@@ -400,8 +405,14 @@ function broadcastAppearance(): void {
   updateDockIcon();
   if (!appearance || !mainWindow) return;
   const current = appearance.current();
-  mainWindow.setBackgroundColor(windowBackground(process.platform, current.dark));
-  if (!isMac && desktopUi.isReact) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
+  const usesMica = desktopUi.isReact && supportsWindowsMica(process.platform);
+  mainWindow.setBackgroundColor(
+    windowBackground(process.platform, current.dark, {
+      react: desktopUi.isReact,
+      mica: usesMica,
+    }),
+  );
+  if (desktopUi.isReact && !isMac) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
   mainWindow.webContents.send('shell:appearance', current);
 }
 
@@ -438,6 +449,8 @@ ipcMain.on('renderer:bootstrap', (event) => {
       version: app.getVersion(),
       dataPath: dataDir,
       appearance: appearance?.current(),
+      material: desktopUi.isReact && supportsWindowsMica(process.platform) ? 'mica' : null,
+      fullscreen: mainWindow?.isFullScreen() ?? false,
     };
   } catch {
     event.returnValue = null;
@@ -513,9 +526,11 @@ function createWindow(port: number) {
     return { action: 'deny' };
   });
 
-  // The preload turns this into the `window-blurred` class.
+  // The preload turns these into `data-window="inactive"`, `window-blurred`, and `data-fullscreen`.
   mainWindow.on('focus', () => mainWindow?.webContents.send('shell:focus', true));
   mainWindow.on('blur', () => mainWindow?.webContents.send('shell:focus', false));
+  mainWindow.on('enter-full-screen', () => mainWindow?.webContents.send('shell:fullscreen', true));
+  mainWindow.on('leave-full-screen', () => mainWindow?.webContents.send('shell:fullscreen', false));
 
   // Hide to tray instead of closing when the user clicks X
   mainWindow.on('close', (e) => {

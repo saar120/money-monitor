@@ -33,9 +33,24 @@ export function watchAppearance(): () => void {
     choice.set(theme);
     applyTheme(dark);
   });
+  const onFocus = () => {
+    delete document.documentElement.dataset.window;
+  };
+  const onBlur = () => {
+    document.documentElement.dataset.window = 'inactive';
+  };
+  const canListenWindow = !bridge && typeof window.addEventListener === 'function';
+  if (canListenWindow) {
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+  }
   return () => {
     systemDark.removeEventListener('change', onSystemChange);
     unsubscribe?.();
+    if (canListenWindow) {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+    }
   };
 }
 

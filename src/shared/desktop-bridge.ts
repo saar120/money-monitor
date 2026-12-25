@@ -22,16 +22,20 @@ export interface Appearance {
 
 // ── Commands (menu, keyboard shortcuts, notification clicks) ─────────────────
 
-export type AppDestination =
-  | 'home'
-  | 'activity'
-  | 'explore'
-  | 'advisor'
-  | 'review'
-  | 'budgets'
-  | 'subscriptions'
-  | 'net-worth'
-  | 'accounts';
+/** Sidebar order. The position is the shortcut: Cmd/Ctrl+1 opens Home, up to 9 for Accounts. */
+export const APP_DESTINATIONS = [
+  'home',
+  'activity',
+  'review',
+  'explore',
+  'advisor',
+  'budgets',
+  'subscriptions',
+  'net-worth',
+  'accounts',
+] as const;
+
+export type AppDestination = (typeof APP_DESTINATIONS)[number];
 
 export type AppCommand =
   'settings' | 'back' | 'forward' | 'find' | 'sync-accounts' | `go:${AppDestination}`;

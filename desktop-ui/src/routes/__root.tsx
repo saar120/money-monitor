@@ -1,7 +1,42 @@
+import { useQuery } from '@tanstack/react-query';
 import { createRootRoute, redirect } from '@tanstack/react-router';
+import { lazy, Suspense, useState } from 'react';
 import { queryClient } from '@/api/query-client';
 import { settingsQuery } from '@/api/settings';
+import { syncQueries } from '@/api/sync';
 import { AppShell } from '@/features/shell/AppShell';
+import { SyncDock } from '@/features/sync/SyncDock';
+
+const LazyCodeDialog = lazy(() => import('@/features/sync/CodeDialog'));
+
+function RootLayout() {
+  const { data: live } = useQuery(syncQueries.live());
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+
+  const challenge = live.otpChallenge ?? live.manualChallenge;
+  const mode: 'otp' | 'manual' = live.otpChallenge ? 'otp' : 'manual';
+  const dialogOpen = challenge !== null && dismissedId !== challenge.challengeId;
+
+  return (
+    <AppShell
+      syncDock={<SyncDock onOpenChallenge={() => setDismissedId(null)} />}
+      extra={
+        challenge && dialogOpen ? (
+          <Suspense fallback={null}>
+            <LazyCodeDialog
+              open={dialogOpen}
+              onOpenChange={(open) => {
+                if (!open) setDismissedId(challenge.challengeId);
+              }}
+              mode={mode}
+              challenge={challenge}
+            />
+          </Suspense>
+        ) : null
+      }
+    />
+  );
+}
 
 export const Route = createRootRoute({
   // A new install goes to setup from any address. If settings cannot be read, the app still opens.
@@ -12,5 +47,5 @@ export const Route = createRootRoute({
       .catch(() => null);
     if (settings?.needsSetup) throw redirect({ to: '/setup' });
   },
-  component: AppShell,
+  component: RootLayout,
 });

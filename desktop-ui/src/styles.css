@@ -176,7 +176,7 @@
   }
 
   body {
-    background: var(--frame);
+    background: var(--shell-frame, var(--frame));
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     font-size: var(--size-body);
@@ -410,19 +410,136 @@
  * They sit on the same physical side in Hebrew too, so these are left and right, not start and end.
  */
 :root {
+  --shell-frame: var(--frame);
+  --shell-current-bg: var(--selected);
+  --shell-nav-h: 33px;
+  --shell-sidebar-pt: 12px;
   --window-controls-left: 0px;
   --window-controls-right: 0px;
 }
 
+/* macOS desktop shell overlays frame colour over system sidebar vibrancy so desktop tints it. */
+html.electron[data-platform='mac'] {
+  --shell-frame: color-mix(in srgb, var(--frame) 72%, transparent);
+}
+
+html.electron[data-platform='mac'][data-theme='dark'] {
+  --shell-frame: color-mix(in srgb, var(--frame) 60%, transparent);
+}
+
+/* Windows 11 22H2+ Mica draws behind the window; older Windows and browser previews fall back to frame. */
+html.electron[data-material='mica'] {
+  --shell-frame: transparent;
+}
+
 [data-platform='mac'] {
+  --shell-sidebar-pt: 50px;
   --window-controls-left: 84px;
+}
+
+[dir='rtl'][data-platform='mac'] {
+  --shell-sidebar-pt: 12px;
+}
+
+[data-platform='mac'][data-fullscreen='true'] {
+  --shell-sidebar-pt: 12px;
+  --window-controls-left: 0px;
 }
 
 [data-platform='windows'],
 [data-platform='linux'] {
-  --window-controls-right: calc(
-    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+  --shell-nav-h: 36px;
+  --shell-sidebar-pt: 8px;
+  --window-controls-right: max(
+    138px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
   );
+}
+
+/* Windows and Linux carry a 44px title strip above the sidebar and page; macOS and browser do not. */
+.shell-titlebar {
+  display: none;
+}
+
+[data-platform='windows'] .shell-titlebar,
+[data-platform='linux'] .shell-titlebar {
+  display: grid;
+}
+
+/* Search lives in the sidebar on macOS and browser, and in the 44px title strip on Windows/Linux. */
+[data-platform='windows'] .shell-sidebar-search,
+[data-platform='linux'] .shell-sidebar-search {
+  display: none;
+}
+
+/* Inset page panel on macOS and browser; flush with top-start corner 8px on Windows and Linux. */
+.shell-panel {
+  margin-block: 8px;
+  margin-inline-end: 8px;
+  border-radius: 14px;
+  box-shadow: var(--depth-panel);
+  background: var(--canvas);
+  overflow: hidden;
+}
+
+[data-platform='windows'] .shell-panel,
+[data-platform='linux'] .shell-panel {
+  margin: 0;
+  border-radius: 0;
+  border-start-start-radius: 8px;
+  box-shadow: none;
+  border-top: var(--hair) solid var(--line);
+  border-inline-start: var(--hair) solid var(--line);
+}
+
+/* Windows and Linux current sidebar row carries the 3x16 accent pill at its start edge. */
+.shell-accent-pill {
+  display: none;
+}
+
+[data-platform='windows'] .shell-accent-pill,
+[data-platform='linux'] .shell-accent-pill {
+  display: block;
+}
+
+/* Inactive window dims chrome labels, current row fill, and page light, leaving primary buttons intact. */
+[data-window='inactive'] {
+  --shell-current-bg: var(--hover);
+}
+
+[data-window='inactive'] [data-page-light] {
+  opacity: 0.6;
+}
+
+[data-window='inactive'] .shell-chrome,
+[data-window='inactive'] .shell-chrome a,
+[data-window='inactive'] .shell-chrome button,
+[data-window='inactive'] .shell-chrome [data-shell-dim] {
+  color: var(--faint);
+}
+
+[data-window='inactive'] .shell-accent-pill {
+  background-color: var(--faint);
+}
+
+@keyframes sync-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.sync-breathe {
+  animation: sync-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-breathe {
+    animation: none;
+  }
 }
 
 /* Marks */

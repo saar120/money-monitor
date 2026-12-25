@@ -13,6 +13,8 @@ const bootstrap = ipcRenderer.sendSync('renderer:bootstrap') as {
   version: string;
   dataPath: string;
   appearance: Appearance;
+  material?: 'mica' | null;
+  fullscreen?: boolean;
 } | null;
 
 let appearance: Appearance = bootstrap?.appearance ?? {
@@ -53,7 +55,10 @@ function applyAccent(): void {
 }
 
 function prepareRoot(): void {
-  document.documentElement.classList.add('electron', `platform-${process.platform}`);
+  const root = document.documentElement;
+  root.classList.add('electron', `platform-${process.platform}`);
+  if (bootstrap?.material) root.dataset.material = bootstrap.material;
+  if (bootstrap?.fullscreen) root.dataset.fullscreen = 'true';
   applyAccent();
 }
 
@@ -75,7 +80,18 @@ ipcRenderer.on('shell:appearance', (_event, next: Appearance) => {
 });
 
 ipcRenderer.on('shell:focus', (_event, focused: boolean) => {
-  document.documentElement?.classList.toggle('window-blurred', !focused);
+  const root = document.documentElement;
+  if (!root) return;
+  root.classList.toggle('window-blurred', !focused);
+  if (focused) delete root.dataset.window;
+  else root.dataset.window = 'inactive';
+});
+
+ipcRenderer.on('shell:fullscreen', (_event, fullscreen: boolean) => {
+  const root = document.documentElement;
+  if (!root) return;
+  if (fullscreen) root.dataset.fullscreen = 'true';
+  else delete root.dataset.fullscreen;
 });
 
 // Dropping a URL or file onto an Electron window navigates like a browser.

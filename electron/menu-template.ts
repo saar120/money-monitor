@@ -1,22 +1,12 @@
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron';
-import type { AppCommand, AppDestination } from '../dist/shared/desktop-bridge.js';
+import { APP_DESTINATIONS, type AppCommand } from '../dist/shared/desktop-bridge.js';
 import type { MenuLabels } from './menu-labels.js';
 
 type Item = MenuItemConstructorOptions;
 const separator: Item = { type: 'separator' };
 
 /** Sidebar order. The position is the shortcut: Cmd/Ctrl+1 opens Home. */
-const DESTINATIONS: AppDestination[] = [
-  'home',
-  'activity',
-  'explore',
-  'advisor',
-  'review',
-  'budgets',
-  'subscriptions',
-  'net-worth',
-  'accounts',
-];
+const DESTINATIONS = APP_DESTINATIONS;
 
 export function applicationMenu(options: {
   platform: NodeJS.Platform;
