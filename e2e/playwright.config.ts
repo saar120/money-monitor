@@ -29,6 +29,10 @@ export default defineConfig<Options>({
   projects: [
     { name: 'vue', use: { ui: 'vue' } },
     // Stage 3 removes this list as areas get their React drivers.
-    { name: 'react', use: { ui: 'react' }, testMatch: ['activity.spec.ts'] },
+    {
+      name: 'react',
+      use: { ui: 'react' },
+      testMatch: ['activity.spec.ts', 'subscriptions.spec.ts'],
+    },
   ],
 });

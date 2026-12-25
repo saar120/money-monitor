@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { App } from '../app.ts';
 import { reactActivity } from './activity.ts';
 import { reactShell } from './shell.ts';
+import { reactSubscriptions } from './subscriptions.ts';
 
 function unimplemented<T extends object>(area: string): T {
   return new Proxy({} as T, {
@@ -23,7 +24,7 @@ export function createReactApp(page: Page, origin: string): App {
     comparison: unimplemented('comparison'),
     cashFlow: unimplemented('cashFlow'),
     budgets: unimplemented('budgets'),
-    subscriptions: unimplemented('subscriptions'),
+    subscriptions: reactSubscriptions(page, shell),
     categories: unimplemented('categories'),
     alerts: unimplemented('alerts'),
     netWorth: unimplemented('netWorth'),
