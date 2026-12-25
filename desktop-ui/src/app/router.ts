@@ -16,8 +16,10 @@ export const router = createRouter({
   defaultStructuralSharing: true,
   scrollRestoration: true,
   scrollToTopSelectors: ['#main'],
-  // Stage 2 styles these. Changing a filter is not a page change, so it never animates the page.
-  defaultViewTransition: { types: ({ pathChanged }) => (pathChanged ? ['page'] : false) },
+  // Stage 2 styles these. Initial load and filter changes are not page transitions.
+  defaultViewTransition: {
+    types: ({ fromLocation, pathChanged }) => (fromLocation && pathChanged ? ['page'] : false),
+  },
   defaultErrorComponent: RouteError,
   defaultNotFoundComponent: NotFound,
 });

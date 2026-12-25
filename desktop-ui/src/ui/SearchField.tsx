@@ -17,13 +17,17 @@ export function SearchField({ label, value, onSearch, className }: SearchFieldPr
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [text, setText] = useState(value);
-  // `value` follows our own typing with a delay. Only a value we did not send replaces the text.
-  const [sent, setSent] = useState(value);
+  // `value` follows our own typing with a delay. Ignore echoes of values we sent so typing
+  // across overlapping navigations never loses letters; only external changes replace `text`.
+  const [inFlight, setInFlight] = useState<string[]>([]);
   const [received, setReceived] = useState(value);
   if (value !== received) {
     setReceived(value);
-    if (value !== sent) {
-      setSent(value);
+    const echo = inFlight.indexOf(value);
+    if (echo !== -1) {
+      setInFlight(inFlight.slice(echo + 1));
+    } else {
+      setInFlight([]);
       setText(value);
     }
   }
@@ -34,8 +38,10 @@ export function SearchField({ label, value, onSearch, className }: SearchFieldPr
   function change(next: string) {
     setText(next);
     clearTimeout(timer.current);
+    const lastSent = inFlight.at(-1) ?? received;
     const send = () => {
-      setSent(next);
+      if (next === lastSent) return;
+      setInFlight((pending) => [...pending, next]);
       onSearch(next);
     };
     if (next) timer.current = setTimeout(send, 250);
@@ -49,7 +55,8 @@ export function SearchField({ label, value, onSearch, className }: SearchFieldPr
         ref={input}
         type="search"
         aria-label={label}
-        placeholder={`${label}  ${shortcutLabel('f')}`}
+        // Isolated, or Hebrew around it would turn ⌘F into F⌘.
+        placeholder={`${label}  \u2066${shortcutLabel('f')}\u2069`}
         maxLength={200}
         value={text}
         onChange={(event) => change(event.target.value)}

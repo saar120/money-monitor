@@ -20,6 +20,7 @@ type UpdateProgress =
 interface DesktopEvents {
   reportUpdate(state: UpdateProgress): void;
   requestPairing(deviceName: string): void;
+  sendCommand(command: string): void;
   installed: boolean;
 }
 
@@ -44,6 +45,14 @@ export function scanPairingCode(page: Page, deviceName: string): Promise<void> {
   );
 }
 
+/** Sends a desktop menu command to the page, such as `settings` (`Cmd/Ctrl+,`). */
+export function sendDesktopCommand(page: Page, command: string): Promise<void> {
+  return page.evaluate(
+    (name) => (globalThis as unknown as { e2e: DesktopEvents }).e2e.sendCommand(name),
+    command,
+  );
+}
+
 /**
  * Installs a simulated `window.electronAPI`. Serialized into the page by Playwright, so it must not
  * refer to anything outside itself. The real bridge is covered by the Electron shell smoke test.
@@ -53,6 +62,8 @@ export function installDesktopBridge(options: DesktopOptions): void {
   const inFiveMinutes = () => new Date(Date.now() + 300_000).toISOString();
   let { failedUpdateCheck, tailscaleMissing } = options;
   let onUpdate: ((status: object) => void) | undefined;
+  const openSettingsListeners = new Set<() => void>();
+  const commandListeners = new Set<(command: string) => void>();
   let revision = 0;
   let updateState: object = { status: 'idle', operationId: 0, revision };
   let autoUpdate = true;
@@ -115,6 +126,10 @@ export function installDesktopBridge(options: DesktopOptions): void {
       };
       mobile = { ...mobile, pendingRequests: [request] };
     },
+    sendCommand: (command) => {
+      for (const listener of commandListeners) listener(command);
+      if (command === 'settings') for (const listener of openSettingsListeners) listener();
+    },
     installed: false,
   };
 
@@ -125,7 +140,14 @@ export function installDesktopBridge(options: DesktopOptions): void {
       getAuthToken: () => '',
       getAppVersion: () => '9.9.9-e2e',
       getDataPath: () => '/e2e/data',
-      onOpenSettings: () => () => {},
+      onCommand: (listener: (command: string) => void) => {
+        commandListeners.add(listener);
+        return () => commandListeners.delete(listener);
+      },
+      onOpenSettings: (listener: () => void) => {
+        openSettingsListeners.add(listener);
+        return () => openSettingsListeners.delete(listener);
+      },
       getAutoUpdateEnabled: async () => autoUpdate,
       setAutoUpdateEnabled: async (enabled: boolean) => {
         autoUpdate = enabled;

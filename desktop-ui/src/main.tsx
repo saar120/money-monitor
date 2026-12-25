@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ApiError } from './api/errors';
 import { queryClient } from './api/query-client';
 import { Direction } from './app/Direction';
 import { router } from './app/router';
@@ -15,7 +16,13 @@ applyLanguage();
 watchAppearance();
 reportSaveErrors();
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, {
+  onCaughtError(error) {
+    // Expected API failures are presented by the Section boundary that caught them.
+    if (error instanceof ApiError) return;
+    console.error(error);
+  },
+}).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <Direction>

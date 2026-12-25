@@ -38,7 +38,7 @@ function useDraft({ value, onCommit }: Draft, finishes: (event: KeyboardEvent) =
     onBlur: commit,
     onKeyDown: (event: KeyboardEvent) => {
       if (finishes(event)) commit();
-      if (event.key === 'Escape' && draft !== null) {
+      if (event.key === 'Escape' && draft !== null && draft !== value) {
         event.preventDefault();
         setDraft(null);
       }

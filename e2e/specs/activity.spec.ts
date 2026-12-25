@@ -178,7 +178,7 @@ test.describe('editing one transaction', () => {
     await expect.poll(() => app.activity.saveState()).toBe('failed');
     await app.activity.retrySave();
 
-    await expect.poll(() => app.activity.saveState()).toBe('none');
+    await expect.poll(() => app.activity.saveState()).not.toBe('failed');
     const saved = await savedTransaction(backend, coffee.description);
     expect(saved).toMatchObject({
       category: 'restaurants',

@@ -103,11 +103,12 @@ const ExploreIndexRoute = ExploreIndexRouteImport.update({
   path: '/explore/',
   getParentRoute: () => rootRouteImport,
 } as any);
-const ExploreMonthlyComparisonRoute = ExploreMonthlyComparisonRouteImport.update({
-  id: '/explore/monthly-comparison',
-  path: '/explore/monthly-comparison',
-  getParentRoute: () => rootRouteImport,
-} as any);
+const ExploreMonthlyComparisonRoute =
+  ExploreMonthlyComparisonRouteImport.update({
+    id: '/explore/monthly-comparison',
+    path: '/explore/monthly-comparison',
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const InsightsIndexRoute = InsightsIndexRouteImport.update({
   id: '/insights/',
   path: '/insights/',

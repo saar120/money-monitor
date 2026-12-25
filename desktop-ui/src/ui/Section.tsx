@@ -25,7 +25,7 @@ export function Section({ loading = null, shows, children }: SectionProps) {
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <ErrorBoundary onReset={reset} shows={shows}>
-          <Suspense fallback={loading}>{children}</Suspense>
+          <Suspense fallback={<div aria-busy="true">{loading}</div>}>{children}</Suspense>
         </ErrorBoundary>
       )}
     </QueryErrorResetBoundary>

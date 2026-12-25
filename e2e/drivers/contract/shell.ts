@@ -29,8 +29,14 @@ export interface ShellDriver {
   title(): Promise<string>;
   /** Presses keys as named by Playwright, for example `Tab` or `Meta+1`. */
   press(...keys: string[]): Promise<void>;
+  /** Types text into the currently focused control. */
+  type(text: string): Promise<void>;
   /** The name a screen reader announces for the focused control. */
   focused(): Promise<string>;
+  /** Whether focus is currently inside an open dialog. */
+  focusInDialog(): Promise<boolean>;
+  /** Whether the current page is still loading its content. */
+  busy(): Promise<boolean>;
   /** Whether content is wider than the window. */
   overflows(): Promise<boolean>;
   direction(): Promise<'ltr' | 'rtl'>;

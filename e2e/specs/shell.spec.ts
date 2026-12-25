@@ -1,0 +1,375 @@
+import type { App } from '../drivers/app.ts';
+import type { Destination } from '../drivers/contract/shell.ts';
+import { uis } from '../drivers/index.ts';
+import { savedTransaction } from '../support/data.ts';
+import { sendDesktopCommand } from '../support/desktop.ts';
+import { expect, known, LAST_MONTH, test, THIS_MONTH } from '../support/test.ts';
+
+const destinations: Destination[] = [
+  'home',
+  'activity',
+  'explore',
+  'advisor',
+  'review',
+  'budgets',
+  'subscriptions',
+  'net-worth',
+  'accounts',
+  'categories',
+  'alerts',
+  'sync',
+  'settings',
+];
+
+const { books, market } = known;
+
+test.describe('navigation and addresses', () => {
+  test('opens every page from the navigation, marks it as current and titles it', async ({
+    app,
+    backend,
+  }) => {
+    await app.shell.visit('/');
+    for (const destination of destinations) {
+      await app.shell.goTo(destination);
+      await expect.poll(() => app.shell.currentDestination()).toBe(destination);
+      await expect.poll(() => app.shell.title()).not.toBe('');
+    }
+
+    // Detail pages keep their parent section marked as current and carry their own title.
+    const [asset] = await backend.get<{ id: number }[]>('/assets');
+    const detailPages: [path: string, parent: Destination][] = [
+      ['/cash-flow', 'explore'],
+      ['/explore/monthly-comparison', 'explore'],
+      ['/explore/category/groceries', 'explore'],
+      [`/explore/merchant/${encodeURIComponent(market.description)}`, 'explore'],
+      [`/net-worth/assets/${asset!.id}`, 'net-worth'],
+    ];
+    for (const [path, parent] of detailPages) {
+      await app.shell.visit(path);
+      await expect.poll(() => app.shell.currentDestination()).toBe(parent);
+      await expect.poll(() => app.shell.title()).not.toBe('');
+    }
+  });
+
+  test('redirects old addresses and keeps their query', async ({ app, backend }) => {
+    const legacy: [from: string, to: string, query: Record<string, string>][] = [
+      ['/insights/advanced', '/insights', { month: LAST_MONTH }],
+      ['/transactions/advanced', '/transactions', { month: LAST_MONTH, category: 'groceries' }],
+      ['/accounts/advanced', '/accounts', { add: '1' }],
+      ['/categories/advanced', '/categories', { view: 'rules' }],
+    ];
+    for (const [from, to, query] of legacy) {
+      const search = new URLSearchParams(query).toString();
+      await app.shell.visit(`${from}?${search}`);
+      await expect.poll(() => app.shell.location().pathname).toBe(to);
+      for (const [key, value] of Object.entries(query))
+        expect(app.shell.location().searchParams.get(key)).toBe(value);
+    }
+
+    // An old link to a specific transaction beyond the first page still opens its details.
+    const { transactions } = await backend.get<{
+      transactions: { id: number; description: string }[];
+    }>('/transactions?limit=1&offset=70');
+    const older = transactions[0]!;
+    await app.shell.visit(`/transactions/advanced?transactionId=${older.id}`);
+    await expect.poll(() => app.shell.location().pathname).toBe('/transactions');
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(older.description);
+  });
+
+  test('keeps navigation working on an unknown address', async ({ app }) => {
+    await app.shell.visit('/no-such-page');
+    expect(app.shell.location().pathname).toBe('/no-such-page');
+    expect(await app.shell.currentDestination()).toBeNull();
+    expect(await app.shell.title()).toBe('Money Monitor');
+
+    await app.shell.goTo('home');
+    await expect.poll(() => app.shell.currentDestination()).toBe('home');
+    await expect.poll(() => app.shell.location().pathname).toBe('/');
+  });
+});
+
+// Electron's minimum window is 800x520 (MIN_SIZE in electron/window-state.ts).
+for (const { width, height, theme } of [
+  { width: 1280, height: 800, theme: 'light' as const },
+  { width: 1280, height: 800, theme: 'dark' as const },
+  { width: 800, height: 520, theme: 'light' as const },
+  { width: 800, height: 520, theme: 'dark' as const },
+]) {
+  test.describe(`Hebrew layout at ${width}x${height} in ${theme}`, () => {
+    test.use({ viewport: { width, height }, language: 'he', theme });
+
+    test('renders every page right to left without horizontal overflow', async ({
+      app,
+      backend,
+    }) => {
+      const assets = await backend.get<{ id: number }[]>('/assets');
+      const routes = [
+        '/',
+        '/transactions',
+        '/explore',
+        '/explore/category/groceries',
+        `/explore/merchant/${encodeURIComponent(market.description)}`,
+        '/explore/monthly-comparison',
+        '/cash-flow',
+        '/chat',
+        '/insights',
+        '/budgets',
+        '/recurring-payments',
+        '/net-worth',
+        ...assets.map((asset) => `/net-worth/assets/${asset.id}`),
+        '/accounts',
+        '/categories',
+        '/alerts',
+        '/scraping',
+        '/settings',
+      ];
+
+      for (const route of routes) {
+        await app.shell.visit(route);
+        await expect.poll(() => app.shell.busy(), route).toBe(false);
+        expect(await app.shell.direction(), route).toBe('rtl');
+        expect(await app.shell.theme(), route).toBe(theme);
+        expect(await app.shell.title(), route).not.toBe('');
+        expect(await app.shell.overflows(), route).toBe(false);
+      }
+    });
+  });
+}
+
+test.describe('keyboard only', () => {
+  test('reaches Activity, searches, changes a category and returns focus to the row', async ({
+    app,
+    backend,
+  }) => {
+    await app.shell.visit('/');
+    await expect.poll(() => app.shell.busy()).toBe(false);
+
+    await tabUntil(app, (name) => name === 'Activity');
+    await app.shell.press('Enter');
+    await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+    await expect.poll(() => app.shell.busy()).toBe(false);
+
+    await tabUntil(app, (name) => /^Search all activity/.test(name));
+    await app.shell.type(books.description);
+    await expect.poll(async () => (await app.activity.rows()).length).toBe(1);
+
+    await tabUntil(app, (name) => name.includes(books.description) && !name.startsWith('Select'));
+    await app.shell.press('Enter');
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(books.description);
+    const before = (await app.activity.details())!.category;
+
+    await tabUntil(app, (name) => name === 'Category');
+    await app.shell.press('Enter');
+    await expect.poll(() => app.shell.focused()).toBe(before);
+    await app.shell.press('ArrowDown');
+    await expect.poll(() => app.shell.focused()).not.toBe(before);
+    await app.shell.press('Enter');
+    await expect.poll(async () => (await app.activity.details())?.category).not.toBe(before);
+    const updated = (await app.activity.details())!.category;
+    await expect.poll(() => app.activity.saveState()).toBe('saved');
+    expect((await savedTransaction(backend, books.description)).category).not.toBe('shopping');
+
+    await app.shell.press('Escape');
+    await expect.poll(() => app.activity.details()).toBeNull();
+    await expect.poll(() => app.shell.focused()).toContain(books.description);
+    expect((await app.activity.rows())[0]?.category).toBe(updated);
+  });
+
+  test('adds a budget with a dialog and keeps focus inside until it closes', async ({
+    app,
+    backend,
+  }) => {
+    await app.budgets.open();
+
+    await tabUntil(app, (name) => name === 'New budget');
+    await app.shell.press('Enter');
+    await expect.poll(() => app.budgets.form()).not.toBeNull();
+
+    // Focus moves into the dialog and wraps inside it instead of leaking behind.
+    await expect.poll(() => app.shell.focusInDialog()).toBe(true);
+    const firstFocused = await app.shell.focused();
+    expect(firstFocused).not.toBe('');
+    for (let step = 0; step < 4; step++) {
+      await app.shell.press('Shift+Tab');
+      expect(await app.shell.focusInDialog()).toBe(true);
+      expect(await app.shell.focused()).not.toBe('New budget');
+    }
+
+    // Pressing Escape closes the dialog and returns focus to its opener.
+    await app.shell.press('Escape');
+    await expect.poll(() => app.budgets.form()).toBeNull();
+    await expect.poll(() => app.shell.focused()).toBe('New budget');
+
+    // Reopen and submit a new budget entirely by keyboard.
+    await app.shell.press('Enter');
+    await expect.poll(() => app.budgets.form()).not.toBeNull();
+    await expect.poll(() => app.shell.focusInDialog()).toBe(true);
+
+    await tabUntil(app, (name) => name === 'Name');
+    await app.shell.type('Keyboard books');
+    await tabUntil(app, (name) => name.startsWith('Amount'));
+    await app.shell.type('350');
+    await tabUntil(app, (name) => name === 'Shopping');
+    await app.shell.press('Space');
+    await tabUntil(app, (name) => name === 'Create budget');
+    await app.shell.press('Enter');
+
+    await expect.poll(() => app.budgets.form()).toBeNull();
+    await expect.poll(() => app.shell.focused()).toBe('New budget');
+    await expect
+      .poll(async () => (await app.budgets.rows()).map((row) => row.name))
+      .toContain('Keyboard books');
+    const { budgets } = await backend.get<{ budgets: { name: string; amount: number }[] }>(
+      '/budgets',
+    );
+    expect(budgets).toContainEqual(
+      expect.objectContaining({ name: 'Keyboard books', amount: 350 }),
+    );
+  });
+});
+
+for (const { platform, modifier } of [
+  { platform: 'darwin' as const, modifier: 'Meta' },
+  { platform: 'win32' as const, modifier: 'Control' },
+]) {
+  test.describe(`desktop shortcuts on ${platform}`, () => {
+    test.use({ desktop: { platform } });
+
+    test('switch primary views, search Activity, open Settings and stay quiet in inputs and dialogs', async ({
+      app,
+      page,
+    }) => {
+      await app.home.open();
+
+      await app.shell.press(`${modifier}+2`);
+      await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+      await expect.poll(() => app.shell.busy()).toBe(false);
+
+      // Find focuses search, and typing there does not trigger view shortcuts.
+      await app.shell.press(`${modifier}+f`);
+      await expect.poll(() => app.shell.focused()).toMatch(/^Search all activity/);
+      await app.shell.type(books.description);
+      await expect.poll(async () => (await app.activity.rows()).length).toBe(1);
+      await app.shell.press(`${modifier}+1`);
+      expect(await app.shell.currentDestination()).toBe('activity');
+      await app.shell.press('Escape');
+      await expect.poll(() => app.shell.focused()).toMatch(/^Search all activity/);
+      await expect.poll(() => app.activity.month()).toBe(THIS_MONTH);
+
+      // Leave the input so global shortcuts apply again.
+      await app.shell.press('Tab');
+      await app.shell.press(`${modifier}+3`);
+      await expect.poll(() => app.shell.currentDestination()).toBe('explore');
+      await app.shell.press(`${modifier}+4`);
+      await expect.poll(() => app.shell.currentDestination()).toBe('advisor');
+      await app.shell.press(`${modifier}+1`);
+      await expect.poll(() => app.shell.currentDestination()).toBe('home');
+
+      // An open dialog blocks view shortcuts.
+      await app.budgets.open();
+      await app.budgets.startNew();
+      await expect.poll(() => app.budgets.form()).not.toBeNull();
+      await app.shell.press(`${modifier}+1`);
+      expect(await app.shell.currentDestination()).toBe('budgets');
+      await app.shell.press('Escape');
+
+      // The desktop menu Settings command (Cmd/Ctrl+,) opens Settings.
+      await sendDesktopCommand(page, 'settings');
+      await expect.poll(() => app.shell.currentDestination()).toBe('settings');
+    });
+  });
+}
+
+test.describe('theme and language persistence', () => {
+  test('choices survive a restart, and system follows the OS scheme and locale', async ({
+    app,
+    backend,
+    browser,
+    page,
+    ui,
+  }) => {
+    await app.settings.open();
+    await app.settings.setLanguage('he');
+    await app.settings.setAppearance('dark');
+    await app.settings.save();
+    await expect.poll(() => app.settings.saveState()).toBe('saved');
+
+    // A fresh window has no localStorage (as on a new desktop launch port) and reads saved choices.
+    const restarted = await browser.newPage();
+    try {
+      const next = uis[ui].create(restarted, backend.origin);
+      await next.shell.visit('/');
+      await expect.poll(() => next.shell.direction()).toBe('rtl');
+      await expect.poll(() => next.shell.theme()).toBe('dark');
+    } finally {
+      await restarted.close();
+    }
+
+    // Switching appearance to system follows live OS theme changes.
+    await app.settings.setAppearance('system');
+    await app.settings.setLanguage('system');
+    await app.settings.save();
+    await expect.poll(() => app.settings.saveState()).toBe('saved');
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => app.shell.theme()).toBe('dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(() => app.shell.theme()).toBe('light');
+
+    // A restarted window with system preferences follows the OS scheme and locale.
+    const hebrewDark = await browser.newContext({ locale: 'he-IL', colorScheme: 'dark' });
+    try {
+      const fresh = await hebrewDark.newPage();
+      const next = uis[ui].create(fresh, backend.origin);
+      await next.shell.visit('/');
+      await expect.poll(() => next.shell.direction()).toBe('rtl');
+      await expect.poll(() => next.shell.theme()).toBe('dark');
+
+      await fresh.emulateMedia({ colorScheme: 'light' });
+      await expect.poll(() => next.shell.theme()).toBe('light');
+    } finally {
+      await hebrewDark.close();
+    }
+  });
+});
+
+test.describe('losing the server', () => {
+  test('reports the outage and recovers once the server returns', async ({ app, network }) => {
+    await app.home.open();
+    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+
+    const reconnect = await network.disconnect();
+    await app.shell.goTo('budgets');
+    await expect.poll(() => app.budgets.failedToLoad()).toBe(true);
+
+    await reconnect();
+    await app.budgets.retryLoading();
+    await expect.poll(() => app.budgets.failedToLoad()).toBe(false);
+    await expect.poll(async () => (await app.budgets.rows()).length).toBeGreaterThan(0);
+
+    // Also recovers on Home when the server drops during navigation back.
+    const disconnectAgain = await network.disconnect();
+    await app.shell.goTo('home');
+    await expect.poll(() => app.home.failedToLoad()).toBe(true);
+
+    await disconnectAgain();
+    await app.home.retryLoading();
+    await expect.poll(() => app.home.failedToLoad()).toBe(false);
+    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+  });
+});
+
+/** Presses Tab until the focused control's accessible name matches, bounded to avoid spinning. */
+async function tabUntil(app: App, matches: (name: string) => boolean, limit = 80) {
+  for (let step = 0; step < limit; step++) {
+    if (matches(await app.shell.focused())) return;
+    await app.shell.press('Tab');
+  }
+  throw new Error(
+    `Did not reach target control within ${limit} Tabs (at "${await app.shell.focused()}")`,
+  );
+}

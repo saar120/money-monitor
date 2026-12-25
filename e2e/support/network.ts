@@ -9,6 +9,8 @@ export interface Network {
   loseNextResponse(method: string, path: RegExp): Promise<void>;
   /** The server answers the next matching request with this error. */
   failNextRequest(method: string, path: RegExp, status: number): Promise<void>;
+  /** Cuts off every request to the server until the returned function restores it. */
+  disconnect(): Promise<() => Promise<void>>;
 }
 
 export function controlNetwork(page: Page, guard: PageGuard): Network {
@@ -35,6 +37,12 @@ export function controlNetwork(page: Page, guard: PageGuard): Network {
       await once(method, path, (route) =>
         route.fulfill({ status, json: { error: 'Something went wrong', code: 'test_failure' } }),
       );
+    },
+    async disconnect() {
+      const api = (url: URL) => url.pathname.startsWith('/api/');
+      const block = (route: Route) => route.abort('connectionrefused');
+      await page.route(api, block);
+      return () => page.unroute(api, block);
     },
   };
 }
