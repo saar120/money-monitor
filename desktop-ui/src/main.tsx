@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { ApiError } from './api/errors';
 import { queryClient } from './api/query-client';
 import { Direction } from './app/Direction';
+import { preloadPages } from './app/preload-pages';
 import { router } from './app/router';
 import { reportSaveErrors } from './app/save-errors';
 import { applyLanguage } from './i18n/language';
@@ -15,6 +16,7 @@ import { Toaster } from './ui/Toaster';
 applyLanguage();
 watchAppearance();
 reportSaveErrors();
+preloadPages();
 
 createRoot(document.getElementById('root')!, {
   onCaughtError(error) {

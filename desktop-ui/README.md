@@ -52,6 +52,8 @@ ESLint enforces the last column. `@/` is `src`, `@shared/` is the code shared wi
 
 **Native feel.** Ask `platform/` for anything that differs between Mac, Windows and a browser, and never test for a system elsewhere. Labels cannot be selected; values that people copy have `select-text`. The strip at the top of a `Page` drags the window.
 
+**Speed** has budgets: run `npm run perf` before and after work on a page, and add each new page to `e2e/perf/pages.ts` (see [e2e/README.md](../e2e/README.md#speed)). Page code loads by itself while the app is idle. Two costs we measured and avoid: a whole-page view transition delays every page change and swallows clicks until it ends (47 to 314 ms), so animate the part that moves instead; and a Base UI select in every row of a long list costs a third of the first drawing.
+
 **The security policy** allows no remote files, no inline scripts and no `eval`. Use `zod/mini`, bundle every font and logo, and never fetch a merchant's logo: it would reveal where the person shops.
 
 **No `useMemo` or `useCallback`:** React Compiler does this work. `memo` is only for the rows of long lists, which the compiler renders as one block.
