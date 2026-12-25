@@ -63,6 +63,18 @@ describe('recurring payment discovery', () => {
     ]);
   });
 
+  it('stays quick for a merchant charged every day, because the server waits for it', () => {
+    const rows = Array.from({ length: 730 }, (_, day) => ({
+      ...base,
+      date: new Date(Date.UTC(2024, 8, 27 + day)).toISOString().slice(0, 10),
+      amount: -(5 + (day % 7)),
+    }));
+    const started = performance.now();
+    discoverRecurringPayments(rows, today);
+    // About 20 ms. Comparing every charge with every other one took almost four seconds.
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it('dates past and expected charges for the calendar without losing the 31st', () => {
     const rows = ['2026-07-31', '2026-08-31', '2026-09-30'].map((date) => ({ ...base, date }));
     const charges = discoverRecurringPayments(rows, '2026-10-01').suggestions[0].charges;

@@ -59,8 +59,8 @@ const classificationCache = new Map<string, Judgment>();
 const classificationInFlight = new Map<string, Promise<void>>();
 let classificationRetryAfter = 0;
 let failedApiKey = '';
-const daysBetween = (a: string, b: string) =>
-  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY);
+const daysBetween = (a: string, b: string) => dayNumber(b) - dayNumber(a);
 
 function addMonths(date: string, months: number): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -179,7 +179,22 @@ function amountProfile(entries: readonly RecurringTransaction[]) {
   return null;
 }
 
+/** `group` is sorted by date. A shop visited daily has hundreds of rows, each a possible start. */
 function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMatch | null {
+  const days = group.map((row) => dayNumber(row.date));
+  const amounts = group.map((row) => Math.abs(row.amount));
+  /** Positions of the rows at most `tolerance` days from `day`, as `[from, to)`. */
+  const near = (day: number, tolerance: number): [from: number, to: number] => {
+    let from = 0;
+    for (let high = days.length; from < high;) {
+      const middle = (from + high) >> 1;
+      if (days[middle] < day - tolerance) from = middle + 1;
+      else high = middle;
+    }
+    let to = from;
+    while (to < days.length && days[to] <= day + tolerance) to++;
+    return [from, to];
+  };
   const patterns: Array<{
     frequency: RecurringFrequency;
     monthlyFactor: number;
@@ -200,6 +215,18 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
   ];
   let best: PatternMatch | null = null;
   for (const pattern of patterns) {
+    // Many starts pass through the same dates.
+    const expectedDays = new Map<string, [expected: number, following: number]>();
+    const expectedAfter = (date: string, cycles: number) => {
+      const key = `${date}|${cycles}`;
+      let result = expectedDays.get(key);
+      if (!result) {
+        const expected = pattern.advance(date, cycles);
+        result = [dayNumber(expected), dayNumber(pattern.advance(expected, 1))];
+        expectedDays.set(key, result);
+      }
+      return result;
+    };
     for (let start = 0; start < group.length - 1; start++) {
       const entries = [group[start]];
       let scan = start + 1;
@@ -207,32 +234,24 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
       while (scan < group.length) {
         const last = entries.at(-1)!.date;
         const findMatch = (cycles: number) => {
-          const expected = pattern.advance(last, cycles);
-          const following = pattern.advance(expected, 1);
-          const followingCharges = group.filter(
-            (row) => Math.abs(daysBetween(following, row.date)) <= pattern.tolerance,
-          );
+          const [expected, following] = expectedAfter(last, cycles);
+          const [from, to] = near(expected, pattern.tolerance);
+          const followingAmounts = amounts.slice(...near(following, pattern.tolerance));
           const averageAmount =
             entries.reduce((sum, row) => sum + Math.abs(row.amount), 0) / entries.length;
           let match = -1;
           let bestScore = Infinity;
           let bestAmountDifference = Infinity;
-          for (let index = scan; index < group.length; index++) {
-            const dayDifference = Math.abs(daysBetween(expected, group[index].date));
-            if (dayDifference > pattern.tolerance) continue;
+          for (let index = Math.max(scan, from); index < to; index++) {
+            const dayDifference = Math.abs(days[index] - expected);
             // Prefer the regular charge when a merchant also makes an extra sale nearby.
-            const amountDifference =
-              Math.abs(Math.abs(group[index].amount) - averageAmount) / averageAmount;
-            const nextAmountDifference = followingCharges.length
+            const amountDifference = Math.abs(amounts[index] - averageAmount) / averageAmount;
+            const nextAmountDifference = followingAmounts.length
               ? Math.min(
-                  ...followingCharges.map(
-                    (row) =>
-                      Math.abs(Math.abs(group[index].amount) - Math.abs(row.amount)) /
-                      Math.abs(row.amount),
-                  ),
+                  ...followingAmounts.map((amount) => Math.abs(amounts[index] - amount) / amount),
                 )
               : 0;
-            const score = followingCharges.length
+            const score = followingAmounts.length
               ? dayDifference + Math.min(amountDifference, nextAmountDifference) * 10
               : dayDifference * 3 + amountDifference;
             if (
