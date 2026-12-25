@@ -36,7 +36,7 @@
     "postinstall": "patch-package",
     "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm exec --workspace dashboard -- vue-tsc -b --noEmit && npm run typecheck --workspace desktop-ui && tsc -p e2e && tsc -p electron/testing",
     "test:electron": "vitest run --config electron/mobile-access/vitest.config.ts",
-    "test:shell": "playwright test -c electron/testing",
+    "test:shell": "install-electron && playwright test -c electron/testing",
     "check": "node scripts/check.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
