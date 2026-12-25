@@ -88,13 +88,21 @@ export interface CashflowDetailData {
   surplus: number;
 }
 
-export type SummaryResponse =
-  | { groupBy: 'category' | 'spending-category'; summary: CategorySummaryItem[] }
-  | { groupBy: 'month' | 'spending-category-month'; summary: MonthSummaryItem[] }
-  | { groupBy: 'day'; summary: DaySummaryItem[] }
-  | { groupBy: 'account'; summary: AccountSummaryItem[] }
-  | { groupBy: 'expense-owner'; summary: ExpenseOwnerSummaryItem[] }
-  | { groupBy: 'cashflow'; summary: CashflowItem[] }
-  | { groupBy: 'cashflow-detail'; summary: CashflowDetailData };
+interface SummaryByGroup {
+  category: CategorySummaryItem[];
+  'spending-category': CategorySummaryItem[];
+  'spending-category-month': MonthSummaryItem[];
+  day: DaySummaryItem[];
+  month: MonthSummaryItem[];
+  account: AccountSummaryItem[];
+  'expense-owner': ExpenseOwnerSummaryItem[];
+  cashflow: CashflowItem[];
+  'cashflow-detail': CashflowDetailData;
+}
 
-export type SummaryResponseFor<G extends SummaryGroupBy> = Extract<SummaryResponse, { groupBy: G }>;
+export interface SummaryResponseFor<G extends SummaryGroupBy> {
+  groupBy: G;
+  summary: SummaryByGroup[G];
+}
+
+export type SummaryResponse = { [G in SummaryGroupBy]: SummaryResponseFor<G> }[SummaryGroupBy];

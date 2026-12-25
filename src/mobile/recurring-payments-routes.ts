@@ -26,6 +26,7 @@ const recurringPaymentSchema = z
     accountId: publicAccountId,
     merchantKey: z.string().min(1).max(160),
     accountName: z.string().min(1).max(80),
+    category: z.string().min(1).max(80).nullable().optional(),
     currencyCode: bootstrapCurrencyCodeSchema,
     usualAmount: money,
     monthlyCost: money,

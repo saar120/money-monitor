@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { RecurringCharge } from '../subscription-calendar.js';
+import type { OwnerType } from '../types.js';
 
 export type RecurringFrequency = 'monthly' | 'everyTwoMonths';
 export type RecurringDecision = 'include' | 'exclude' | 'auto';
@@ -10,6 +11,11 @@ export interface RecurringPayment {
   merchantKey: string;
   name: string;
   accountName: string;
+  /** Category of the latest charge. Absent from an older Mac. */
+  category?: string | null;
+  /** Whose the latest charge is. Not sent to the phone. */
+  expenseOwnerType?: OwnerType;
+  expenseOwnerMemberId?: number | null;
   currencyCode: string;
   usualAmount: number;
   monthlyCost: number;

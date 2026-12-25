@@ -57,7 +57,10 @@ describe('recurring payment discovery', () => {
     expect(original.suggestions).toMatchObject([
       { name: 'Corner Cafe', frequency: 'monthly', occurrences: 3, nextExpectedDate: '2026-10-06' },
     ]);
-    expect(changed).toEqual(original);
+    expect(changed.payments).toEqual([]);
+    expect(changed.suggestions).toEqual([
+      { ...original.suggestions[0], category: 'subscriptions' },
+    ]);
   });
 
   it('dates past and expected charges for the calendar without losing the 31st', () => {

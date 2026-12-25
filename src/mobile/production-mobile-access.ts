@@ -46,7 +46,11 @@ import {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function projectRecurringPayment(
-  payment: RecurringPaymentsResult['payments'][number],
+  {
+    expenseOwnerType: _ownerType,
+    expenseOwnerMemberId: _ownerMemberId,
+    ...payment
+  }: RecurringPaymentsResult['payments'][number],
   publicId: MobilePublicIdProjector,
 ) {
   return {

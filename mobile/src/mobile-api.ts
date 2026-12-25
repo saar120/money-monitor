@@ -57,6 +57,8 @@ export type RecurringPayment = {
   merchantKey: string;
   name: string;
   accountName: string;
+  /** Absent when the paired Mac is older. */
+  category?: string;
   currencyCode: string;
   usualAmount: number;
   monthlyCost: number;
@@ -738,6 +740,7 @@ function parseRecurringPayment(raw: unknown): RecurringPayment {
     merchantKey: text(payment.merchantKey, 'merchant key'),
     name: text(payment.name, 'payment name'),
     accountName: text(payment.accountName, 'account name'),
+    category: typeof payment.category === 'string' ? payment.category : undefined,
     currencyCode: text(payment.currencyCode, 'currency'),
     usualAmount: nonnegativeNumber(payment.usualAmount, 'usual amount'),
     monthlyCost: nonnegativeNumber(payment.monthlyCost, 'monthly cost'),

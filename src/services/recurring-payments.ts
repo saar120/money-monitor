@@ -7,6 +7,7 @@ import { evaluateTypeSafe, type TypeSafeQuestion } from '../ai/typesafe/client.j
 import { config } from '../config.js';
 import * as schema from '../db/schema.js';
 import { shiftMonth } from '../shared/subscription-calendar.js';
+import type { OwnerType } from '../shared/types.js';
 import {
   recurringDecisionCommandSchema,
   type RecurringFrequency,
@@ -32,6 +33,8 @@ export interface RecurringTransaction {
   amount: number;
   currencyCode: string;
   category?: string | null;
+  expenseOwnerType?: OwnerType;
+  expenseOwnerMemberId?: number | null;
   type?: string;
   installmentTotal: number | null;
 }
@@ -345,6 +348,9 @@ export function discoverRecurringPayments(
       merchantKey: key.split('\0')[2],
       name: merchantName(entries.at(-1)!.description),
       accountName: entries.at(-1)!.accountName,
+      category: entries.at(-1)!.category || null,
+      expenseOwnerType: entries.at(-1)!.expenseOwnerType,
+      expenseOwnerMemberId: entries.at(-1)!.expenseOwnerMemberId,
       currencyCode: entries.at(-1)!.currencyCode,
       usualAmount,
       monthlyCost,
@@ -560,6 +566,9 @@ function loadRecurringRows(
       description: schema.transactions.description,
       amount: schema.transactions.chargedAmount,
       currencyCode: schema.transactions.chargedCurrency,
+      category: schema.transactions.category,
+      expenseOwnerType: schema.transactions.expenseOwnerType,
+      expenseOwnerMemberId: schema.transactions.expenseOwnerMemberId,
       type: schema.transactions.type,
       installmentTotal: schema.transactions.installmentTotal,
     })
