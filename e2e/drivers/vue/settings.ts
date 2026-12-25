@@ -226,7 +226,10 @@ export function vueSettings(page: Page, shell: ShellDriver): SettingsDriver {
       // The switch follows only after the page was loaded again.
       if ((await demoSwitch.getAttribute('aria-checked')) !== String(on)) await demoSwitch.click();
     },
-    leaveSampleData: () => page.locator('.demo-banner button').click(),
+    async leaveSampleData() {
+      // The page loads again; a blank page has no banner either, so wait for the load itself.
+      await Promise.all([page.waitForEvent('load'), page.locator('.demo-banner button').click()]);
+    },
 
     async updates() {
       const text = clean((await updates.locator('p.text-\\[12px\\]').allInnerTexts()).join());
