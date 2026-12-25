@@ -340,7 +340,7 @@ describe('sync connection', () => {
     stop();
   });
 
-  it('keeps a hydration snapshot when an ignored progress event arrives mid-fetch', async () => {
+  it('reads the running sync again when an event overtakes the snapshot', async () => {
     const encoder = new TextEncoder();
     let emit!: (event: object) => void;
     const sse = new ReadableStream<Uint8Array>({
@@ -348,8 +348,14 @@ describe('sync connection', () => {
         emit = (event) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       },
     });
-    const snapshot = Promise.withResolvers<ScrapeSessionsResponse>();
-    vi.mocked(http.get).mockReturnValueOnce(snapshot.promise);
+    const challenge = {
+      accountId: 2,
+      challengeId: '7f1f9c8e-3a53-4f0e-9d5a-0d3d5c1f2b11',
+      sessionId: 77,
+      message: 'Enter the code',
+    };
+    const overtaken = Promise.withResolvers<ScrapeSessionsResponse>();
+    vi.mocked(http.get).mockReset().mockReturnValueOnce(overtaken.promise);
     vi.mocked(send)
       .mockResolvedValueOnce(new Response(sse))
       .mockReturnValue(new Promise(() => {}));
@@ -358,11 +364,14 @@ describe('sync connection', () => {
     emit({ type: 'connected' });
     await vi.waitFor(() => expect(http.get).toHaveBeenCalledTimes(1));
 
-    // Arrives before hydration completes, while state.active is still null.
-    emit({ type: 'account-scrape-started', sessionId: 77, accountId: 2 });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    snapshot.resolve({
+    // The session is not known yet, so the state alone cannot tell that a sync is running.
+    emit({ type: 'otp-required', ...challenge });
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryData<SyncState>(syncQueries.live().queryKey)?.otpChallenge,
+      ).not.toBeNull(),
+    );
+    vi.mocked(http.get).mockResolvedValueOnce({
       sessions: [],
       activeSessions: [
         {
@@ -378,13 +387,19 @@ describe('sync connection', () => {
           logs: [],
         },
       ],
+      challenges: { otp: [challenge], manual: [] },
+    });
+    overtaken.resolve({
+      sessions: [],
+      activeSessions: [],
       challenges: { otp: [], manual: [] },
     });
 
     await vi.waitFor(() => expect(isSyncActive()).toBe(true));
-    expect(
-      queryClient.getQueryData<SyncState>(syncQueries.live().queryKey)?.active?.sessionId,
-    ).toBe(77);
+    expect(queryClient.getQueryData<SyncState>(syncQueries.live().queryKey)?.active).toMatchObject({
+      sessionId: 77,
+      accounts: { 2: { status: 'waiting-otp' } },
+    });
     stop();
   });
 

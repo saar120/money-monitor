@@ -132,7 +132,7 @@ export function TransactionDetails({ id, onClose }: { id: number; onClose: () =>
         <Fact label={text.description}>{transaction.description}</Fact>
       </dl>
 
-      <SaveStatus saving={edits.has(id)} />
+      <SaveStatus edit={edits.get(id)} />
     </div>
   );
 }
@@ -149,11 +149,20 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Says so once an edit made here reached the server. Failures show above the list. */
-function SaveStatus({ saving }: { saving: boolean }) {
+function SaveStatus({ edit }: { edit: { failure: unknown } | undefined }) {
   const text = useText(activityTexts);
-  const [state, setState] = useState<'untouched' | 'saving' | 'saved'>('untouched');
-  if (saving && state !== 'saving') setState('saving');
-  if (!saving && state === 'saving') setState('saved');
+  const [state, setState] = useState<'untouched' | 'saving' | 'failed' | 'saved'>('untouched');
+  // An edit that goes away after it failed was discarded, not saved.
+  const next = edit
+    ? edit.failure
+      ? 'failed'
+      : 'saving'
+    : state === 'saving'
+      ? 'saved'
+      : state === 'failed'
+        ? 'untouched'
+        : state;
+  if (next !== state) setState(next);
   return (
     <p role="status" className="h-5 text-muted">
       {state === 'saved' && text.saved}

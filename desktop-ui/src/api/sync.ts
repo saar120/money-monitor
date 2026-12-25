@@ -545,13 +545,18 @@ function refreshSyncedData(): Promise<void> {
 }
 
 async function hydrateCurrentState(signal: AbortSignal): Promise<void> {
-  const sequenceBefore = eventSequence;
   try {
-    const snapshot = await http.get<ScrapeSessionsResponse>('/scrape/sessions', {
-      query: { limit: 1 },
-      signal,
-    });
-    if (signal.aborted || eventSequence !== sequenceBefore) return;
+    let snapshot: ScrapeSessionsResponse;
+    let sequenceBefore: number;
+    // Events that arrive meanwhile may be newer than the snapshot, so read it again.
+    do {
+      sequenceBefore = eventSequence;
+      snapshot = await http.get<ScrapeSessionsResponse>('/scrape/sessions', {
+        query: { limit: 1 },
+        signal,
+      });
+      if (signal.aborted) return;
+    } while (eventSequence !== sequenceBefore);
     const wasActive = isSyncActive();
     dispatch({ type: 'hydrated', snapshot });
     // The sync finished while we were disconnected, so its completion event never arrived.
