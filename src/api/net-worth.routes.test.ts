@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { createTestServer, authHeaders, type TestServer } from '../__tests__/helpers/server.js';
+import { accountBalanceHistory } from '../db/schema.js';
 import { insertAccount, insertLiability } from '../__tests__/helpers/fixtures.js';
 
 let testDb: TestDb;
@@ -109,6 +110,61 @@ describe('net-worth routes', () => {
         headers: authHeaders(),
       });
       expect(tooManyPoints.statusCode).toBe(400);
+    });
+  });
+
+  // ── GET /api/net-worth/changes ──
+
+  describe('GET /api/net-worth/changes', () => {
+    it('returns itemized changes and validates query bounds', async () => {
+      const bank = insertAccount(testDb.db, {
+        displayName: 'Checking',
+        accountType: 'bank',
+        isActive: true,
+      });
+      testDb.db
+        .insert(accountBalanceHistory)
+        .values([
+          { accountId: bank.id, date: '2026-01-01', balance: 1000 },
+          { accountId: bank.id, date: '2026-03-01', balance: 1750.25 },
+        ])
+        .run();
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/api/net-worth/changes?from=2026-01-01&to=2026-03-01',
+        headers: authHeaders(),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body)).toEqual({
+        from: '2026-01-01',
+        to: '2026-03-01',
+        total: 750.25,
+        items: [
+          {
+            kind: 'account',
+            id: bank.id,
+            name: 'Checking',
+            type: 'bank',
+            change: 750.25,
+            added: false,
+          },
+        ],
+      });
+
+      const missingFrom = await server.inject({
+        method: 'GET',
+        url: '/api/net-worth/changes?to=2026-03-01',
+        headers: authHeaders(),
+      });
+      expect(missingFrom.statusCode).toBe(400);
+
+      const reversed = await server.inject({
+        method: 'GET',
+        url: '/api/net-worth/changes?from=2026-03-01&to=2026-01-01',
+        headers: authHeaders(),
+      });
+      expect(reversed.statusCode).toBe(400);
     });
   });
 });

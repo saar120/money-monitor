@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
+import { accountBalanceHistory, assetSnapshots } from '../db/schema.js';
 import {
   insertAccount,
   insertLiability,
@@ -32,7 +33,7 @@ vi.mock('./exchange-rates.js', async (importOriginal) => {
   };
 });
 
-const { getNetWorth, getNetWorthHistory } = await import('./net-worth.js');
+const { getNetWorth, getNetWorthChanges, getNetWorthHistory } = await import('./net-worth.js');
 
 describe('net-worth service', () => {
   beforeEach(() => {
@@ -244,6 +245,192 @@ describe('net-worth service', () => {
       const result = await getNetWorth();
       expect(result.assetsTotal).toBe(1150000);
       expect(result.total).toBe(1150000);
+    });
+  });
+
+  // ── getNetWorthChanges ──
+
+  describe('getNetWorthChanges', () => {
+    it('computes deltas, marks items without pre-from history as added, and handles stretch edges', async () => {
+      const existingBank = insertAccount(testDb.db, {
+        displayName: 'Checking',
+        accountType: 'bank',
+        isActive: true,
+      });
+      const addedBank = insertAccount(testDb.db, {
+        displayName: 'New Savings',
+        accountType: 'bank',
+        isActive: true,
+      });
+      const futureBank = insertAccount(testDb.db, {
+        displayName: 'Future Bank',
+        accountType: 'bank',
+        isActive: true,
+      });
+      const inactiveBank = insertAccount(testDb.db, {
+        displayName: 'Closed Bank',
+        accountType: 'bank',
+        isActive: false,
+      });
+      const card = insertAccount(testDb.db, {
+        displayName: 'Card',
+        accountType: 'credit_card',
+        companyId: 'max',
+        isActive: true,
+      });
+
+      testDb.db
+        .insert(accountBalanceHistory)
+        .values([
+          { accountId: existingBank.id, date: '2026-01-01', balance: 10000.1 },
+          { accountId: existingBank.id, date: '2026-03-15', balance: 12500.35 },
+          { accountId: existingBank.id, date: '2026-05-01', balance: 99999 },
+          { accountId: addedBank.id, date: '2026-02-10', balance: 4000.05 },
+          { accountId: futureBank.id, date: '2026-04-02', balance: 3000 },
+          { accountId: inactiveBank.id, date: '2026-01-01', balance: 5000 },
+          { accountId: inactiveBank.id, date: '2026-03-01', balance: 9000 },
+          { accountId: card.id, date: '2026-02-01', balance: -2000 },
+        ])
+        .run();
+
+      const existingAsset = insertAsset(testDb.db, {
+        name: 'Brokerage',
+        type: 'brokerage',
+        isActive: true,
+      });
+      const addedAsset = insertAsset(testDb.db, {
+        name: 'New Fund',
+        type: 'fund',
+        isActive: true,
+      });
+      const futureAsset = insertAsset(testDb.db, {
+        name: 'After Stretch Asset',
+        type: 'pension',
+        isActive: true,
+      });
+      const hiddenAsset = insertAsset(testDb.db, {
+        name: 'Hidden Asset',
+        type: 'brokerage',
+        isActive: false,
+      });
+
+      testDb.db
+        .insert(assetSnapshots)
+        .values([
+          { assetId: existingAsset.id, date: '2025-12-20', totalValueIls: 50000 },
+          { assetId: existingAsset.id, date: '2026-04-01', totalValueIls: 55250.55 },
+          // Added asset only has a snapshot inside the stretch — must NOT invent a flat past
+          { assetId: addedAsset.id, date: '2026-03-01', totalValueIls: 15000 },
+          // Future asset only has a snapshot after `to` — must be omitted
+          { assetId: futureAsset.id, date: '2026-04-02', totalValueIls: 20000 },
+          { assetId: hiddenAsset.id, date: '2026-01-01', totalValueIls: 10000 },
+          { assetId: hiddenAsset.id, date: '2026-03-01', totalValueIls: 25000 },
+        ])
+        .run();
+
+      // Liabilities: only active ones with from < startDate <= to appear
+      insertLiability(testDb.db, {
+        name: 'Started Before',
+        type: 'mortgage',
+        currency: 'ILS',
+        currentBalance: 100000,
+        startDate: '2025-12-31',
+      });
+      insertLiability(testDb.db, {
+        name: 'Started On From',
+        type: 'loan',
+        currency: 'ILS',
+        currentBalance: 50000,
+        startDate: '2026-01-01',
+      });
+      insertLiability(testDb.db, {
+        name: 'No Start Date',
+        type: 'loan',
+        currency: 'ILS',
+        currentBalance: 30000,
+        startDate: null,
+      });
+      const newLoan = insertLiability(testDb.db, {
+        name: 'USD Car Loan',
+        type: 'loan',
+        currency: 'USD',
+        currentBalance: 1000,
+        startDate: '2026-04-01', // on `to` edge: inside (from, to]
+      });
+      insertLiability(testDb.db, {
+        name: 'Future Loan',
+        type: 'loan',
+        currency: 'ILS',
+        currentBalance: 20000,
+        startDate: '2026-04-02',
+      });
+      insertLiability(testDb.db, {
+        name: 'Inactive Loan',
+        type: 'loan',
+        currency: 'ILS',
+        currentBalance: 10000,
+        startDate: '2026-02-01',
+        isActive: false,
+      });
+
+      const result = await getNetWorthChanges({ from: '2026-01-01', to: '2026-04-01' });
+      expect('error' in result).toBe(false);
+      if ('error' in result) return;
+
+      expect(result.from).toBe('2026-01-01');
+      expect(result.to).toBe('2026-04-01');
+      expect(result.items).toEqual([
+        {
+          kind: 'asset',
+          id: addedAsset.id,
+          name: 'New Fund',
+          type: 'fund',
+          change: 15000,
+          added: true,
+        },
+        {
+          kind: 'asset',
+          id: existingAsset.id,
+          name: 'Brokerage',
+          type: 'brokerage',
+          change: 5250.55,
+          added: false,
+        },
+        {
+          kind: 'account',
+          id: addedBank.id,
+          name: 'New Savings',
+          type: 'bank',
+          change: 4000.05,
+          added: true,
+        },
+        {
+          kind: 'liability',
+          id: newLoan.id,
+          name: 'USD Car Loan',
+          type: 'loan',
+          change: -3600,
+          added: true,
+        },
+        {
+          kind: 'account',
+          id: existingBank.id,
+          name: 'Checking',
+          type: 'bank',
+          change: 2500.25,
+          added: false,
+        },
+      ]);
+
+      const sumOfItems =
+        Math.round(result.items.reduce((sum, item) => sum + item.change, 0) * 100) / 100;
+      expect(result.total).toBe(sumOfItems);
+      expect(result.total).toBe(23150.85);
+    });
+
+    it('rejects from after to', async () => {
+      const result = await getNetWorthChanges({ from: '2026-04-01', to: '2026-01-01' });
+      expect('error' in result).toBe(true);
     });
   });
 });

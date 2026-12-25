@@ -436,7 +436,7 @@ export function seedDemoData(
           .values({
             accountId: accountIds[fixed.accountIdx],
             date: dateStr,
-            processedDate: dateStr,
+            processedDate: cardProcessedDate(txDate, fixed.accountIdx),
             originalAmount: fixed.amount,
             originalCurrency: 'ILS',
             chargedAmount: fixed.amount,
@@ -477,7 +477,7 @@ export function seedDemoData(
           .values({
             accountId: accountIds[template.accountIdx],
             date: dateStr,
-            processedDate: dateStr,
+            processedDate: cardProcessedDate(txDate, template.accountIdx),
             originalAmount: amount,
             originalCurrency: 'ILS',
             chargedAmount: amount,
@@ -496,12 +496,13 @@ export function seedDemoData(
       }
     }
 
-    const reviewDate = formatDate(daysAgo(2));
+    const reviewTxDate = daysAgo(2);
+    const reviewDate = formatDate(reviewTxDate);
     db.insert(schema.transactions)
       .values({
         accountId: accountIds[2],
         date: reviewDate,
-        processedDate: reviewDate,
+        processedDate: cardProcessedDate(reviewTxDate, 2),
         originalAmount: -219.9,
         originalCurrency: 'ILS',
         chargedAmount: -219.9,
@@ -685,6 +686,16 @@ export function seedDemoData(
 }
 
 // ─── Helpers ───
+
+function cardProcessedDate(txDate: Date, accountIdx: number): string {
+  if (accountIdx === 2) {
+    return formatDate(new Date(txDate.getFullYear(), txDate.getMonth() + 1, 2));
+  }
+  if (accountIdx === 3) {
+    return formatDate(new Date(txDate.getFullYear(), txDate.getMonth() + 1, 10));
+  }
+  return formatDate(txDate);
+}
 
 function formatDate(d: Date): string {
   const year = d.getFullYear();

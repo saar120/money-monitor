@@ -5,29 +5,62 @@ import { accounts, members, transactions, scrapeLogs } from '../db/schema.js';
 import { setCredentials, deleteCredentials } from '../scraper/credential-store.js';
 import { randomUUID } from 'node:crypto';
 import {
+  accountBalanceHistoryQuerySchema,
   createAccountSchema,
   updateAccountSchema,
   type Account,
+  type AccountBalanceHistoryResponse,
+  type AccountNextCharge,
   type AccountResponse,
   type AccountsResponse,
   type DeleteAccountResponse,
 } from '../shared/api/accounts.js';
 import type { ErrorBody } from '../shared/api/common.js';
-import { parseIntParam, validateBody } from './helpers.js';
+import { parseIntParam, sendServiceError, validateBody, validateQuery } from './helpers.js';
 import { getAccountType } from '../shared/types.js';
 import type { Account as AccountRow, CompanyId } from '../shared/types.js';
 import { MANUAL_LOGIN_COMPANIES } from '../scraper/scraper.service.js';
 import { getDefaultMemberId } from '../services/members.js';
 import { applyOwnership } from '../services/ownership.js';
+import { getAccountBalanceHistory, getNextChargesByAccount } from '../services/accounts.js';
 
-function stripCredentialsRef({ credentialsRef: _, ...safe }: AccountRow): Account {
-  return safe;
+function toAccountResponse(
+  { credentialsRef: _, ...safe }: AccountRow,
+  nextCharge: AccountNextCharge | null,
+): Account {
+  return { ...safe, nextCharge };
 }
 
 export async function accountsRoutes(app: FastifyInstance) {
   app.get<{ Reply: AccountsResponse }>('/api/accounts', async (_request, reply) => {
     const rows = db.select().from(accounts).all();
-    return reply.send({ accounts: rows.map(stripCredentialsRef) });
+    const nextCharges = getNextChargesByAccount();
+    return reply.send({
+      accounts: rows.map((row) =>
+        toAccountResponse(
+          row,
+          row.accountType === 'credit_card' ? (nextCharges.get(row.id) ?? null) : null,
+        ),
+      ),
+    });
+  });
+
+  app.get<{
+    Params: { id: string };
+    Querystring: Record<string, string>;
+    Reply: { 200: AccountBalanceHistoryResponse; '4xx': ErrorBody };
+  }>('/api/accounts/:id/balance-history', async (request, reply) => {
+    const id = parseIntParam(request.params.id, 'account ID', reply);
+    if (id === null) return;
+    const query = validateQuery(accountBalanceHistoryQuerySchema, request.query, reply);
+    if (!query) return;
+
+    const result = getAccountBalanceHistory(id, query);
+    if (!result.ok) {
+      sendServiceError(reply, result);
+      return;
+    }
+    return result.data;
   });
 
   app.post<{ Reply: { 201: AccountResponse; '4xx': ErrorBody } }>(
@@ -67,7 +100,7 @@ export async function accountsRoutes(app: FastifyInstance) {
         .returning()
         .get();
 
-      return reply.status(201).send({ account: stripCredentialsRef(result) });
+      return reply.status(201).send({ account: toAccountResponse(result, null) });
     },
   );
 
@@ -123,7 +156,11 @@ export async function accountsRoutes(app: FastifyInstance) {
 
     const updated = db.select().from(accounts).where(eq(accounts.id, id)).get();
     if (!updated) return reply.status(404).send({ error: 'Account not found' });
-    return { account: stripCredentialsRef(updated) };
+    const nextCharge =
+      updated.accountType === 'credit_card'
+        ? (getNextChargesByAccount(undefined, id).get(id) ?? null)
+        : null;
+    return { account: toAccountResponse(updated, nextCharge) };
   });
 
   app.delete<{

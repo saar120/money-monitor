@@ -1,5 +1,9 @@
 import type {
   Account,
+  AccountBalanceHistoryQuery,
+  AccountBalanceHistoryResponse,
+  AccountBalancePoint,
+  AccountNextCharge,
   AccountResponse,
   AccountsResponse,
   CreateAccountInput,
@@ -9,7 +13,15 @@ import type {
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type { Account, CreateAccountInput, UpdateAccountInput };
+export type {
+  Account,
+  AccountBalanceHistoryQuery,
+  AccountBalanceHistoryResponse,
+  AccountBalancePoint,
+  AccountNextCharge,
+  CreateAccountInput,
+  UpdateAccountInput,
+};
 
 export const accountQueries = {
   all: () =>
@@ -17,6 +29,16 @@ export const accountQueries = {
       queryKey: ['accounts'],
       queryFn: ({ signal }) => http.get<AccountsResponse>('/accounts', { signal }),
       select: ({ accounts }) => accounts,
+    }),
+
+  balanceHistory: (id: number, query: AccountBalanceHistoryQuery = {}) =>
+    queryOptions({
+      queryKey: ['accounts', id, 'balance-history', query],
+      queryFn: ({ signal }) =>
+        http.get<AccountBalanceHistoryResponse>(`/accounts/${id}/balance-history`, {
+          query,
+          signal,
+        }),
     }),
 };
 

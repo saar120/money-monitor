@@ -5,17 +5,20 @@ import {
   createBudget,
   updateBudget,
   deleteBudget,
+  transferBudget,
   getBudgetProgress,
   getAllBudgetProgress,
 } from '../services/budgets.js';
 import {
   budgetProgressQuerySchema,
   createBudgetSchema,
+  transferBudgetSchema,
   updateBudgetSchema,
   type BudgetProgress,
   type BudgetProgressListResponse,
   type BudgetResponse,
   type BudgetsResponse,
+  type BudgetTransferResponse,
 } from '../shared/api/budgets.js';
 import type { DeletedResponse, ErrorBody } from '../shared/api/common.js';
 import { parseIntParam, validateBody, validateQuery, sendServiceError } from './helpers.js';
@@ -67,6 +70,22 @@ export async function budgetsRoutes(app: FastifyInstance) {
       if (!data) return;
       const { budget } = createBudget(data);
       return reply.status(201).send({ budget });
+    },
+  );
+
+  app.post<{ Reply: { 200: BudgetTransferResponse; '4xx': ErrorBody } }>(
+    '/api/budgets/transfer',
+    async (request, reply) => {
+      const data = validateBody(transferBudgetSchema, request.body, reply);
+      if (!data) return;
+      const result = transferBudget(data);
+      if (!result.ok) {
+        return reply.status(result.status).send({
+          error: result.error,
+          ...(result.current ? { current: result.current } : {}),
+        });
+      }
+      return { from: result.from, to: result.to };
     },
   );
 

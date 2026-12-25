@@ -9,6 +9,12 @@ export const netWorthHistoryQuerySchema = z.object({
 });
 export type NetWorthHistoryQuery = Partial<z.input<typeof netWorthHistoryQuerySchema>>;
 
+export const netWorthChangesQuerySchema = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+});
+export type NetWorthChangesQuery = z.input<typeof netWorthChangesQuerySchema>;
+
 export interface NetWorthBank {
   id: number;
   name: string;
@@ -63,4 +69,22 @@ export interface NetWorthHistoryPoint {
 
 export interface NetWorthHistory {
   series: NetWorthHistoryPoint[];
+}
+
+export type NetWorthChangeKind = 'account' | 'asset' | 'liability';
+
+export interface NetWorthChangeItem {
+  kind: NetWorthChangeKind;
+  id: number;
+  name: string;
+  type: string;
+  change: number;
+  added: boolean;
+}
+
+export interface NetWorthChanges {
+  from: string;
+  to: string;
+  total: number;
+  items: NetWorthChangeItem[];
 }

@@ -8,7 +8,9 @@ import type {
   BudgetProgressQuery,
   BudgetResponse,
   BudgetsResponse,
+  BudgetTransferResponse,
   CreateBudgetInput,
+  TransferBudgetInput,
   UpdateBudgetInput,
 } from '@shared/api/budgets';
 import type { DeletedResponse } from '@shared/api/common';
@@ -22,7 +24,9 @@ export type {
   BudgetPeriod,
   BudgetProgress,
   BudgetProgressQuery,
+  BudgetTransferResponse,
   CreateBudgetInput,
+  TransferBudgetInput,
   UpdateBudgetInput,
 };
 
@@ -63,5 +67,11 @@ export const updateBudget = mutationOptions({
 
 export const deleteBudget = mutationOptions({
   mutationFn: (id: number) => http.delete<DeletedResponse>(`/budgets/${id}`),
+  meta: { changes: ['budgets'] },
+});
+
+export const transferBudget = mutationOptions({
+  mutationFn: (body: TransferBudgetInput) =>
+    http.post<BudgetTransferResponse>('/budgets/transfer', body),
   meta: { changes: ['budgets'] },
 });

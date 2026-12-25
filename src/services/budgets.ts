@@ -1,7 +1,7 @@
 import { and, eq, gte, lte, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { budgets, transactions } from '../db/schema.js';
-import type { Budget, BudgetProgress } from '../shared/api/budgets.js';
+import type { Budget, BudgetProgress, TransferBudgetInput } from '../shared/api/budgets.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -101,6 +101,76 @@ export function deleteBudget(id: number) {
   if (!existing) return { ok: false as const, error: 'Budget not found', status: 404 };
   db.delete(budgets).where(eq(budgets.id, id)).run();
   return { ok: true as const };
+}
+
+type TransferBudgetResult =
+  | { ok: true; from: Budget; to: Budget }
+  | {
+      ok: false;
+      error: string;
+      status: 400 | 404 | 409;
+      current?: { from: Budget; to: Budget };
+    };
+
+export function transferBudget(data: TransferBudgetInput): TransferBudgetResult {
+  if (data.fromId === data.toId) {
+    return { ok: false, error: 'Cannot transfer within the same budget', status: 400 };
+  }
+
+  return db.transaction((tx) => {
+    const fromRow = tx.select().from(budgets).where(eq(budgets.id, data.fromId)).get();
+    const toRow = tx.select().from(budgets).where(eq(budgets.id, data.toId)).get();
+    if (!fromRow || !toRow) {
+      return { ok: false as const, error: 'Budget not found', status: 404 };
+    }
+    if (!fromRow.isActive || !toRow.isActive) {
+      return { ok: false as const, error: 'Both budgets must be active', status: 400 };
+    }
+    if (fromRow.period !== toRow.period) {
+      return { ok: false as const, error: 'Budgets must have the same period', status: 400 };
+    }
+
+    const fromMatches =
+      fromRow.amount === data.fromAmount || round2(fromRow.amount) === data.fromAmount;
+    const toMatches = toRow.amount === data.toAmount || round2(toRow.amount) === data.toAmount;
+    if (!fromMatches || !toMatches) {
+      return {
+        ok: false as const,
+        error: 'Budget limit has changed since it was loaded',
+        status: 409,
+        current: { from: toBudgetResponse(fromRow), to: toBudgetResponse(toRow) },
+      };
+    }
+
+    const nextFromAmount = round2(fromRow.amount - data.amount);
+    if (nextFromAmount <= 0) {
+      return {
+        ok: false as const,
+        error: 'Source budget limit must remain greater than zero',
+        status: 400,
+      };
+    }
+    const nextToAmount = round2(toRow.amount + data.amount);
+
+    const [updatedFrom] = tx
+      .update(budgets)
+      .set({ amount: nextFromAmount })
+      .where(eq(budgets.id, data.fromId))
+      .returning()
+      .all();
+    const [updatedTo] = tx
+      .update(budgets)
+      .set({ amount: nextToAmount })
+      .where(eq(budgets.id, data.toId))
+      .returning()
+      .all();
+
+    return {
+      ok: true as const,
+      from: toBudgetResponse(updatedFrom),
+      to: toBudgetResponse(updatedTo),
+    };
+  });
 }
 
 // ── Progress ──

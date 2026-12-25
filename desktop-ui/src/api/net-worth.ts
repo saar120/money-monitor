@@ -3,6 +3,10 @@ import type {
   NetWorthAsset,
   NetWorthAssetHolding,
   NetWorthBank,
+  NetWorthChangeItem,
+  NetWorthChangeKind,
+  NetWorthChanges,
+  NetWorthChangesQuery,
   NetWorthHistory,
   NetWorthHistoryPoint,
   NetWorthHistoryQuery,
@@ -16,6 +20,10 @@ export type {
   NetWorthAsset,
   NetWorthAssetHolding,
   NetWorthBank,
+  NetWorthChangeItem,
+  NetWorthChangeKind,
+  NetWorthChanges,
+  NetWorthChangesQuery,
   NetWorthHistory,
   NetWorthHistoryPoint,
   NetWorthHistoryQuery,
@@ -33,5 +41,11 @@ export const netWorthQueries = {
     queryOptions({
       queryKey: ['netWorth', 'history', query],
       queryFn: ({ signal }) => http.get<NetWorthHistory>('/net-worth/history', { query, signal }),
+    }),
+
+  changes: (query: NetWorthChangesQuery) =>
+    queryOptions({
+      queryKey: ['netWorth', 'changes', query],
+      queryFn: ({ signal }) => http.get<NetWorthChanges>('/net-worth/changes', { query, signal }),
     }),
 };

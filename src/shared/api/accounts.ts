@@ -2,8 +2,15 @@ import { z } from 'zod';
 import { COMPANY_IDS, type Account as AccountRow } from '../types.js';
 import type { DeletedResponse } from './common.js';
 
+export interface AccountNextCharge {
+  date: string;
+  amount: number;
+}
+
 /** Without the reference to its stored credentials, which never leaves the server. */
-export type Account = Omit<AccountRow, 'credentialsRef'>;
+export type Account = Omit<AccountRow, 'credentialsRef'> & {
+  nextCharge: AccountNextCharge | null;
+};
 
 export const createAccountSchema = z.object({
   companyId: z.enum(COMPANY_IDS),
@@ -37,4 +44,27 @@ export interface AccountResponse {
 
 export interface DeleteAccountResponse extends DeletedResponse {
   id: number;
+}
+
+const optionalIsoDate = z
+  .union([z.iso.date(), z.literal('')])
+  .transform((value) => (value === '' ? undefined : value));
+
+export const accountBalanceHistoryQuerySchema = z.object({
+  from: optionalIsoDate.optional(),
+  to: optionalIsoDate.optional(),
+});
+export type AccountBalanceHistoryQuery = {
+  from?: string;
+  to?: string;
+};
+
+export interface AccountBalancePoint {
+  date: string;
+  balance: number;
+}
+
+export interface AccountBalanceHistoryResponse {
+  before: AccountBalancePoint | null;
+  points: AccountBalancePoint[];
 }

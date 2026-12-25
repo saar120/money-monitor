@@ -10,8 +10,18 @@ import {
 } from '../db/schema.js';
 import { getExchangeRates, convertToIls } from './exchange-rates.js';
 import { computeHoldingValues } from './assets.js';
-import type { NetWorth, NetWorthHistory } from '../shared/api/net-worth.js';
+import type {
+  NetWorth,
+  NetWorthChangeItem,
+  NetWorthChanges,
+  NetWorthHistory,
+} from '../shared/api/net-worth.js';
 import { todayInIsrael } from '../shared/dates.js';
+
+function round2(n: number): number {
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
 
 // ── Date Points ──
 
@@ -293,4 +303,147 @@ export async function getNetWorthHistory(opts: {
   }
 
   return { series };
+}
+
+// ── Net Worth Changes ──
+
+export async function getNetWorthChanges(opts: {
+  from: string;
+  to: string;
+}): Promise<NetWorthChanges | { error: string }> {
+  const { from, to } = opts;
+  if (from > to) {
+    return { error: 'from must be on or before to' };
+  }
+
+  const bankAccounts = db
+    .select({
+      id: accounts.id,
+      displayName: accounts.displayName,
+      accountType: accounts.accountType,
+    })
+    .from(accounts)
+    .where(and(eq(accounts.accountType, 'bank'), eq(accounts.isActive, true)))
+    .all();
+
+  const activeAssets = db
+    .select({
+      id: assets.id,
+      name: assets.name,
+      type: assets.type,
+    })
+    .from(assets)
+    .where(eq(assets.isActive, true))
+    .all();
+
+  const liabilityRows = db.select().from(liabilities).where(eq(liabilities.isActive, true)).all();
+  const { rates } = await getExchangeRates();
+
+  const balanceRows = db
+    .select({
+      accountId: accountBalanceHistory.accountId,
+      date: accountBalanceHistory.date,
+      balance: accountBalanceHistory.balance,
+    })
+    .from(accountBalanceHistory)
+    .where(lte(accountBalanceHistory.date, to))
+    .orderBy(accountBalanceHistory.accountId, accountBalanceHistory.date)
+    .all();
+
+  const snapshotRows = db
+    .select({
+      assetId: assetSnapshots.assetId,
+      date: assetSnapshots.date,
+      totalValueIls: assetSnapshots.totalValueIls,
+    })
+    .from(assetSnapshots)
+    .where(lte(assetSnapshots.date, to))
+    .orderBy(assetSnapshots.assetId, assetSnapshots.date)
+    .all();
+
+  const balanceByAccount = new Map<number, { date: string; balance: number }[]>();
+  for (const row of balanceRows) {
+    let arr = balanceByAccount.get(row.accountId);
+    if (!arr) {
+      arr = [];
+      balanceByAccount.set(row.accountId, arr);
+    }
+    arr.push({ date: row.date, balance: row.balance });
+  }
+
+  const snapshotByAsset = new Map<number, { date: string; totalValueIls: number }[]>();
+  for (const row of snapshotRows) {
+    let arr = snapshotByAsset.get(row.assetId);
+    if (!arr) {
+      arr = [];
+      snapshotByAsset.set(row.assetId, arr);
+    }
+    arr.push({ date: row.date, totalValueIls: row.totalValueIls });
+  }
+
+  const items: NetWorthChangeItem[] = [];
+
+  for (const bank of bankAccounts) {
+    const entries = balanceByAccount.get(bank.id);
+    const entryTo = entries?.findLast((e) => e.date <= to);
+    if (!entryTo) continue;
+
+    const entryFrom = entries?.findLast((e) => e.date <= from);
+    const added = entryFrom === undefined;
+    const change = round2(added ? entryTo.balance : entryTo.balance - entryFrom.balance);
+
+    items.push({
+      kind: 'account',
+      id: bank.id,
+      name: bank.displayName,
+      type: bank.accountType,
+      change,
+      added,
+    });
+  }
+
+  for (const asset of activeAssets) {
+    const entries = snapshotByAsset.get(asset.id);
+    const entryTo = entries?.findLast((e) => e.date <= to);
+    if (!entryTo) continue;
+
+    const entryFrom = entries?.findLast((e) => e.date <= from);
+    const added = entryFrom === undefined;
+    const change = round2(
+      added ? entryTo.totalValueIls : entryTo.totalValueIls - entryFrom.totalValueIls,
+    );
+
+    items.push({
+      kind: 'asset',
+      id: asset.id,
+      name: asset.name,
+      type: asset.type,
+      change,
+      added,
+    });
+  }
+
+  for (const liability of liabilityRows) {
+    if (!liability.startDate || liability.startDate <= from || liability.startDate > to) {
+      continue;
+    }
+    const amountIls = convertToIls(liability.currentBalance, liability.currency, rates);
+    items.push({
+      kind: 'liability',
+      id: liability.id,
+      name: liability.name,
+      type: liability.type,
+      change: round2(-amountIls),
+      added: true,
+    });
+  }
+
+  items.sort(
+    (a, b) =>
+      Math.abs(b.change) - Math.abs(a.change) || a.kind.localeCompare(b.kind) || a.id - b.id,
+  );
+
+  const total = round2(items.reduce((sum, item) => sum + item.change, 0));
+
+  return { from, to, total, items };
 }

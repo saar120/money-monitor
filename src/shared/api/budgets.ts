@@ -35,6 +35,22 @@ export const updateBudgetSchema = z.object({
 });
 export type UpdateBudgetInput = z.input<typeof updateBudgetSchema>;
 
+const hasAtMostTwoDecimals = (value: number): boolean =>
+  Number.isFinite(value) &&
+  Math.abs(value * 100) <= Number.MAX_SAFE_INTEGER &&
+  Math.round(value * 100) / 100 === value;
+
+export const transferBudgetSchema = z.object({
+  fromId: z.number().int().positive(),
+  toId: z.number().int().positive(),
+  amount: z.number().positive().refine(hasAtMostTwoDecimals, {
+    message: 'Amount must have at most two decimal places',
+  }),
+  fromAmount: z.number().finite(),
+  toAmount: z.number().finite(),
+});
+export type TransferBudgetInput = z.input<typeof transferBudgetSchema>;
+
 export const budgetProgressQuerySchema = z.object({
   referenceDate: z.iso.date().optional(),
   monthlyView: queryFlagSchema.optional(),
@@ -85,4 +101,9 @@ export interface BudgetResponse {
 
 export interface BudgetProgressListResponse {
   progress: BudgetProgress[];
+}
+
+export interface BudgetTransferResponse {
+  from: Budget;
+  to: Budget;
 }
