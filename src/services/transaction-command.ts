@@ -4,6 +4,7 @@ import type { db } from '../db/connection.js';
 import { categories, members, transactions } from '../db/schema.js';
 import { automaticOwnershipValues } from './ownership-resolution.js';
 import { transactionCommandSchema } from '../shared/api/transactions.js';
+import { LOW_CONFIDENCE_REASON } from '../shared/transaction-review.js';
 import { acceptFinancialCommand, FinancialCommandError } from './financial-command.js';
 
 export function commandTransaction(
@@ -57,9 +58,7 @@ export function applyTransactionCommand(
       throw new FinancialCommandError('validation_error', 400);
     values.category = patch.category;
     values.needsReview = patch.confidence !== undefined && patch.confidence < 0.8;
-    values.reviewReason = values.needsReview
-      ? (patch.reviewReason ?? 'Low confidence categorization')
-      : null;
+    values.reviewReason = values.needsReview ? (patch.reviewReason ?? LOW_CONFIDENCE_REASON) : null;
     values.confidence = patch.confidence ?? null;
     if (current.inclusionSource === 'category')
       values.ignored = category?.ignoredFromStats ?? false;

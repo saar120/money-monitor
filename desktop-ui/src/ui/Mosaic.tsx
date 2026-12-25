@@ -16,7 +16,7 @@ import { cn } from '@/lib/cn';
 import { layoutMosaic } from '@/lib/squarify';
 import { textWidth } from '@/lib/text-width';
 import { Amount } from './Amount';
-import { prefersReducedMotion } from '@/lib/motion';
+import { outEasing, prefersReducedMotion } from '@/lib/motion';
 
 const texts = defineText({
   en: { other: 'Other', label: 'Spending by category' },
@@ -156,7 +156,7 @@ export function Mosaic({
               { opacity: 0, transform: 'scale(0.94)' },
               { opacity: 1, transform: 'none' },
             ],
-            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            { duration: 220, easing: outEasing },
           );
         }
       }

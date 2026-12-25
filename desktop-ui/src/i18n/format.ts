@@ -93,6 +93,8 @@ export interface Format {
   weekdayDay(value: string, options?: { short?: boolean }): string;
   /** `September 2026`. */
   month(value: string): string;
+  /** `Sep`, for the axis of a chart. */
+  monthShort(value: string): string;
   /** Month name and year separately, for calendar headers. */
   monthParts(value: string): { month: string; year: string };
   /** Seven weekday headers starting on Sunday (`Sun..Sat` / `א׳..ש׳`). */
@@ -110,6 +112,7 @@ function createFormat(language: Language): Format {
   const weekdayShort = formatter({ weekday: 'short' });
   const month = formatter({ month: 'long', year: 'numeric' });
   const monthOnly = formatter({ month: 'long' });
+  const monthShort = formatter({ month: 'short' });
   const weekdayFormatter = formatter({ weekday: language === 'he' ? 'narrow' : 'short' });
   // 2026-11-29 is a Sunday.
   const weekdays = Array.from({ length: 7 }, (_, index) =>
@@ -131,6 +134,7 @@ function createFormat(language: Language): Format {
     weekdayDay: (value, { short = false } = {}) =>
       `${(short ? weekdayShort : weekdayLong).format(utc(value))} ${utc(value).getUTCDate()}`,
     month: (value) => month.format(new Date(`${value}-01T00:00:00Z`)),
+    monthShort: (value) => monthShort.format(new Date(`${value}-01T00:00:00Z`)),
     monthParts: (value) => ({
       month: monthOnly.format(new Date(`${value}-01T00:00:00Z`)),
       year: value.slice(0, 4),

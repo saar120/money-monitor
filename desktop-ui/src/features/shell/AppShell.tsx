@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useDesktopEvents } from '@/api/desktop';
 import { isSyncActive, startSyncAll, useSyncConnection } from '@/api/sync';
 import { bridge } from '@/platform/bridge';
+import { outEasing } from '@/lib/motion';
 import { useDesktopCommands } from './desktop-commands';
 import { Sidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
@@ -64,7 +65,7 @@ export function AppShell({ syncDock, extra }: AppShellProps) {
     for (const anim of el.getAnimations()) anim.cancel();
     el.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: 100,
-      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      easing: outEasing,
     });
   }, [pathname]);
 

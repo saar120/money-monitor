@@ -8,11 +8,11 @@ import { categoryQueries } from '@/api/categories';
 import { recurringQueries } from '@/api/recurring';
 import { LateLabel } from '@/domain/LateLabel';
 import { useFormat } from '@/i18n/format';
-import { useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import { Amount } from '@/ui/Amount';
+import { changeDetails, enterDetails } from '@/ui/details-motion';
 import { IconButton } from '@/ui/IconButton';
 import { Name } from '@/ui/Name';
 import { ObjectCard } from '@/ui/ObjectCard';
@@ -20,7 +20,6 @@ import { PageLight } from '@/ui/PageLight';
 import { Section } from '@/ui/Section';
 import { Skeleton, SkeletonRow } from '@/ui/Skeleton';
 import { Strip } from '@/ui/Strip';
-import { popEasing, prefersReducedMotion } from '@/lib/motion';
 import { paymentColor, paymentKey } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
@@ -35,7 +34,6 @@ interface SubscriptionDetailsProps {
 
 export function SubscriptionDetails({ payment, today, mode, onClose }: SubscriptionDetailsProps) {
   const text = useText(subscriptionsTexts);
-  const language = useLanguage();
   const cardRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLDivElement>(null);
   const mountedKeyRef = useRef<string | null>(null);
@@ -49,28 +47,10 @@ export function SubscriptionDetails({ payment, today, mode, onClose }: Subscript
   useLayoutEffect(() => {
     const previousKey = mountedKeyRef.current;
     mountedKeyRef.current = key;
-    if (prefersReducedMotion()) return;
-
-    const dir = language === 'he' ? -1 : 1;
-    if (previousKey === null && mode === 'rail') {
-      cardRef.current?.animate(
-        [
-          { opacity: 0, transform: `translateX(${14 * dir}px)` },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      );
-      markRef.current?.animate([{ transform: 'scale(0.8)' }, { transform: 'scale(1)' }], {
-        duration: 360,
-        easing: popEasing,
-      });
-    } else if (previousKey !== null && previousKey !== key) {
-      markRef.current?.animate([{ transform: 'scale(0.9)' }, { transform: 'scale(1)' }], {
-        duration: 160,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      });
-    }
-  }, [key, mode, language]);
+    if (previousKey === null) {
+      if (mode === 'rail') enterDetails(cardRef.current, markRef.current);
+    } else if (previousKey !== key) changeDetails(cardRef.current, markRef.current);
+  }, [key, mode]);
 
   const inner = (
     <div className="relative flex flex-col gap-5">

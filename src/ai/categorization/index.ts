@@ -4,6 +4,7 @@ import { db } from '../../db/connection.js';
 import { getDbContextToken } from '../../db/context-token.js';
 import { accounts, categories, transactions } from '../../db/schema.js';
 import { applyOwnership } from '../../services/ownership.js';
+import { LOW_CONFIDENCE_REASON, NO_CATEGORY_REASON } from '../../shared/transaction-review.js';
 import type { Transaction } from '../../shared/types.js';
 import { categorizeWithLlm } from './llm.js';
 import { categorizeWithTypeSafe } from './typesafe.js';
@@ -147,7 +148,7 @@ async function categorizeBatch(
             categorySuggestions: categorySource === 'local' ? (suggestions ?? null) : null,
             confidence: confidence ?? null,
             needsReview,
-            reviewReason: needsReview ? (reviewReason ?? 'Low confidence categorization') : null,
+            reviewReason: needsReview ? (reviewReason ?? LOW_CONFIDENCE_REASON) : null,
             ...(source.inclusionSource === 'category'
               ? { ignored: category !== null && ignoredCategories.has(category) }
               : {}),
@@ -171,7 +172,7 @@ async function categorizeBatch(
         .map((row) => ({
           id: row.id,
           category: included.has('other') ? 'other' : null,
-          reviewReason: 'Choose a category',
+          reviewReason: NO_CATEGORY_REASON,
           suggestions: suggestions.get(row.id),
         })),
       'local',

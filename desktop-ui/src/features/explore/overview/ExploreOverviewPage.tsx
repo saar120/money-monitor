@@ -10,7 +10,6 @@ import { neutralColor } from '@/domain/colors';
 import { MonthComparison } from '@/domain/MonthComparison';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { formatAmountParts, useFormat } from '@/i18n/format';
-import { useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { monthPeriods, shiftMonth, thisMonth, type Month } from '@/lib/month';
@@ -132,7 +131,6 @@ export function ExplorePending() {
 export function ExploreOverviewPage() {
   const text = useText(exploreTexts);
   const format = useFormat();
-  const language = useLanguage();
   const queryClient = useQueryClient();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -251,13 +249,8 @@ export function ExploreOverviewPage() {
     });
   }
 
-  const shortMonthFormatter = new Intl.DateTimeFormat(language === 'he' ? 'he-IL' : 'en-US', {
-    month: 'short',
-    timeZone: 'UTC',
-  });
-
   const columnData: ColumnItem[] = model.recentMonths.map((item) => {
-    const shortLabel = shortMonthFormatter.format(new Date(`${item.month}-01T00:00:00Z`));
+    const shortLabel = format.monthShort(item.month);
     return {
       label: shortLabel,
       value: item.spent,

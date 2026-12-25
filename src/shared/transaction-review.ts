@@ -1,5 +1,9 @@
 import type { OwnerSource, OwnerType } from './types.js';
 
+/** Reasons the app itself writes. The interface translates them; an AI's own words stay as they are. */
+export const LOW_CONFIDENCE_REASON = 'Low confidence categorization';
+export const NO_CATEGORY_REASON = 'Choose a category';
+
 /** Fields owned by a review decision; bank data is never part of its Undo. */
 export interface TransactionReviewState {
   category: string | null;

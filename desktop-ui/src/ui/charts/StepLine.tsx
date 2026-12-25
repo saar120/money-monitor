@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { outEasing } from '@/lib/motion';
 import { useReducedMotion } from './chart-theme';
 import { buildStepGeometry } from './geometry';
 import { ScrubOverlay, type ScrubPoint } from './ScrubOverlay';
@@ -76,7 +77,7 @@ export function StepLine(props: StepLineProps) {
       anims.push(
         rect.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
           duration: 520,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          easing: outEasing,
         }),
       );
     }
@@ -95,7 +96,7 @@ export function StepLine(props: StepLineProps) {
             {
               duration: 280,
               delay: 140 + stickerOrder * 40,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              easing: outEasing,
               fill: 'backwards',
             },
           ),

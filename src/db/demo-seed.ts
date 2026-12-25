@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { Database as BetterSqlite3Database } from 'better-sqlite3';
+import { LOW_CONFIDENCE_REASON } from '../shared/transaction-review.js';
 import * as schema from './schema.js';
 
 /**
@@ -514,7 +515,7 @@ export function seedDemoData(
         ownerSource: 'account',
         ownerConfidence: 1,
         needsReview: true,
-        reviewReason: 'Low confidence categorization',
+        reviewReason: LOW_CONFIDENCE_REASON,
         confidence: 0.55,
         hash: randomUUID(),
       })

@@ -14,6 +14,7 @@ import { defineText, useText } from '@/i18n/text';
 import { calendarLayout } from '@/lib/calendar';
 import { cn } from '@/lib/cn';
 import { shiftMonth, type Month } from '@/lib/month';
+import { outEasing } from '@/lib/motion';
 import { IconButton } from './IconButton';
 import { beginMonthTurn, playMonthTurn, type MonthTurn } from './month-turn';
 
@@ -153,7 +154,7 @@ export function MonthCalendar({
         { opacity: 0, transform: `translateX(${10 * side}px)` },
         { opacity: 1, transform: 'none' },
       ],
-      { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      { duration: 180, easing: outEasing },
     );
   }, [month, direction, layout.daysInMonth]);
 

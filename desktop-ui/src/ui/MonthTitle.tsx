@@ -6,6 +6,7 @@ import { useLanguage } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { shiftMonth, type Month } from '@/lib/month';
+import { outEasing } from '@/lib/motion';
 import { IconButton } from './IconButton';
 import { MonthPicker } from './MonthPicker';
 import { popupClass } from './popup';
@@ -123,7 +124,7 @@ export function MonthTitle({ month, min, max, onChange }: MonthTitleProps) {
         { opacity: 0.35, transform: `translateX(${offset}px)` },
         { opacity: 1, transform: 'translateX(0px)' },
       ],
-      { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      { duration: 180, easing: outEasing },
     );
   }, [month, isRtl]);
 

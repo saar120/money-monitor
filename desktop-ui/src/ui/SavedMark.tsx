@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
+import { outEasing } from '@/lib/motion';
 
 const texts = defineText({
   en: { saved: 'Saved' },
@@ -39,7 +40,7 @@ export function SavedMark({ shown, version = 0, className }: SavedMarkProps) {
           { opacity: 1, transform: 'scale(1.12)', offset: 0.65 },
           { opacity: 1, transform: 'scale(1)' },
         ],
-        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+        { duration: 240, easing: outEasing, fill: 'forwards' },
       );
     }
 
@@ -47,7 +48,7 @@ export function SavedMark({ shown, version = 0, className }: SavedMarkProps) {
       if (node && !reduced) {
         anim = node.animate([{ opacity: 1 }, { opacity: 0 }], {
           duration: 200,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          easing: outEasing,
           fill: 'forwards',
         });
       }

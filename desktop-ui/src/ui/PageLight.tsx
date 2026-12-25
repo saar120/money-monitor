@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/i18n/language';
 import { cn } from '@/lib/cn';
-import { prefersReducedMotion } from '@/lib/motion';
+import { outEasing, prefersReducedMotion } from '@/lib/motion';
 
 const lightMask = 'linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%)';
 
@@ -89,7 +89,7 @@ export function PageLight({ first, second, className }: PageLightProps) {
       front.style.backgroundImage = 'none';
       const anim = back.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: 240,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: outEasing,
         fill: 'forwards',
       });
       void anim.finished.then(
@@ -106,7 +106,7 @@ export function PageLight({ first, second, className }: PageLightProps) {
     front.style.backgroundImage = background;
     const anim = front.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: 240,
-      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      easing: outEasing,
     });
     void anim.finished.then(
       () => {

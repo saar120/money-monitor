@@ -10,7 +10,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
   const row = (description: string) =>
     page
       .locator('li[data-transaction]')
-      .filter({ has: page.locator('button bdi', { hasText: description }) });
+      .filter({ has: page.locator('[data-row-open] bdi', { hasText: description }) });
   const filterButton = page.getByRole('button', { name: /^Filter/ });
   const popover = page.getByRole('dialog', { name: 'Filter' });
   const inspector = page.getByRole('complementary', { name: 'Details' });
@@ -44,11 +44,11 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         rows.map((item) => {
           const text = (selector: string) => item.querySelector(selector)?.textContent ?? '';
           return {
-            description: text('button bdi'),
-            amount: text(':scope > span[dir="ltr"]'),
+            description: text('[data-row-open] bdi'),
+            amount: text('[data-row-amount] .sr-only'),
             category: text('[role="combobox"]'),
             needsReview: item.querySelector('[role="img"]') !== null,
-            hasNote: item.querySelector('button svg[aria-label]') !== null,
+            hasNote: item.querySelector('[data-row-open] svg[aria-label="Note"]') !== null,
           };
         }),
       );
@@ -64,14 +64,20 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       return Number(shown.match(/of (\d+)/)?.[1] ?? 0);
     },
     async totals() {
-      const shekels = main.locator('dl[data-currency="ILS"]').first();
-      await shekels.locator('dd').nth(1).waitFor();
-      const [income, spending] = await shekels
-        .locator('dd')
-        .evaluateAll((cells) => cells.map((cell) => cell.textContent ?? ''));
-      return { income: parseAmount(income!), spending: parseAmount(spending!) };
+      // In the header or in the rail, whichever the window shows.
+      const total = async (kind: 'income' | 'spent') =>
+        parseAmount(
+          await textOf(
+            page
+              .locator(`[data-total="${kind} ILS"]`)
+              .filter({ visible: true })
+              .locator('.sr-only'),
+          ),
+        );
+      return { income: await total('income'), spending: await total('spent') };
     },
-    month: () => page.getByLabel('Month', { exact: true }).inputValue(),
+    month: async () =>
+      (await page.locator('[data-month]').first().getAttribute('data-month')) ?? '',
     previousMonth: () => page.getByRole('button', { name: 'Previous month' }).click(),
     search: (text) => searchInput.fill(text),
     searchFocused: () =>
@@ -80,7 +86,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       ),
     rowFocused: (description) =>
       row(description)
-        .getByRole('button')
+        .locator('[data-row-open]')
         .evaluateAll((elements) => elements.some((item) => item === document.activeElement)),
     filter: (filters) =>
       inFilters(async () => {
@@ -101,7 +107,16 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
             .setChecked(filters.needsReview);
       }),
     clearFilters: () => inFilters(() => popover.getByRole('button', { name: 'Clear' }).click()),
-    sortBy: (column) => main.getByRole('button', { name: new RegExp(`^${column}(?:,|$)`) }).click(),
+    async sortBy(column) {
+      await main.getByRole('button', { name: /^Sort:/ }).click();
+      const label =
+        column === 'Amount'
+          ? 'Amount: high to low'
+          : column === 'Description'
+            ? 'Description: Z to A'
+            : 'Newest first';
+      await page.getByRole('menuitem', { name: label }).click();
+    },
     loadMore: () => main.getByRole('button', { name: 'Load more transactions' }).click(),
     retryLoading: () => loadAlert.first().getByRole('button', { name: 'Retry' }).click(),
     loadError: () => optionalText(loadAlert),
@@ -110,18 +125,21 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       choose(page, row(description).first().getByRole('combobox'), category),
 
     async openTransaction(description) {
-      await row(description).first().getByRole('button').click();
-      await inspector.getByRole('heading').waitFor();
+      await row(description).first().locator('[data-row-open]').click();
+      await inspector.getByRole('heading').first().waitFor();
     },
     async details() {
       return whileShown(inspector, async () => {
         return {
-          description: await textOf(inspector.getByRole('heading')),
-          amount: parseAmount(await textOf(inspector.locator('header p'))),
-          needsReview:
-            (await inspector.getByRole('button', { name: 'Confirm review' }).count()) > 0,
-          category: await textOf(inspector.getByRole('combobox', { name: 'Category' })),
-          owner: await textOf(inspector.getByRole('combobox', { name: 'Owner' })),
+          description: await textOf(inspector.getByRole('heading').first()),
+          amount: parseAmount(await textOf(inspector.locator('[data-detail-amount] .sr-only'))),
+          needsReview: (await inspector.getByRole('button', { name: 'Looks right' }).count()) > 0,
+          category: await textOf(
+            inspector.getByRole('combobox', { name: 'Category' }).locator(':scope > span').nth(1),
+          ),
+          owner: await textOf(
+            inspector.getByRole('combobox', { name: 'Owner' }).locator(':scope > span').nth(1),
+          ),
           note: await inspector.getByLabel('Note').inputValue(),
           effectiveDate: await inspector.getByLabel('Effective date').inputValue(),
           included:
@@ -162,8 +180,8 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
     },
     async saveState() {
       if (await saveAlert.count()) return 'failed';
-      const status = await optionalText(inspector.getByRole('status'));
-      return status ? 'saved' : 'none';
+      if ((await inspector.getByRole('status').count()) > 0) return 'saved';
+      return 'none';
     },
     async failedSaves() {
       const names = await saveAlert.locator('bdi').allTextContents();
@@ -181,7 +199,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         : saveAlert.first();
       return alert.getByRole('button', { name: 'Discard' }).click();
     },
-    confirmReview: () => inspector.getByRole('button', { name: 'Confirm review' }).click(),
+    confirmReview: () => inspector.getByRole('button', { name: 'Looks right' }).click(),
 
     async select(...descriptions) {
       for (const description of descriptions) {
@@ -203,12 +221,12 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
             .filter(
               (item) => item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
             )
-            .map((item) => item.querySelector('button bdi')?.textContent ?? ''),
+            .map((item) => item.querySelector('[data-row-open] bdi')?.textContent ?? ''),
         );
       return names.map(clean);
     },
     async selectedCount() {
-      const summary = await optionalText(main.getByText(/^\d+ selected$/));
+      const summary = await optionalText(main.locator('[data-open]').getByText(/^\d+ selected$/));
       return summary ? Number.parseInt(summary, 10) : 0;
     },
     categorizeSelectedWithAi: () =>

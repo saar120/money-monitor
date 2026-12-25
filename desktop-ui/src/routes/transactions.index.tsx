@@ -3,8 +3,9 @@ import { accountQueries } from '@/api/accounts';
 import { categoryQueries } from '@/api/categories';
 import { memberQueries } from '@/api/members';
 import { preload, queryClient } from '@/api/query-client';
+import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
-import { ActivityPage } from '@/features/activity/ActivityPage';
+import { ActivityPage, ActivityPending } from '@/features/activity/ActivityPage';
 import { activitySearch, hasDateRange, toFilters } from '@/features/activity/search';
 
 export const Route = createFileRoute('/transactions/')({
@@ -28,9 +29,17 @@ export const Route = createFileRoute('/transactions/')({
   loader: ({ deps }) =>
     preload(
       transactionQueries.list(deps),
+      transactionQueries.reviewCount(),
+      summaryQueries.cashflowDetail({
+        startDate: deps.startDate,
+        endDate: deps.endDate,
+        ...(deps.ownerType ? { ownerType: deps.ownerType, ownerMemberId: deps.ownerMemberId } : {}),
+      }),
       categoryQueries.all(),
       memberQueries.all(),
       accountQueries.all(),
     ),
+  pendingMs: 150,
+  pendingComponent: ActivityPending,
   component: ActivityPage,
 });
