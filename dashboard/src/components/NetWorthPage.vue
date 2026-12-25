@@ -278,7 +278,7 @@ const nwYAxisFormatter = (v: number): string => {
   return `₪${v}`;
 };
 
-const nwTooltipFormatter = (v: number): string => formatCurrency(v);
+const nwTooltipFormatter = (v: number): string => signedCurrency(v);
 
 // ─── Asset Dialog ───
 const showAssetDialog = ref(false);
