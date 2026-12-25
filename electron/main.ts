@@ -941,8 +941,12 @@ app.whenReady().then(async () => {
       })()
         .catch((err) => console.error('[Electron] Shutdown error:', err))
         .finally(() => {
-          if (installOnQuit) autoUpdater.quitAndInstall();
-          else app.quit();
+          // Cleanup can finish without yielding to the event loop. Electron is then still inside
+          // the first quit and ignores the second, leaving a process without a window.
+          setImmediate(() => {
+            if (installOnQuit) autoUpdater.quitAndInstall();
+            else app.quit();
+          });
         });
     });
   } catch (err) {
