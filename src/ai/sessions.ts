@@ -1,17 +1,9 @@
 import type { ReplyOperation } from './advisor-replies.js';
 import { randomUUID } from 'node:crypto';
-import {
-  mkdirSync,
-  readFileSync,
-  appendFileSync,
-  writeFileSync,
-  unlinkSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, appendFileSync, unlinkSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { sessionsDir } from '../paths.js';
 import type { AdvisorChart } from './advisor-chart.js';
 
@@ -67,13 +59,7 @@ function readLines(filePath: string): string[] {
 /** Rewrite the meta line (first line) in-place. Uses pre-read lines to avoid a second file read. */
 function writeMeta(filePath: string, meta: SessionMeta, lines: string[]) {
   lines[0] = JSON.stringify(meta);
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, lines.join('\n') + '\n', { mode: 0o600, flag: 'wx' });
-    renameSync(temporary, filePath);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  writeFileAtomicSync(filePath, lines.join('\n') + '\n');
 }
 
 export function createSession(id: string = randomUUID()): SessionMeta {

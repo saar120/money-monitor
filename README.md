@@ -122,32 +122,38 @@ The production build serves the dashboard as static files through Fastify, so on
 
 Money Monitor exposes its live local app data over stdio using MCP protocol revision 2026-07-28, with compatibility for older MCP clients. The server is started on demand by the client; the Money Monitor window does not need to stay open.
 
-The installed macOS app is the recommended entry point because it automatically uses the app's current database:
+The installed desktop app is the recommended entry point because it automatically uses the app's current database:
 
-```text
-/Applications/Money Monitor.app/Contents/Resources/money-monitor-mcp
-```
+- **macOS:** `/Applications/Money Monitor.app/Contents/Resources/money-monitor-mcp`
+- **Windows:** `%LOCALAPPDATA%\Programs\money-monitor\resources\money-monitor-mcp.cmd`
 
 Access is read-only by default (16 tools). To enable all 25 tools, including categorization and budget, asset, liability, and alert updates, add `--mcp-access=read-write`.
 
 ### ChatGPT desktop and Codex
 
-ChatGPT desktop, the Codex app/CLI, and the Codex IDE extension share MCP configuration. In ChatGPT desktop, open **Settings → MCP Servers → Add server**, choose **STDIO**, then use the command above. Or add this to `~/.codex/config.toml`:
+ChatGPT desktop, the Codex app/CLI, and the Codex IDE extension share MCP configuration. In ChatGPT desktop, open **Settings → MCP Servers → Add server**, choose **STDIO**, then use the command for your platform above. Or add this to `~/.codex/config.toml` (macOS shown; on Windows, use the `.cmd` launcher path above):
 
 ```toml
 [mcp_servers.money-monitor]
 command = "/Applications/Money Monitor.app/Contents/Resources/money-monitor-mcp"
 ```
 
-Restart the client and use `/mcp` to verify the connection. ChatGPT on the web cannot run this local stdio server; use the macOS desktop app.
+Restart the client and use `/mcp` to verify the connection. ChatGPT on the web cannot run this local stdio server; use the desktop app.
 
 ### Claude Code
 
-Add it for every project with:
+Add it for every project on macOS:
 
 ```bash
 claude mcp add --transport stdio --scope user money-monitor -- \
   "/Applications/Money Monitor.app/Contents/Resources/money-monitor-mcp"
+```
+
+Or on Windows (Command Prompt):
+
+```cmd
+claude mcp add --transport stdio --scope user money-monitor -- ^
+  "%LOCALAPPDATA%\Programs\money-monitor\resources\money-monitor-mcp.cmd"
 ```
 
 For read-write access, append `--mcp-access=read-write` to the command.
@@ -209,7 +215,7 @@ The package.json scripts are the source of truth for commands. Native QA and syn
 
 ## Backup and restore
 
-The existing commands below handle **standalone repository data**: a consistent SQLite snapshot from `data/money-monitor.db`, `data/credentials.enc`, and `.env`. Install the `sqlite3` CLI before taking a snapshot. Archives contain secrets and should be stored privately.
+The existing commands below handle **standalone repository data**: a consistent SQLite snapshot from `data/money-monitor.db`, `data/credentials.enc`, and `.env`. Archives contain secrets and should be stored privately.
 
 ```bash
 npm run backup                         # writes to ./backups/

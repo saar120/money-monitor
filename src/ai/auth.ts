@@ -1,9 +1,9 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OAuthAuth, OAuthCredentials, OAuthCredential } from '@earendil-works/pi-ai';
 import { anthropicProvider } from '@earendil-works/pi-ai/providers/anthropic';
 import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { dataDir } from '../paths.js';
 import { config, isElectronMode, type Config } from '../config.js';
 
@@ -39,16 +39,10 @@ function saveCredentials(next = credentials): void {
   const json = JSON.stringify(next, null, 2);
   if (json === lastSavedJson) return;
   mkdirSync(dataDir, { recursive: true });
-  const temporary = `${CREDENTIALS_PATH}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, sealSecretFile(json, config.CREDENTIALS_MASTER_KEY, isElectronMode), {
-      mode: 0o600,
-      flag: 'wx',
-    });
-    renameSync(temporary, CREDENTIALS_PATH);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  writeFileAtomicSync(
+    CREDENTIALS_PATH,
+    sealSecretFile(json, config.CREDENTIALS_MASTER_KEY, isElectronMode),
+  );
   credentials = next;
   lastSavedJson = json;
 }

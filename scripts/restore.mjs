@@ -16,7 +16,9 @@ import { createInterface } from 'node:readline/promises';
 import { extract, list } from 'tar';
 import { decryptBackup } from './backup-crypto.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = process.env.MM_BACKUP_ROOT
+  ? resolve(process.env.MM_BACKUP_ROOT)
+  : join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const allowPlaintext = args.includes('--allow-plaintext');
 const supplied = args.find((arg) => !arg.startsWith('--'));
@@ -70,7 +72,7 @@ try {
   } finally {
     prompt.close();
   }
-  if (answer.toLowerCase() === 'y') {
+  if (answer.trim().toLowerCase() === 'y') {
     const extracted = join(staging, 'files');
     mkdirSync(extracted, { mode: 0o700 });
     await extract({

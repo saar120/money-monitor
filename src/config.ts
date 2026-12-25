@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { writeFileAtomicSync } from './atomic-write.js';
 import { configPath } from './paths.js';
 import {
   isSafeStorageAvailable,
@@ -84,7 +85,7 @@ export function saveConfigFile(settings: Record<string, string>): void {
     }
   }
   const merged = { ...existing, ...toWrite };
-  writeFileSync(configPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
+  writeFileAtomicSync(configPath, JSON.stringify(merged, null, 2));
   if (isElectronMode) hardenOwnerOnlyFile(configPath);
   // Update process.env with plaintext values and re-parse config
   for (const [key, value] of Object.entries(settings)) {
@@ -138,9 +139,9 @@ const envSchema = z.object({
   TELEGRAM_ALLOWED_USERS: z.string().optional(),
   ISRACARD_SECTORS: booleanEnvValue.default(false),
   SCRAPE_TIMEOUT: z.coerce.number().default(120000),
-  SCRAPE_SHOW_BROWSER: z.coerce.boolean().default(false),
+  SCRAPE_SHOW_BROWSER: booleanEnvValue.default(false),
   AI_MAX_TURNS: z.coerce.number().int().min(1).max(20).default(8),
-  AUTO_UPDATE_ENABLED: z.coerce.boolean().default(true),
+  AUTO_UPDATE_ENABLED: booleanEnvValue.default(true),
   MOBILE_ACCESS_ENABLED: booleanEnvValue.default(false),
   MOBILE_ACCESS_HTTPS_PORT: z.coerce.number().int().min(1).max(65_535).default(8443),
   MOBILE_SERVER_ID: z.string().uuid().optional(),

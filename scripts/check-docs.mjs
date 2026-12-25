@@ -10,7 +10,7 @@ const docs = execFileSync(
   { cwd: root, encoding: 'utf8' },
 )
   .trim()
-  .split('\n')
+  .split(/\r?\n/)
   .filter((file) => file && existsSync(resolve(root, file)));
 const scripts = (directory) =>
   JSON.parse(readFileSync(resolve(root, directory, 'package.json'), 'utf8')).scripts;

@@ -148,7 +148,7 @@ describe('OAuth logout', () => {
   it('migrates plaintext credentials, removes only ChatGPT credentials, and persists sealed output', () => {
     // Plaintext JSON loaded in beforeEach is immediately migrated to sealed:v1:
     expect(mockWriteFileSync).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/tmp\/test-auth\/oauth-credentials\.json\..+\.tmp$/),
+      expect.stringMatching(/^[\\/]tmp[\\/]test-auth[\\/]oauth-credentials\.json\..+\.tmp$/),
       expect.stringMatching(/^sealed:v1:/),
       { mode: 0o600, flag: 'wx' },
     );
@@ -162,7 +162,7 @@ describe('OAuth logout', () => {
     expect(hasOpenAICodexOAuth()).toBe(false);
     expect(hasAnthropicOAuth()).toBe(true);
     expect(mockWriteFileSync).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/tmp\/test-auth\/oauth-credentials\.json\..+\.tmp$/),
+      expect.stringMatching(/^[\\/]tmp[\\/]test-auth[\\/]oauth-credentials\.json\..+\.tmp$/),
       expect.stringMatching(/^sealed:v1:/),
       { mode: 0o600, flag: 'wx' },
     );

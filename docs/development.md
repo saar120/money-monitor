@@ -106,7 +106,7 @@ Write exploratory screenshots and build logs outside the tracked repository, for
 
 ## Data and backups
 
-Standalone mode defaults to repository `data/`. Electron sets `MONEY_MONITOR_DATA_DIR` to its OS user-data directory before importing the backend; on macOS this is `~/Library/Application Support/Money Monitor`. `src/paths.ts` defines the files, including database, credentials, configuration, and chat sessions.
+Standalone mode defaults to repository `data/`. Electron sets `MONEY_MONITOR_DATA_DIR` to its OS user-data directory before importing the backend; on macOS this is `~/Library/Application Support/Money Monitor` and on Windows this is `%APPDATA%\Money Monitor`. `src/paths.ts` defines the files, including database, credentials, configuration, and chat sessions.
 
 The existing `npm run backup` and `npm run restore` scripts are for standalone repository data and `.env` only. They do not back up Electron's user-data directory, `config.json`, or chat sessions. For a desktop replacement, retain the old app, take a consistent SQLite snapshot, and preserve the entire user-data directory. Electron config secrets are encrypted through OS safe storage; copying encrypted files to another machine does not transfer the ability to decrypt them.
 

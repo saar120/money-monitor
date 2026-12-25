@@ -101,6 +101,12 @@
       ],
       "icon": "electron/icons/icon.ico",
       "artifactName": "Money-Monitor-Setup-${version}.${ext}",
+      "extraResources": [
+        {
+          "from": "scripts/money-monitor-mcp.cmd",
+          "to": "money-monitor-mcp.cmd"
+        }
+      ],
       "files": [
         "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
       ]

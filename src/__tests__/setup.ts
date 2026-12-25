@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { vi } from 'vitest';
 
 vi.mock('../config.js', () => ({
@@ -37,15 +39,18 @@ vi.mock('../config.js', () => ({
   saveConfigFile: vi.fn(),
 }));
 
-vi.mock('../paths.js', () => ({
-  usesElectronUserData: false,
-  dataDir: '/tmp/test-money-monitor',
-  dbPath: ':memory:',
-  credentialsPath: '/tmp/test-money-monitor/credentials.enc',
-  chatDir: '/tmp/test-money-monitor/chat',
-  sessionsDir: '/tmp/test-money-monitor/chat/sessions',
-  configPath: '/tmp/test-money-monitor/config.json',
-}));
+vi.mock('../paths.js', () => {
+  const testDataDir = join(tmpdir(), 'test-money-monitor');
+  return {
+    usesElectronUserData: false,
+    dataDir: testDataDir,
+    dbPath: ':memory:',
+    credentialsPath: join(testDataDir, 'credentials.enc'),
+    chatDir: join(testDataDir, 'chat'),
+    sessionsDir: join(testDataDir, 'chat', 'sessions'),
+    configPath: join(testDataDir, 'config.json'),
+  };
+});
 
 vi.mock('../scraper/scheduler.js', () => ({
   startScheduler: vi.fn(),

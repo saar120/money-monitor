@@ -1,9 +1,15 @@
 import { execFileSync } from 'node:child_process';
 
+// Windows invokes npm via npm.cmd; run through cmd.exe directly to avoid EINVAL and DEP0190.
+const [command, args] =
+  process.platform === 'win32'
+    ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm.cmd audit --json']]
+    : ['npm', ['audit', '--json']];
+
 for (const directory of ['.', 'mobile']) {
   let output;
   try {
-    output = execFileSync('npm', ['audit', '--json'], {
+    output = execFileSync(command, args, {
       cwd: directory,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
