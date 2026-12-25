@@ -1,11 +1,13 @@
+import type { OwnerSource, OwnerType } from './types.js';
+
 /** Fields owned by a review decision; bank data is never part of its Undo. */
 export interface TransactionReviewState {
   category: string | null;
   categorySource?: 'legacy' | 'manual' | 'local' | 'provider';
   effectiveDate: string | null;
-  expenseOwnerType: string;
+  expenseOwnerType: OwnerType;
   expenseOwnerMemberId: number | null;
-  ownerSource: string;
+  ownerSource: OwnerSource;
   ownerConfidence: number | null;
   ownerReviewReason: string | null;
   ignored: boolean;

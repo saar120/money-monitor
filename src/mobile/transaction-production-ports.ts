@@ -1,10 +1,8 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../db/schema.js';
-import {
-  applyTransactionCommand,
-  transactionCommandSchema,
-} from '../services/transaction-command.js';
+import { applyTransactionCommand } from '../services/transaction-command.js';
+import { transactionCommandSchema } from '../shared/api/transactions.js';
 import { acceptFinancialCommand, FinancialCommandError } from '../services/financial-command.js';
 import { MobileBootstrapSectionReadError } from './bootstrap-adapter.js';
 import {
@@ -418,9 +416,7 @@ export function createProductionMobileTransactionPorts(
       () => {
         const transactionId = localTransactionId(publicTransactionId);
         if (transactionId === null) throw new FinancialCommandError('not_found', 404);
-        const values: import('zod').z.infer<
-          typeof import('../services/transaction-command.js').transactionCommandSchema
-        >['patch'] = {};
+        const values: import('zod').z.infer<typeof transactionCommandSchema>['patch'] = {};
         if (patch.category !== undefined) {
           const matches = options.db
             .select({ name: schema.categories.name, ignored: schema.categories.ignoredFromStats })

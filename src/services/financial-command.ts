@@ -1,13 +1,7 @@
 import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { z } from 'zod';
 import type { db } from '../db/connection.js';
 import { mutationReceipts } from '../db/schema.js';
-
-export const financialCommandIdentitySchema = z.object({
-  commandId: z.string().uuid(),
-  expectedVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-});
 
 export class FinancialCommandError extends Error {
   constructor(
@@ -17,7 +11,7 @@ export class FinancialCommandError extends Error {
       | 'update_required'
       | 'validation_error'
       | 'not_found',
-    public readonly status: number,
+    public readonly status: 400 | 404 | 409 | 426,
     public readonly current?: unknown,
   ) {
     super(code);

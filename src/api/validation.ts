@@ -1,4 +1,3 @@
-import { financialCommandIdentitySchema } from '../services/financial-command.js';
 import { z } from 'zod';
 import {
   COMPANY_IDS,
@@ -34,40 +33,6 @@ export const updateAccountSchema = z.object({
 
 const accountTypeEnum = z.enum(['bank', 'credit_card']);
 const ownerTypeEnum = z.enum(OWNER_TYPES);
-
-// ─── Transactions Query ───
-
-export const transactionQuerySchema = z.object({
-  accountId: z.coerce.number().int().positive().optional(),
-  accountType: accountTypeEnum.optional(),
-  startDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}/)
-    .optional(),
-  endDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}/)
-    .optional(),
-  category: z.string().optional(),
-  status: z.enum(['completed', 'pending']).optional(),
-  needsReview: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .optional(),
-  ignored: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .optional(),
-  minAmount: z.coerce.number().optional(),
-  maxAmount: z.coerce.number().optional(),
-  search: z.string().max(200).optional(),
-  ownerType: z.enum(['all', ...OWNER_TYPES]).optional(),
-  ownerMemberId: z.coerce.number().int().positive().optional(),
-  offset: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(500).default(50),
-  sortBy: z.enum(['date', 'chargedAmount', 'description', 'processedDate']).default('date'),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
-});
 
 // ─── Summary Query ───
 
@@ -181,21 +146,6 @@ export const updateCategorySchema = z.object({
   ignoredFromStats: z.boolean().optional(),
 });
 
-// ─── Transaction Update ───
-
-export const updateTransactionSchema = z.object({
-  category: z.string().min(1).max(50).nullable(),
-});
-
-export const updateTransactionEffectiveDateSchema = z.object({
-  effectiveDate: z.iso.date().nullable(),
-});
-
-export const updateTransactionOwnerSchema = z.object({
-  ownerType: ownerTypeEnum,
-  ownerMemberId: z.number().int().positive().nullable().optional(),
-});
-
 // ─── Members ───
 
 export const createMemberSchema = z.object({
@@ -236,43 +186,6 @@ export const createOwnershipRuleSchema = z.object({
 });
 
 export const updateOwnershipRuleSchema = createOwnershipRuleSchema.partial();
-
-export const resolveReviewSchema = z.object({
-  category: z.string().min(1).max(50),
-});
-
-const transactionReviewStateSchema = z.object({
-  category: z.string().max(50).nullable(),
-  categorySource: z.enum(['legacy', 'manual', 'local', 'provider']).default('legacy'),
-  effectiveDate: z.iso.date().nullable(),
-  expenseOwnerType: ownerTypeEnum,
-  expenseOwnerMemberId: z.number().int().positive().nullable(),
-  ownerSource: z.enum(['manual', 'rule', 'category', 'account', 'unassigned']),
-  ownerConfidence: z.number().min(0).max(1).nullable(),
-  ownerReviewReason: z.string().nullable(),
-  ignored: z.boolean(),
-  inclusionSource: z.enum(['category', 'manual', 'legacy']),
-  needsReview: z.boolean(),
-  reviewReason: z.string().nullable(),
-  confidence: z.number().min(0).max(1).nullable(),
-});
-export const reviewDecisionSchema = updateTransactionOwnerSchema.extend({
-  ...financialCommandIdentitySchema.shape,
-  expected: transactionReviewStateSchema,
-  category: z
-    .string()
-    .min(1)
-    .max(50)
-    .refine((value) => value !== 'uncategorized', 'Choose a category'),
-  included: z.boolean().optional(),
-  effectiveDate: z.iso.date().nullable().optional(),
-});
-export const undoReviewDecisionSchema = z.object({
-  ...financialCommandIdentitySchema.shape,
-  afterVersion: z.number().int().positive(),
-  before: transactionReviewStateSchema,
-  after: transactionReviewStateSchema,
-});
 
 // ─── Assets ───
 

@@ -238,7 +238,6 @@ export function categorizeTransaction(input: {
   }
 }
 
-export { transactionCommandSchema } from './transaction-command.js';
 export function commandTransaction(id: number, input: unknown, clientId: string) {
   return applyTransactionCommand(id, input, clientId, db);
 }

@@ -1,15 +1,23 @@
 import { saveReviewDecision, undoReviewDecision } from '../services/transaction-review.js';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
+import type { ErrorBody } from '../shared/api/common.js';
 import {
-  transactionQuerySchema,
+  activitySinceQuerySchema,
   reviewDecisionSchema,
+  transactionCommandSchema,
+  transactionQuerySchema,
   undoReviewDecisionSchema,
-} from './validation.js';
+  type ActivitySinceResponse,
+  type ReviewCountResponse,
+  type ReviewDecisionResponse,
+  type TransactionCapabilitiesResponse,
+  type TransactionCommandResponse,
+  type TransactionResponse,
+  type TransactionsResponse,
+} from '../shared/api/transactions.js';
 import { parseIntParam, validateBody, validateQuery } from './helpers.js';
 import {
   commandTransaction,
-  transactionCommandSchema,
   listTransactions,
   getTransactionById,
   getActivitySince,
@@ -20,10 +28,16 @@ import { getDbContextToken } from '../db/context-token.js';
 import { FinancialCommandError } from '../services/financial-command.js';
 
 export async function transactionsRoutes(app: FastifyInstance) {
-  app.get('/api/transactions/capabilities', async () => ({
-    commands: ['transaction.v1', 'recurring-decision.v1', 'holding-prices.v1'],
-  }));
-  app.post<{ Params: { id: string } }>('/api/transactions/:id/commands', async (request, reply) => {
+  app.get<{ Reply: TransactionCapabilitiesResponse }>(
+    '/api/transactions/capabilities',
+    async () => ({
+      commands: ['transaction.v1', 'recurring-decision.v1', 'holding-prices.v1'],
+    }),
+  );
+  app.post<{
+    Params: { id: string };
+    Reply: { 200: TransactionCommandResponse; '4xx': ErrorBody };
+  }>('/api/transactions/:id/commands', async (request, reply) => {
     const id = parseIntParam(request.params.id, 'transaction id', reply);
     if (id === null) return;
     const command = validateBody(transactionCommandSchema, request.body, reply);
@@ -39,35 +53,35 @@ export async function transactionsRoutes(app: FastifyInstance) {
     }
   });
   for (const undo of [false, true]) {
-    app.patch<{ Params: { id: string } }>(
-      `/api/transactions/:id/review${undo ? '/undo' : ''}`,
-      async (request, reply) => {
-        const id = parseIntParam(request.params.id, 'transaction id', reply);
-        if (id === null) return;
-        if (!request.body || typeof request.body !== 'object' || !('commandId' in request.body))
-          return reply
-            .status(426)
-            .send({ code: 'update_required', error: 'Update Money Monitor to save changes.' });
-        try {
-          if (undo) {
-            const data = validateBody(undoReviewDecisionSchema, request.body, reply);
-            if (!data) return;
-            return undoReviewDecision(id, data);
-          }
-          const data = validateBody(reviewDecisionSchema, request.body, reply);
+    app.patch<{
+      Params: { id: string };
+      Reply: { 200: ReviewDecisionResponse | TransactionResponse; '4xx': ErrorBody };
+    }>(`/api/transactions/:id/review${undo ? '/undo' : ''}`, async (request, reply) => {
+      const id = parseIntParam(request.params.id, 'transaction id', reply);
+      if (id === null) return;
+      if (!request.body || typeof request.body !== 'object' || !('commandId' in request.body))
+        return reply
+          .status(426)
+          .send({ code: 'update_required', error: 'Update Money Monitor to save changes.' });
+      try {
+        if (undo) {
+          const data = validateBody(undoReviewDecisionSchema, request.body, reply);
           if (!data) return;
-          return saveReviewDecision(id, data);
-        } catch (error) {
-          if (error instanceof FinancialCommandError)
-            return reply
-              .status(error.status)
-              .send({ error: error.code, code: error.code, current: error.current });
-          throw error;
+          return undoReviewDecision(id, data);
         }
-      },
-    );
+        const data = validateBody(reviewDecisionSchema, request.body, reply);
+        if (!data) return;
+        return saveReviewDecision(id, data);
+      } catch (error) {
+        if (error instanceof FinancialCommandError)
+          return reply
+            .status(error.status)
+            .send({ error: error.code, code: error.code, current: error.current });
+        throw error;
+      }
+    });
   }
-  app.get('/api/transactions', async (request, reply) => {
+  app.get<{ Reply: TransactionsResponse }>('/api/transactions', async (request, reply) => {
     const data = validateQuery(transactionQuerySchema, request.query, reply);
     if (!data) return;
     const {
@@ -110,22 +124,28 @@ export async function transactionsRoutes(app: FastifyInstance) {
     return reply.send({ ...result, contextToken: getDbContextToken(db) });
   });
 
-  app.get('/api/transactions/needs-review/count', async (_request, reply) => {
-    return reply.send({ count: getNeedsReviewCount() });
-  });
+  app.get<{ Reply: ReviewCountResponse }>(
+    '/api/transactions/needs-review/count',
+    async (_request, reply) => {
+      return reply.send({ count: getNeedsReviewCount() });
+    },
+  );
 
-  app.get('/api/transactions/since', async (request, reply) => {
-    const query = validateQuery(z.object({ since: z.iso.datetime() }), request.query, reply);
+  app.get<{ Reply: ActivitySinceResponse }>('/api/transactions/since', async (request, reply) => {
+    const query = validateQuery(activitySinceQuerySchema, request.query, reply);
     if (!query) return;
     return reply.send(getActivitySince(query.since));
   });
 
-  app.get<{ Params: { id: string } }>('/api/transactions/:id', async (request, reply) => {
+  app.get<{
+    Params: { id: string };
+    Reply: { 200: TransactionResponse; '4xx': ErrorBody };
+  }>('/api/transactions/:id', async (request, reply) => {
     const id = parseIntParam(request.params.id, 'transaction id', reply);
     if (id === null) return;
     const transaction = getTransactionById(id);
     if (!transaction) return reply.status(404).send({ error: 'Transaction not found' });
-    return reply.send({ transaction });
+    return { transaction };
   });
 
   // Mixed-version reads stay available; legacy unversioned writes fail closed.
