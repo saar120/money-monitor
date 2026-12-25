@@ -14,6 +14,7 @@ import { Route as AlertsRouteImport } from './routes/alerts';
 import { Route as BudgetsRouteImport } from './routes/budgets';
 import { Route as CashFlowRouteImport } from './routes/cash-flow';
 import { Route as ChatRouteImport } from './routes/chat';
+import { Route as GalleryRouteImport } from './routes/gallery';
 import { Route as RecurringPaymentsRouteImport } from './routes/recurring-payments';
 import { Route as ScrapingRouteImport } from './routes/scraping';
 import { Route as SettingsRouteImport } from './routes/settings';
@@ -56,6 +57,11 @@ const CashFlowRoute = CashFlowRouteImport.update({
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const GalleryRoute = GalleryRouteImport.update({
+  id: '/gallery',
+  path: '/gallery',
   getParentRoute: () => rootRouteImport,
 } as any);
 const RecurringPaymentsRoute = RecurringPaymentsRouteImport.update({
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/budgets': typeof BudgetsRoute;
   '/cash-flow': typeof CashFlowRoute;
   '/chat': typeof ChatRoute;
+  '/gallery': typeof GalleryRoute;
   '/recurring-payments': typeof RecurringPaymentsRoute;
   '/scraping': typeof ScrapingRoute;
   '/settings': typeof SettingsRoute;
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/budgets': typeof BudgetsRoute;
   '/cash-flow': typeof CashFlowRoute;
   '/chat': typeof ChatRoute;
+  '/gallery': typeof GalleryRoute;
   '/recurring-payments': typeof RecurringPaymentsRoute;
   '/scraping': typeof ScrapingRoute;
   '/settings': typeof SettingsRoute;
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/budgets': typeof BudgetsRoute;
   '/cash-flow': typeof CashFlowRoute;
   '/chat': typeof ChatRoute;
+  '/gallery': typeof GalleryRoute;
   '/recurring-payments': typeof RecurringPaymentsRoute;
   '/scraping': typeof ScrapingRoute;
   '/settings': typeof SettingsRoute;
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/cash-flow'
     | '/chat'
+    | '/gallery'
     | '/recurring-payments'
     | '/scraping'
     | '/settings'
@@ -259,6 +269,7 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/cash-flow'
     | '/chat'
+    | '/gallery'
     | '/recurring-payments'
     | '/scraping'
     | '/settings'
@@ -284,6 +295,7 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/cash-flow'
     | '/chat'
+    | '/gallery'
     | '/recurring-payments'
     | '/scraping'
     | '/settings'
@@ -310,6 +322,7 @@ export interface RootRouteChildren {
   BudgetsRoute: typeof BudgetsRoute;
   CashFlowRoute: typeof CashFlowRoute;
   ChatRoute: typeof ChatRoute;
+  GalleryRoute: typeof GalleryRoute;
   RecurringPaymentsRoute: typeof RecurringPaymentsRoute;
   ScrapingRoute: typeof ScrapingRoute;
   SettingsRoute: typeof SettingsRoute;
@@ -365,6 +378,13 @@ declare module '@tanstack/react-router' {
       path: '/chat';
       fullPath: '/chat';
       preLoaderRoute: typeof ChatRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/gallery': {
+      id: '/gallery';
+      path: '/gallery';
+      fullPath: '/gallery';
+      preLoaderRoute: typeof GalleryRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/recurring-payments': {
@@ -502,6 +522,7 @@ const rootRouteChildren: RootRouteChildren = {
   BudgetsRoute: BudgetsRoute,
   CashFlowRoute: CashFlowRoute,
   ChatRoute: ChatRoute,
+  GalleryRoute: GalleryRoute,
   RecurringPaymentsRoute: RecurringPaymentsRoute,
   ScrapingRoute: ScrapingRoute,
   SettingsRoute: SettingsRoute,
