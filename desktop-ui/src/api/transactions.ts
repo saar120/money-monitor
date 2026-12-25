@@ -1,3 +1,4 @@
+import type { RecategorizeByIdsResponse } from '@shared/api/advisor';
 import type {
   ActivitySinceResponse,
   ReviewCountResponse,
@@ -153,16 +154,10 @@ export function replaceTransactions(saved: readonly Transaction[]): void {
 /** Lets AI choose categories. `contextToken` comes from the list the ids were picked in. */
 export const categorizeWithAi = mutationOptions({
   mutationFn: (body: { ids: number[]; contextToken: string }) =>
-    http.post<RecategorizeResponse>('/ai/recategorize', body),
+    http.post<RecategorizeByIdsResponse>('/ai/recategorize', body),
   onSuccess: ({ transactions }) => replaceTransactions(transactions),
   meta: { changes: ['transactions'], showsOwnError: true },
 });
-
-interface RecategorizeResponse {
-  categorized: number;
-  transactions: Transaction[];
-  contextToken: string;
-}
 
 // ── Review ──
 

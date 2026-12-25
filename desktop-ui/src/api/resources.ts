@@ -13,9 +13,9 @@ const computedFrom = {
   transactions: ['accounts', 'categories', 'ownershipRules', 'members'],
   summary: ['transactions'],
   budgets: ['transactions', 'categories'],
-  recurring: ['transactions', 'accounts'],
-  assets: [],
-  liabilities: [],
+  recurring: ['transactions', 'accounts', 'settings'],
+  assets: ['accounts', 'exchangeRates'],
+  liabilities: ['exchangeRates'],
   netWorth: ['accounts', 'assets', 'liabilities', 'exchangeRates'],
   exchangeRates: [],
   sync: ['accounts'],
@@ -27,6 +27,21 @@ const computedFrom = {
 } as const;
 
 export type Resource = keyof typeof computedFrom;
+
+/** Every resource backed by the local server database or files (not desktop shell state). */
+export const serverResources: readonly Resource[] = [
+  'accounts',
+  'members',
+  'categories',
+  'ownershipRules',
+  'assets',
+  'liabilities',
+  'exchangeRates',
+  'advisor',
+  'alerts',
+  'settings',
+  'sync',
+];
 
 const sources: Record<Resource, readonly Resource[]> = computedFrom;
 
