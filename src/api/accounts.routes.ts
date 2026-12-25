@@ -4,10 +4,17 @@ import { db } from '../db/connection.js';
 import { accounts, members, transactions, scrapeLogs } from '../db/schema.js';
 import { setCredentials, deleteCredentials } from '../scraper/credential-store.js';
 import { randomUUID } from 'node:crypto';
-import { createAccountSchema, updateAccountSchema } from './validation.js';
+import {
+  createAccountSchema,
+  updateAccountSchema,
+  type Account,
+  type AccountResponse,
+  type AccountsResponse,
+  type DeleteAccountResponse,
+} from '../shared/api/accounts.js';
+import type { ErrorBody } from '../shared/api/common.js';
 import { parseIntParam, validateBody } from './helpers.js';
 import { getAccountType } from '../shared/types.js';
-import type { Account, AccountsResponse } from '../shared/api/accounts.js';
 import type { Account as AccountRow, CompanyId } from '../shared/types.js';
 import { MANUAL_LOGIN_COMPANIES } from '../scraper/scraper.service.js';
 import { getDefaultMemberId } from '../services/members.js';
@@ -23,45 +30,51 @@ export async function accountsRoutes(app: FastifyInstance) {
     return reply.send({ accounts: rows.map(stripCredentialsRef) });
   });
 
-  app.post('/api/accounts', async (request, reply) => {
-    const data = validateBody(createAccountSchema, request.body, reply);
-    if (!data) return;
-    const { companyId, displayName, memberId, credentials } = data;
-    const resolvedMemberId = memberId ?? getDefaultMemberId();
-    if (resolvedMemberId == null) {
-      return reply
-        .status(400)
-        .send({ error: 'At least one member is required before adding an account' });
-    }
-    const member = db
-      .select({ id: members.id })
-      .from(members)
-      .where(eq(members.id, resolvedMemberId))
-      .get();
-    if (!member) return reply.status(404).send({ error: 'Member not found' });
+  app.post<{ Reply: { 201: AccountResponse; '4xx': ErrorBody } }>(
+    '/api/accounts',
+    async (request, reply) => {
+      const data = validateBody(createAccountSchema, request.body, reply);
+      if (!data) return;
+      const { companyId, displayName, memberId, credentials } = data;
+      const resolvedMemberId = memberId ?? getDefaultMemberId();
+      if (resolvedMemberId == null) {
+        return reply
+          .status(400)
+          .send({ error: 'At least one member is required before adding an account' });
+      }
+      const member = db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.id, resolvedMemberId))
+        .get();
+      if (!member) return reply.status(404).send({ error: 'Member not found' });
 
-    const credentialsRef = randomUUID();
-    setCredentials(credentialsRef, credentials);
+      const credentialsRef = randomUUID();
+      setCredentials(credentialsRef, credentials);
 
-    const isManualLoginCompany = MANUAL_LOGIN_COMPANIES.has(companyId);
-    const result = db
-      .insert(accounts)
-      .values({
-        companyId,
-        displayName,
-        memberId: resolvedMemberId,
-        credentialsRef,
-        accountType: getAccountType(companyId as CompanyId),
-        manualLogin: isManualLoginCompany,
-        showBrowser: isManualLoginCompany,
-      })
-      .returning()
-      .get();
+      const isManualLoginCompany = MANUAL_LOGIN_COMPANIES.has(companyId);
+      const result = db
+        .insert(accounts)
+        .values({
+          companyId,
+          displayName,
+          memberId: resolvedMemberId,
+          credentialsRef,
+          accountType: getAccountType(companyId as CompanyId),
+          manualLogin: isManualLoginCompany,
+          showBrowser: isManualLoginCompany,
+        })
+        .returning()
+        .get();
 
-    return reply.status(201).send({ account: stripCredentialsRef(result) });
-  });
+      return reply.status(201).send({ account: stripCredentialsRef(result) });
+    },
+  );
 
-  app.put<{ Params: { id: string } }>('/api/accounts/:id', async (request, reply) => {
+  app.put<{
+    Params: { id: string };
+    Reply: { 200: AccountResponse; '4xx': ErrorBody };
+  }>('/api/accounts/:id', async (request, reply) => {
     const id = parseIntParam(request.params.id, 'account ID', reply);
     if (id === null) return;
 
@@ -109,12 +122,14 @@ export async function accountsRoutes(app: FastifyInstance) {
     if (memberId !== undefined) applyOwnership({ accountId: id });
 
     const updated = db.select().from(accounts).where(eq(accounts.id, id)).get();
-    return reply.send({ account: updated ? stripCredentialsRef(updated) : null });
+    if (!updated) return reply.status(404).send({ error: 'Account not found' });
+    return { account: stripCredentialsRef(updated) };
   });
 
   app.delete<{
     Params: { id: string };
     Querystring: { deleteTransactions?: string };
+    Reply: { 200: DeleteAccountResponse; '4xx': ErrorBody };
   }>('/api/accounts/:id', async (request, reply) => {
     const id = parseIntParam(request.params.id, 'account ID', reply);
     if (id === null) return;
@@ -141,6 +156,6 @@ export async function accountsRoutes(app: FastifyInstance) {
 
     db.delete(accounts).where(eq(accounts.id, id)).run();
 
-    return reply.send({ deleted: true, id });
+    return { deleted: true, id };
   });
 }

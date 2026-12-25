@@ -10,6 +10,7 @@ import {
 } from '../db/schema.js';
 import { getExchangeRates, convertToIls } from './exchange-rates.js';
 import { computeHoldingValues } from './assets.js';
+import type { NetWorth, NetWorthHistory } from '../shared/api/net-worth.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 // ── Date Points ──
@@ -55,7 +56,7 @@ function generateDatePoints(startDate: string, endDate: string, granularity: str
 
 // ── Current Net Worth ──
 
-export async function getNetWorth() {
+export async function getNetWorth(): Promise<NetWorth> {
   const { rates, stale: ratesStale } = await getExchangeRates();
 
   // 1. Bank accounts
@@ -151,7 +152,7 @@ export async function getNetWorthHistory(opts: {
   startDate?: string;
   endDate?: string;
   granularity?: 'daily' | 'weekly' | 'monthly';
-}) {
+}): Promise<NetWorthHistory | { error: string }> {
   const today = todayInIsrael();
   const endDate = opts.endDate ?? today;
   const startDate =

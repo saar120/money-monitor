@@ -1,22 +1,10 @@
 import type { FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
-import { advisorChartSchema, type AdvisorChart } from './advisor-chart.js';
+import { advisorChartSchema, type AdvisorChart, type AdvisorReply } from '../shared/api/advisor.js';
 import type { ChatEvent, ChatMessage } from './agent.js';
 import { getSession, listSessions, updateSession, type Session } from './sessions.js';
 
-export interface ReplyOperation {
-  type: 'reply';
-  id: string;
-  sessionId: string;
-  clientId: string;
-  questionDigest: string;
-  state: 'generating' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-  acceptedAt: string;
-  finishedAt?: string;
-  text?: string;
-  chart?: AdvisorChart;
-  error?: string;
-}
+export type ReplyOperation = AdvisorReply;
 export interface ReplyStore {
   get(id: string): Session | null;
   update(id: string, change: (session: Session) => Session): Session | null;

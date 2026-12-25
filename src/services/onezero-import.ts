@@ -11,35 +11,17 @@ import {
 } from './transaction-identity.js';
 import {
   parseOneZeroWorkbook,
-  type OneZeroInvalidRow,
   type OneZeroParsedRow,
   type OneZeroParseResult,
 } from './onezero-parser.js';
+import type {
+  OneZeroImportCommitResult,
+  OneZeroImportPreview,
+} from '../shared/api/onezero-import.js';
+
+export type { OneZeroImportCommitResult, OneZeroImportPreview };
 
 const REFERENCE_META_KEY = 'oneZeroReference';
-
-export interface OneZeroImportPreview {
-  rowCount: number;
-  dateRange: { from: string; to: string } | null;
-  newCount: number;
-  duplicateCount: number;
-  matchedExistingCount: number;
-  ambiguousCount: number;
-  invalidRows: OneZeroInvalidRow[];
-  rows: Array<{
-    row: number;
-    date: string;
-    description: string;
-    amount: number;
-    status: ImportClassification['kind'];
-  }>;
-}
-
-export interface OneZeroImportCommitResult {
-  imported: number;
-  linked: number;
-  duplicates: number;
-}
 
 type ExistingTransaction = typeof transactions.$inferSelect;
 type ImportClassification =

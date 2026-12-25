@@ -1,6 +1,7 @@
 import { and, eq, gte, lte, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { budgets, transactions } from '../db/schema.js';
+import type { Budget, BudgetProgress } from '../shared/api/budgets.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -15,9 +16,10 @@ function parseCategoryNames(raw: string): string[] {
   }
 }
 
-function toBudgetResponse(row: typeof budgets.$inferSelect) {
+function toBudgetResponse(row: typeof budgets.$inferSelect): Budget {
   return {
     ...row,
+    period: row.period === 'yearly' ? 'yearly' : 'monthly',
     categoryNames: parseCategoryNames(row.categoryNames),
   };
 }
@@ -200,20 +202,20 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
 }
 
 function buildProgressResult(
-  budget: ReturnType<typeof toBudgetResponse>,
+  budget: Budget,
   spent: number,
   monthlyBreakdown: Array<{ month: string; spent: number }>,
   startDate: string,
   endDate: string,
   monthlyView: boolean,
   referenceDate?: string,
-) {
+): BudgetProgress {
   const percentage = budget.amount > 0 ? round2((spent / budget.amount) * 100) : 0;
   const remaining = round2(budget.amount - spent);
   const isOverBudget = spent > budget.amount;
   const isAlertTriggered = budget.alertEnabled && percentage >= budget.alertThreshold;
 
-  const result: Record<string, unknown> = {
+  const result: BudgetProgress = {
     budget,
     spent: round2(spent),
     remaining,
@@ -245,7 +247,12 @@ function buildProgressResult(
   return result;
 }
 
-export function getAllBudgetProgress(monthlyView = false, referenceDate?: string) {
+export function getAllBudgetProgress(
+  monthlyView = false,
+  referenceDate?: string,
+): BudgetProgress[] {
   const allBudgets = listBudgets(false);
-  return allBudgets.map((b) => getBudgetProgress(b.id, monthlyView, referenceDate)).filter(Boolean);
+  return allBudgets
+    .map((b) => getBudgetProgress(b.id, monthlyView, referenceDate))
+    .filter((progress): progress is BudgetProgress => progress !== null);
 }

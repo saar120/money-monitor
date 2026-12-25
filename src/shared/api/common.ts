@@ -26,6 +26,14 @@ export interface ErrorBody {
   current?: unknown;
 }
 
+export interface SuccessResponse {
+  success: true;
+}
+
+export interface DeletedResponse {
+  deleted: true;
+}
+
 export interface Pagination {
   total: number;
   offset: number;

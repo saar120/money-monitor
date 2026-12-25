@@ -3,6 +3,7 @@ import { db } from '../db/connection.js';
 import { transactions, accounts, members } from '../db/schema.js';
 import { buildTransactionFilters, type TransactionFilterParams } from './transactions.js';
 import { monthsAgoStart, toIsraelDateStr } from '../shared/dates.js';
+import type { SummaryGroupBy, SummaryResponse } from '../shared/api/summary.js';
 
 // ── Helpers ──
 
@@ -22,25 +23,22 @@ function normalizeDescription(desc: string): string {
 
 export function getSpendingSummary(
   filters: TransactionFilterParams,
-  groupBy:
-    | 'category'
-    | 'spending-category'
-    | 'spending-category-month'
-    | 'day'
-    | 'month'
-    | 'account'
-    | 'expense-owner'
-    | 'cashflow'
-    | 'cashflow-detail',
-) {
+  groupBy: SummaryGroupBy,
+): SummaryResponse {
   const { conditions, empty } = buildTransactionFilters(filters);
   if (empty) {
     if (groupBy === 'cashflow-detail') {
       return {
-        groupBy: 'cashflow-detail' as const,
+        groupBy: 'cashflow-detail',
         summary: { income: [], expenses: [], totalIncome: 0, totalExpenses: 0, surplus: 0 },
       };
     }
+    if (groupBy === 'cashflow') return { groupBy, summary: [] };
+    if (groupBy === 'day') return { groupBy, summary: [] };
+    if (groupBy === 'month' || groupBy === 'spending-category-month')
+      return { groupBy, summary: [] };
+    if (groupBy === 'account') return { groupBy, summary: [] };
+    if (groupBy === 'expense-owner') return { groupBy, summary: [] };
     return { groupBy, summary: [] };
   }
   conditions.push(eq(transactions.ignored, false));

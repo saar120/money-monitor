@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { holdingPricesCommandSchema } from '../shared/api/assets.js';
 import { acceptFinancialCommand, FinancialCommandError } from './financial-command.js';
 import { eq, and, gte, lte, desc, asc, count, sql, inArray } from 'drizzle-orm';
 import { db, sqlite } from '../db/connection.js';
@@ -1128,25 +1128,7 @@ export async function deleteMovement(movementId: number) {
   return { ok: true as const };
 }
 
-export const holdingPricesCommandSchema = z
-  .object({
-    commandId: z.string().uuid(),
-    updates: z
-      .array(
-        z
-          .object({
-            id: z.number().int().positive(),
-            expectedVersion: z.number().int().positive(),
-            quantity: z.number().finite().nonnegative(),
-            lastPrice: z.number().finite().nonnegative().nullable(),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(100)
-      .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length),
-  })
-  .strict();
+export { holdingPricesCommandSchema };
 export async function commandHoldingPrices(assetId: number, input: unknown) {
   const command = holdingPricesCommandSchema.parse(input);
   const database = db;

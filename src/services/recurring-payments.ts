@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import { acceptFinancialCommand, FinancialCommandError } from './financial-command.js';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -6,40 +6,22 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { evaluateTypeSafe, type TypeSafeQuestion } from '../ai/typesafe/client.js';
 import { config } from '../config.js';
 import * as schema from '../db/schema.js';
-import { shiftMonth, type RecurringCharge } from '../shared/subscription-calendar.js';
+import { shiftMonth } from '../shared/subscription-calendar.js';
+import {
+  recurringDecisionCommandSchema,
+  type RecurringFrequency,
+  type RecurringPayment,
+  type RecurringPaymentDetail,
+  type RecurringPaymentsResult,
+} from '../shared/api/recurring.js';
 
-export type RecurringFrequency = 'monthly' | 'everyTwoMonths';
-
-export interface RecurringPayment {
-  resourceVersion?: number;
-  accountId: number;
-  merchantKey: string;
-  name: string;
-  accountName: string;
-  currencyCode: string;
-  usualAmount: number;
-  monthlyCost: number;
-  annualCost: number;
-  frequency: RecurringFrequency;
-  occurrences: number;
-  lastChargeDate: string;
-  nextExpectedDate: string;
-  confidence: 'likely' | 'possible';
-  kind: 'subscription' | 'serviceBill';
-  source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
-  /** Matched charges from the past year and expected ones for the next. */
-  charges: RecurringCharge[];
-}
-
-export interface RecurringPaymentsResult {
-  payments: RecurringPayment[];
-  suggestions: RecurringPayment[];
-  excluded: RecurringPayment[];
-  totals: Array<{ currencyCode: string; monthlyCost: number; annualCost: number }>;
-  asOfDate: string;
-  classificationPending: boolean;
-  classificationStatus?: 'pending' | 'complete' | 'unavailable';
-}
+export { recurringDecisionCommandSchema };
+export type {
+  RecurringFrequency,
+  RecurringPayment,
+  RecurringPaymentDetail,
+  RecurringPaymentsResult,
+};
 
 export interface RecurringTransaction {
   id?: number;
@@ -52,19 +34,6 @@ export interface RecurringTransaction {
   category?: string | null;
   type?: string;
   installmentTotal: number | null;
-}
-
-export interface RecurringPaymentDetail {
-  payment: RecurringPayment;
-  previousAmount: number | null;
-  changedOnDate: string | null;
-  transactions: Array<{
-    id: number;
-    date: string;
-    description: string;
-    amount: number;
-    inPattern: boolean;
-  }>;
 }
 
 const DAY = 86_400_000;
@@ -127,16 +96,6 @@ function paymentId(payment: RecurringPayment): string {
   return `${payment.accountId}\0${payment.currencyCode}\0${payment.merchantKey}`;
 }
 
-export const recurringDecisionCommandSchema = z
-  .object({
-    commandId: z.string().uuid(),
-    expectedVersion: z.number().int().nonnegative(),
-    accountId: z.number().int().positive(),
-    currencyCode: z.string().min(1).max(10),
-    merchantKey: z.string().regex(/^[a-f0-9]{64}$/),
-    decision: z.enum(['include', 'exclude', 'auto']),
-  })
-  .strict();
 export function saveRecurringPaymentDecision(
   db: BetterSQLite3Database<typeof schema>,
   input: z.infer<typeof recurringDecisionCommandSchema>,

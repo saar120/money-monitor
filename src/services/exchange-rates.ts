@@ -1,9 +1,6 @@
-export interface ExchangeRateResult {
-  rates: Record<string, number>;
-  stale: boolean;
-  fetchedAt: string;
-  status?: 'fresh' | 'stale' | 'unavailable';
-}
+import type { ExchangeRateResult } from '../shared/api/exchange-rates.js';
+
+export type { ExchangeRateResult };
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const RETRY_COOLDOWN_MS = 60 * 1000; // 1 min cooldown after a failed fetch

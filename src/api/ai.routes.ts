@@ -6,25 +6,43 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { chat, batchCategorize, recategorize, categorizeTransactionsByIds } from '../ai/agent.js';
-import { categorizeSchema, recategorizeSchema, sessionChatSchema } from './validation.js';
+import {
+  categorizeSchema,
+  createAdvisorSessionSchema,
+  recategorizeSchema,
+  sessionChatSchema,
+  type AdvisorReplyResponse,
+  type AdvisorSessionCreatedResponse,
+  type AdvisorSessionResponse,
+  type AdvisorSessionsResponse,
+  type CategorizeResponse,
+  type RecategorizeResponse,
+} from '../shared/api/advisor.js';
+import type { DeletedResponse, ErrorBody } from '../shared/api/common.js';
 import { validateBody } from './helpers.js';
 import { createSession, getSession, listSessions, deleteSession } from '../ai/sessions.js';
 
 export async function aiRoutes(app: FastifyInstance) {
   // ── Session CRUD ───────────────────────────────────────────────────────
 
-  app.get('/api/ai/sessions', async () => {
+  app.get<{ Reply: AdvisorSessionsResponse }>('/api/ai/sessions', async () => {
     return { sessions: listSessions() };
   });
 
-  app.post('/api/ai/sessions', async (request, reply) => {
-    const parsed = z.object({ id: z.string().uuid().optional() }).safeParse(request.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: 'Invalid session ID' });
-    const meta = createSession(parsed.data.id);
-    return { session: meta };
-  });
+  app.post<{ Reply: { 200: AdvisorSessionCreatedResponse; '4xx': ErrorBody } }>(
+    '/api/ai/sessions',
+    async (request, reply) => {
+      const parsed = createAdvisorSessionSchema.safeParse(request.body ?? {});
+      if (!parsed.success) return reply.code(400).send({ error: 'Invalid session ID' });
+      const meta = createSession(parsed.data.id);
+      return { session: meta };
+    },
+  );
 
-  app.get<{ Params: { id: string } }>('/api/ai/sessions/:id', async (request, reply) => {
+  app.get<{
+    Params: { id: string };
+    Reply: { 200: AdvisorSessionResponse; '4xx': ErrorBody };
+  }>('/api/ai/sessions/:id', async (request, reply) => {
     const { id } = request.params;
     if (!z.uuid().safeParse(id).success)
       return reply.code(400).send({ error: 'Invalid session ID' });
@@ -33,7 +51,10 @@ export async function aiRoutes(app: FastifyInstance) {
     return { session };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/ai/sessions/:id', async (request, reply) => {
+  app.delete<{
+    Params: { id: string };
+    Reply: { 200: DeletedResponse; '4xx': ErrorBody };
+  }>('/api/ai/sessions/:id', async (request, reply) => {
     const { id } = request.params;
     if (!z.uuid().safeParse(id).success)
       return reply.code(400).send({ error: 'Invalid session ID' });
@@ -46,18 +67,18 @@ export async function aiRoutes(app: FastifyInstance) {
 
   // ── Chat (session-based) ──────────────────────────────────────────────
 
-  app.get<{ Params: { id: string; replyId: string } }>(
-    '/api/ai/sessions/:id/replies/:replyId',
-    async (request, reply) => {
-      if (
-        !z.uuid().safeParse(request.params.id).success ||
-        !z.uuid().safeParse(request.params.replyId).success
-      )
-        return reply.code(400).send({ error: 'Invalid reply ID' });
-      const operation = advisorReplies.read(request.params.id, request.params.replyId);
-      return operation ? { reply: operation } : reply.code(404).send({ error: 'Reply not found' });
-    },
-  );
+  app.get<{
+    Params: { id: string; replyId: string };
+    Reply: { 200: AdvisorReplyResponse; '4xx': ErrorBody };
+  }>('/api/ai/sessions/:id/replies/:replyId', async (request, reply) => {
+    if (
+      !z.uuid().safeParse(request.params.id).success ||
+      !z.uuid().safeParse(request.params.replyId).success
+    )
+      return reply.code(400).send({ error: 'Invalid reply ID' });
+    const operation = advisorReplies.read(request.params.id, request.params.replyId);
+    return operation ? { reply: operation } : reply.code(404).send({ error: 'Reply not found' });
+  });
   app.post('/api/ai/chat', async (request, reply) => {
     const data = validateBody(sessionChatSchema, request.body, reply);
     if (!data) return;
@@ -85,34 +106,38 @@ export async function aiRoutes(app: FastifyInstance) {
 
   // ── Categorization (unchanged) ────────────────────────────────────────
 
-  app.post('/api/ai/categorize', async (request, reply) => {
-    const data = validateBody(categorizeSchema, request.body ?? {}, reply);
-    if (!data) return;
+  app.post<{ Reply: { 200: CategorizeResponse; '4xx': ErrorBody; 500: ErrorBody } }>(
+    '/api/ai/categorize',
+    async (request, reply) => {
+      const data = validateBody(categorizeSchema, request.body ?? {}, reply);
+      if (!data) return;
 
-    try {
-      const result = await batchCategorize(data.batchSize);
-      return reply.send(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Categorization failed';
-      return reply.status(500).send({ error: message });
-    }
-  });
-
-  app.post('/api/ai/recategorize', async (request, reply) => {
-    const data = validateBody(recategorizeSchema, request.body ?? {}, reply);
-    if (!data) return;
-
-    try {
-      const result = data.ids
-        ? await categorizeTransactionsByIds(data.ids, data.contextToken)
-        : await recategorize(data.startDate, data.endDate);
-      return reply.send(result);
-    } catch (err) {
-      if (err instanceof Error && (err as { code?: string }).code === 'context_changed') {
-        return reply.status(409).send({ error: err.message, code: 'context_changed' });
+      try {
+        return await batchCategorize(data.batchSize);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Categorization failed';
+        return reply.status(500).send({ error: message });
       }
-      const message = err instanceof Error ? err.message : 'Recategorization failed';
-      return reply.status(500).send({ error: message });
-    }
-  });
+    },
+  );
+
+  app.post<{ Reply: { 200: RecategorizeResponse; '4xx': ErrorBody; 500: ErrorBody } }>(
+    '/api/ai/recategorize',
+    async (request, reply) => {
+      const data = validateBody(recategorizeSchema, request.body ?? {}, reply);
+      if (!data) return;
+
+      try {
+        return data.ids
+          ? await categorizeTransactionsByIds(data.ids, data.contextToken)
+          : await recategorize(data.startDate, data.endDate);
+      } catch (err) {
+        if (err instanceof Error && (err as { code?: string }).code === 'context_changed') {
+          return reply.status(409).send({ error: err.message, code: 'context_changed' });
+        }
+        const message = err instanceof Error ? err.message : 'Recategorization failed';
+        return reply.status(500).send({ error: message });
+      }
+    },
+  );
 }
