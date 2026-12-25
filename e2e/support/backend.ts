@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TIMEZONE, type World } from '../backend/world.ts';
-import type { BackendMessage, BackendOptions } from '../backend/protocol.ts';
+import type { BackendCommand, BackendMessage, BackendOptions } from '../backend/protocol.ts';
 
 /** One disposable backend: its own process, port, database and settings. */
 export interface Backend {
@@ -17,6 +17,13 @@ export interface Backend {
   /** Keeps Advisor replies waiting until `releaseAi`. */
   holdAi(): Promise<void>;
   releaseAi(): Promise<void>;
+  /** Keeps the Advisor waiting after a tool finishes until `releaseAiAfterTool`. */
+  holdAiAfterTool(): Promise<void>;
+  releaseAiAfterTool(): Promise<void>;
+  /** Makes batch categorization fail on the fake AI provider. */
+  failCategorization(): Promise<void>;
+  /** Kills and restarts the server on the same data directory and port. */
+  restart(): Promise<void>;
   /** Everything the server printed, attached to failed tests. */
   log(): string;
   stop(): Promise<void>;
@@ -26,20 +33,25 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
   const dataDir = await mkdtemp(join(tmpdir(), 'money-monitor-e2e-'));
   await writeFile(join(dataDir, 'config.json'), JSON.stringify(settings(options.world)));
 
-  const child = fork(fileURLToPath(new URL('../backend/serve.ts', import.meta.url)), [], {
-    env: environment(dataDir, options),
-    execArgv: ['--disable-warning=ExperimentalWarning'],
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  });
   let output = '';
-  for (const stream of [child.stdout!, child.stderr!])
-    stream.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+  function spawnChild(childOptions: BackendOptions): ChildProcess {
+    const proc = fork(fileURLToPath(new URL('../backend/serve.ts', import.meta.url)), [], {
+      env: environment(dataDir, childOptions),
+      execArgv: ['--disable-warning=ExperimentalWarning'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    });
+    for (const stream of [proc.stdout!, proc.stderr!])
+      stream.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+    return proc;
+  }
 
+  let child = spawnChild(options);
   const ready = await nextMessage(child, 'ready').catch(async (cause: unknown) => {
     await rm(dataDir, { recursive: true, force: true });
     throw new Error(`The E2E backend did not start:\n${output}`, { cause });
   });
-  const origin = `http://127.0.0.1:${ready.port}`;
+  const port = ready.port;
+  const origin = `http://127.0.0.1:${port}`;
 
   async function request<T>(method: string, path: string, body?: object): Promise<T> {
     const response = await fetch(`${origin}/api${path}`, {
@@ -51,7 +63,7 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
       throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
     return (await response.json()) as T;
   }
-  async function control(command: 'hold-ai' | 'release-ai') {
+  async function control(command: Exclude<BackendCommand, 'stop'>) {
     child.send(command);
     await nextMessage(child, 'done');
   }
@@ -62,6 +74,18 @@ export async function startBackend(options: BackendOptions): Promise<Backend> {
     send: request,
     holdAi: () => control('hold-ai'),
     releaseAi: () => control('release-ai'),
+    holdAiAfterTool: () => control('hold-ai-after-tool'),
+    releaseAiAfterTool: () => control('release-ai-after-tool'),
+    failCategorization: () => control('fail-categorization'),
+    async restart() {
+      const exited = once(child, 'exit');
+      if (child.exitCode === null) {
+        child.kill('SIGKILL');
+        await exited;
+      }
+      child = spawnChild({ ...options, port, skipSeed: true });
+      await nextMessage(child, 'ready');
+    },
     log: () => output,
     async stop() {
       const exited = once(child, 'exit');

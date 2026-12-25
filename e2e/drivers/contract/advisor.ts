@@ -23,6 +23,8 @@ export interface AdvisorDriver {
   open(): Promise<void>;
   messages(): Promise<AdvisorMessage[]>;
   state(): Promise<AdvisorState>;
+  /** What the Advisor says it is doing while answering, or `null` when idle. */
+  activity(): Promise<string | null>;
 
   /** Types a question and sends it. */
   ask(question: string): Promise<void>;

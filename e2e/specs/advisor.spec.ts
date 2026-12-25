@@ -118,6 +118,25 @@ test.describe('asking', () => {
       .toMatchObject({ from: 'advisor', text: 'Safe words' });
     await expect.poll(() => app.advisor.state()).toBe('ready');
   });
+
+  test('shows what it is doing while using a tool', async ({ app, backend }) => {
+    const question = 'What is my net worth?';
+    await app.advisor.open();
+    await backend.holdAi();
+    await backend.holdAiAfterTool();
+    await app.advisor.ask(question);
+    await expect.poll(() => app.advisor.activity()).toBe('Reviewing your finances…');
+
+    await backend.releaseAi();
+    await expect.poll(() => app.advisor.activity()).toBe('Calculating net worth...');
+
+    await backend.releaseAiAfterTool();
+    await expect.poll(() => app.advisor.messages()).toEqual([asked(question), answered]);
+    await expect.poll(() => app.advisor.state()).toBe('ready');
+    expect(await app.advisor.activity()).toBeNull();
+    expect(await savedQuestions(backend)).toEqual([question]);
+    expect(await replyStates(backend)).toEqual(['completed']);
+  });
 });
 
 test.describe('leaving while a reply is on its way', () => {
@@ -155,6 +174,36 @@ test.describe('leaving while a reply is on its way', () => {
     await expect.poll(() => app.advisor.messages()).toEqual([asked(QUESTION), answered]);
     await expect.poll(() => app.advisor.state()).toBe('ready');
     expect(await savedQuestions(backend)).toEqual([QUESTION]);
+  });
+
+  test('marks a cut-off reply as interrupted after the backend restarts', async ({
+    app,
+    backend,
+  }) => {
+    await app.advisor.open();
+    await backend.holdAi();
+    await app.advisor.ask(QUESTION);
+    await expect.poll(() => savedQuestions(backend)).toEqual([QUESTION]);
+    expect(await replyStates(backend)).toEqual(['generating']);
+
+    await app.shell.goTo('activity');
+    await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+    await backend.restart();
+
+    expect((await savedChat(backend)).replies).toEqual([
+      expect.objectContaining({ state: 'interrupted', error: 'generation_interrupted' }),
+    ]);
+
+    await app.advisor.open();
+    await app.advisor.openChat(QUESTION);
+    await expect.poll(() => app.advisor.messages()).toEqual([asked(QUESTION)]);
+    expect(await app.advisor.state()).not.toBe('unresolved');
+
+    await app.advisor.ask('Can you answer now?');
+    await expect
+      .poll(() => app.advisor.messages())
+      .toEqual([asked(QUESTION), asked('Can you answer now?'), answered]);
+    expect(await replyStates(backend)).toEqual(['interrupted', 'completed']);
   });
 });
 
@@ -300,7 +349,7 @@ test.describe('without an AI provider', () => {
 
 interface SavedChat {
   messages: { role: 'user' | 'assistant'; content: string }[];
-  replies?: { state: string }[];
+  replies?: { state: string; error?: string }[];
 }
 
 /** The chat used last, as the server has it. */

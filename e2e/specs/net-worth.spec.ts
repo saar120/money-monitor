@@ -305,6 +305,139 @@ test.describe('investments', () => {
         return: 1_000 * rates.USD - 3_700,
       });
   });
+
+  test('adds a holding to a brokerage and a coin to a crypto wallet', async ({ app, backend }) => {
+    const brokerage = 'Growth Brokerage';
+    await backend.send('POST', '/assets', {
+      name: brokerage,
+      type: 'brokerage',
+      currency: 'USD',
+    });
+
+    await app.netWorth.open();
+    await app.netWorth.openAsset(brokerage);
+    await app.netWorth.addHolding({
+      name: 'Tech ETF',
+      type: 'ETF',
+      currency: 'USD',
+      quantity: 5,
+      costBasis: 900,
+      lastPrice: 220,
+    });
+    await expect
+      .poll(() => app.netWorth.holdings())
+      .toEqual([{ name: 'Tech ETF', quantity: 5, value: 1_100, currency: 'USD' }]);
+    expect((await app.netWorth.asset()).value).toBeCloseTo(1_100, 1);
+    const savedBrokerage = await savedAsset(backend, brokerage);
+    expect(savedBrokerage.totalValueIls).toBeCloseTo(1_100 * rates.USD, 1);
+    expect(savedBrokerage.holdings).toContainEqual(
+      expect.objectContaining({
+        name: 'Tech ETF',
+        quantity: 5,
+        costBasis: 900,
+        lastPrice: 220,
+      }),
+    );
+
+    await app.netWorth.open();
+    await app.netWorth.openAsset(COINS);
+    await app.netWorth.addHolding({
+      name: 'Ethereum',
+      currency: 'ETH',
+      quantity: 2,
+      costBasis: 16_000,
+      lastPrice: 10_000,
+    });
+    await expect
+      .poll(() => app.netWorth.holdings())
+      .toContainEqual({ name: 'Ethereum', quantity: 2, value: 20_000, currency: 'ILS' });
+    await expect
+      .poll(async () => (await app.netWorth.asset()).value)
+      .toBeCloseTo(0.15 * rates.BTC + 20_000, 1);
+    const savedCoins = await savedAsset(backend, COINS);
+    expect(savedCoins.totalValueIls).toBeCloseTo(0.15 * rates.BTC + 20_000, 1);
+    expect(savedCoins.holdings).toContainEqual(
+      expect.objectContaining({
+        name: 'Ethereum',
+        quantity: 2,
+        costBasis: 16_000,
+        lastPrice: 10_000,
+      }),
+    );
+  });
+
+  test('refuses shekel cash in a brokerage linked to a bank account', async ({
+    app,
+    backend,
+    guard,
+  }) => {
+    const { accounts } = await backend.get<{
+      accounts: { id: number; accountType: string; isActive: boolean }[];
+    }>('/accounts');
+    const bankAccount = accounts.find(
+      (account) => account.accountType === 'bank' && account.isActive,
+    )!;
+    const brokerage = 'Linked Brokerage';
+    await backend.send('POST', '/assets', {
+      name: brokerage,
+      type: 'brokerage',
+      currency: 'ILS',
+      linkedAccountId: bankAccount.id,
+    });
+
+    guard.expectFailure(/\/api\/assets\/\d+\/holdings$/, 400);
+    await app.netWorth.open();
+    await app.netWorth.openAsset(brokerage);
+    await app.netWorth.addHolding({
+      name: 'Shekel Cash',
+      type: 'Cash',
+      currency: 'ILS',
+      quantity: 5_000,
+    });
+    await expect.poll(() => app.netWorth.assetError()).toContain('linked bank account');
+    expect((await savedAsset(backend, brokerage)).holdings).toEqual([]);
+
+    // Non-ILS cash is still allowed in the same linked brokerage.
+    await app.netWorth.closeDialog();
+    await app.netWorth.addHolding({
+      name: 'Dollar Cash',
+      type: 'Cash',
+      currency: 'USD',
+      quantity: 500,
+    });
+    await expect
+      .poll(() => app.netWorth.holdings())
+      .toEqual([{ name: 'Dollar Cash', quantity: 500, value: 500 * rates.USD, currency: 'ILS' }]);
+    expect((await savedAsset(backend, brokerage)).holdings).toHaveLength(1);
+  });
+
+  test('refuses selling more than you own and changes nothing', async ({ app, backend, guard }) => {
+    guard.expectFailure(/\/api\/assets\/\d+\/movements$/, 400);
+    await openPortfolio(app, backend);
+    const portfolioId = (await savedAsset(backend, PORTFOLIO)).id;
+
+    await app.netWorth.startMovement({
+      type: 'sell',
+      holding: FUND,
+      quantity: 15,
+      pricePerUnit: 110,
+    });
+    await expect.poll(() => app.netWorth.movementWarning()).toBe('Max available: 10');
+
+    await app.netWorth.submitMovement();
+    await expect.poll(() => app.netWorth.assetError()).toContain('Cannot sell more');
+    await app.netWorth.closeDialog();
+
+    expect(await app.netWorth.holdings()).toEqual([
+      { name: FUND, quantity: 10, value: 1_000, currency: 'USD' },
+    ]);
+    expect(await app.netWorth.movements()).toEqual([]);
+    expect((await savedAsset(backend, PORTFOLIO)).holdings[0]?.quantity).toBe(10);
+    const { movements } = await backend.get<{ movements: unknown[] }>(
+      `/assets/${portfolioId}/movements`,
+    );
+    expect(movements).toEqual([]);
+  });
 });
 
 test('a loan in dollars lowers the total until it is removed', async ({ app }) => {

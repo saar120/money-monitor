@@ -177,6 +177,20 @@ export function vueNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
         };
       });
     },
+    async addHolding({ name, type, currency, quantity, costBasis, lastPrice, notes }) {
+      await page
+        .getByRole('button', { name: /^Add (holding|Coin)$/ })
+        .first()
+        .click();
+      await field('Name').fill(name);
+      if (type) await choose(page, field('Type'), type);
+      await field(/^Currency/).fill(currency);
+      await field('Quantity').fill(String(quantity));
+      if (costBasis !== undefined) await field(/^Cost Basis/).fill(String(costBasis));
+      if (lastPrice !== undefined) await field(/^Last Price/).fill(String(lastPrice));
+      if (notes !== undefined) await field('Notes').fill(notes);
+      await dialog.getByRole('button', { name: /^Add (Holding|Coin)$/ }).click();
+    },
     async updateHoldings(changes) {
       await page.getByRole('button', { name: 'Update values' }).click();
       for (const [name, { quantity, price }] of Object.entries(changes)) {
@@ -189,16 +203,32 @@ export function vueNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
     },
     holdingsError: () => optionalText(page.locator('.finance-section-heading [role="alert"]')),
     retryHoldings: () => page.getByRole('button', { name: 'Save', exact: true }).click(),
+    assetError: () => optionalText(page.locator('.asset-view > [role="alert"]')),
+    closeDialog: () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click(),
 
-    async recordMovement({ type, holding, quantity, pricePerUnit, paidInShekels }) {
+    async recordMovement(movement) {
       await page.getByRole('button', { name: 'Add movement', exact: true }).first().click();
-      await choose(page, field('Type'), type);
-      await choose(page, field(/^(Holding|Coin)/), holding);
-      await field(/^Quantity/).fill(String(quantity));
-      if (pricePerUnit !== undefined) await field(/^Price per Unit/).fill(String(pricePerUnit));
-      if (paidInShekels !== undefined) await field(/^ILS Cost Basis/).fill(String(paidInShekels));
+      await choose(page, field('Type'), movement.type);
+      await choose(page, field(/^(Holding|Coin)/), movement.holding);
+      await field(/^Quantity/).fill(String(movement.quantity));
+      if (movement.pricePerUnit !== undefined)
+        await field(/^Price per Unit/).fill(String(movement.pricePerUnit));
+      if (movement.paidInShekels !== undefined)
+        await field(/^ILS Cost Basis/).fill(String(movement.paidInShekels));
       await submit('Record Movement');
     },
+    async startMovement(movement) {
+      await page.getByRole('button', { name: 'Add movement', exact: true }).first().click();
+      await choose(page, field('Type'), movement.type);
+      await choose(page, field(/^(Holding|Coin)/), movement.holding);
+      await field(/^Quantity/).fill(String(movement.quantity));
+      if (movement.pricePerUnit !== undefined)
+        await field(/^Price per Unit/).fill(String(movement.pricePerUnit));
+      if (movement.paidInShekels !== undefined)
+        await field(/^ILS Cost Basis/).fill(String(movement.paidInShekels));
+    },
+    movementWarning: () => optionalText(dialog.locator('p', { hasText: 'Max available:' })),
+    submitMovement: () => submit('Record Movement'),
     movements: async () =>
       (
         await texts(movementRows, {

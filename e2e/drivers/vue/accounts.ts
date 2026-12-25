@@ -121,6 +121,22 @@ export function vueAccounts(page: Page, shell: ShellDriver): AccountsDriver {
       });
     },
     statementError: () => optionalText(statement.getByRole('alert')),
+    async statementControls() {
+      const [controls] = await statement.evaluateAll((dialogs) =>
+        dialogs.map((dialogEl) => {
+          const confirm = dialogEl.querySelector<HTMLButtonElement>('.import-confirm');
+          const cancel = dialogEl.querySelector<HTMLButtonElement>('.import-cancel');
+          const file = dialogEl.querySelector<HTMLInputElement>('input[type="file"]');
+          return {
+            open: true,
+            canImport: Boolean(confirm && !confirm.disabled),
+            canCancel: Boolean(cancel && !cancel.disabled),
+            canChooseFile: Boolean(file && !file.disabled),
+          };
+        }),
+      );
+      return controls ?? { open: false, canImport: false, canCancel: false, canChooseFile: false };
+    },
     importStatement: () => statement.locator('.import-confirm').click(),
   };
 }

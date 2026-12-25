@@ -61,6 +61,7 @@ export function vueAdvisor(page: Page, shell: ShellDriver): AdvisorDriver {
         if (error) return error.querySelector('a') ? 'failed' : 'unresolved';
         return composer.querySelector('textarea')!.disabled ? 'answering' : 'ready';
       }),
+    activity: () => optionalText(page.locator('.advisor-waiting').last()),
 
     async ask(question) {
       await input.fill(question);

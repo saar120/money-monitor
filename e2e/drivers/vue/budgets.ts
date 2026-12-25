@@ -10,6 +10,7 @@ export function vueBudgets(page: Page, shell: ShellDriver): BudgetsDriver {
     budgetRows.filter({ has: page.locator(`h3:text-is(${JSON.stringify(name)})`) });
   const notice = page.locator('.budget-page > .ledger-notice');
   const dialog = page.getByRole('dialog');
+  const confirmation = page.getByRole('alertdialog');
   const name = dialog.getByLabel('Name', { exact: true });
   const amount = dialog.getByLabel(/^Amount/);
   const period = dialog.getByLabel('Period', { exact: true });
@@ -55,6 +56,8 @@ export function vueBudgets(page: Page, shell: ShellDriver): BudgetsDriver {
         };
       });
     },
+    isEmpty: async () =>
+      (await page.locator('.budget-page').getByText('No budgets yet').count()) > 0,
     async totals() {
       const [limit, spent, left] = await page
         .locator('.budget-metric p:nth-of-type(2), .budget-metric div > p')
@@ -89,6 +92,11 @@ export function vueBudgets(page: Page, shell: ShellDriver): BudgetsDriver {
 
     startNew: () =>
       page.locator('#toolbar-actions').getByRole('button', { name: 'New budget' }).click(),
+    startFirst: () =>
+      page
+        .locator('.budget-page')
+        .getByRole('button', { name: 'Create budget', exact: true })
+        .click(),
     startEditing: (budget) =>
       page.getByRole('button', { name: `Edit ${budget}`, exact: true }).click(),
     async fill(changes) {
@@ -141,7 +149,10 @@ export function vueBudgets(page: Page, shell: ShellDriver): BudgetsDriver {
     cancel: () => dialog.getByRole('button', { name: 'Cancel' }).click(),
     async remove(budget) {
       await page.getByRole('button', { name: `Delete ${budget}`, exact: true }).click();
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+      await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
     },
+    deleteError: () => optionalText(confirmation.getByRole('alert')),
+    confirmDelete: () => confirmation.getByRole('button', { name: 'Delete', exact: true }).click(),
+    cancelDelete: () => confirmation.getByRole('button', { name: 'Cancel', exact: true }).click(),
   };
 }

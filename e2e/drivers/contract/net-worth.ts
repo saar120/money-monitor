@@ -40,6 +40,17 @@ export interface Holding {
   currency: string;
 }
 
+export interface NewHolding {
+  name: string;
+  /** Only for brokerage holdings; coins are always crypto. */
+  type?: 'Stock' | 'ETF' | 'Cash' | 'Fund Units' | 'Crypto' | 'Balance';
+  currency: string;
+  quantity: number;
+  costBasis?: number;
+  lastPrice?: number;
+  notes?: string;
+}
+
 export interface NewMovement {
   type: 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'dividend';
   holding: string;
@@ -89,13 +100,25 @@ export interface NetWorthDriver {
   showInShekels(inShekels: boolean): Promise<void>;
 
   holdings(): Promise<Holding[]>;
+  /** Adds a holding to a brokerage or a coin to a crypto wallet. */
+  addHolding(holding: NewHolding): Promise<void>;
   /** Edits quantities and prices together and saves them. */
   updateHoldings(changes: Record<string, { quantity?: number; price?: number }>): Promise<void>;
   /** Why the edited holdings are not saved yet, if so. */
   holdingsError(): Promise<string | null>;
   retryHoldings(): Promise<void>;
+  /** Why a change on the asset page could not be saved, if so. */
+  assetError(): Promise<string | null>;
+  /** Closes an open form dialog on the asset page. */
+  closeDialog(): Promise<void>;
 
   recordMovement(movement: NewMovement): Promise<void>;
+  /** Opens the movement form and fills it in without saving. */
+  startMovement(movement: NewMovement): Promise<void>;
+  /** Warning shown while typing in the open movement form, if any. */
+  movementWarning(): Promise<string | null>;
+  /** Submits the open movement form. */
+  submitMovement(): Promise<void>;
   /** Newest first. */
   movements(): Promise<{ type: string; holding: string; quantity: number }[]>;
   deleteNewestMovement(): Promise<void>;

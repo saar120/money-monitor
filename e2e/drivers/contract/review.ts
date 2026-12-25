@@ -30,6 +30,10 @@ export interface ReviewDriver {
   queue(): Promise<ReviewItem[]>;
   /** Everything still waiting, skipped ones included, and the work done in this visit. */
   progress(): Promise<{ waiting: number; reviewed: number; skipped: number }>;
+  /** Which page of the queue is open, or `null` when everything fits on one page. */
+  page(): Promise<{ current: number; total: number } | null>;
+  nextPage(): Promise<void>;
+  previousPage(): Promise<void>;
   /** The transaction being decided, if any. */
   current(): Promise<ReviewCard | null>;
   select(description: string): Promise<void>;

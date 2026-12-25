@@ -31,17 +31,29 @@ const UNSAFE_ANSWER = `Safe **words** <img src="/icon-192.png" onload="document.
 export function installFakeModel() {
   let gate = Promise.withResolvers<void>();
   gate.resolve();
+  let toolGate = Promise.withResolvers<void>();
+  toolGate.resolve();
+  let failCategorize = false;
   const failedOnce = new Set<string>();
 
   const respond: FauxResponseFactory = async (context) => {
     faux.appendResponses([respond]);
     const last = context.messages.at(-1);
     const text = last ? textOf(last.content) : '';
-    if (text.startsWith('Categorize these transactions:'))
+    if (text.startsWith('Categorize these transactions:')) {
+      if (failCategorize)
+        return fauxAssistantMessage([], {
+          stopReason: 'error',
+          errorMessage: 'Categorizer unavailable',
+        });
       return fauxAssistantMessage(JSON.stringify(categorize(text)));
+    }
 
     await gate.promise;
-    if (last?.role === 'toolResult') return fauxAssistantMessage(answer());
+    if (last?.role === 'toolResult') {
+      await toolGate.promise;
+      return fauxAssistantMessage(answer());
+    }
     if (/\bfail\b/i.test(text) && !failedOnce.has(text)) {
       if (/\bfail once\b/i.test(text)) failedOnce.add(text);
       return fauxAssistantMessage([], {
@@ -49,6 +61,10 @@ export function installFakeModel() {
         errorMessage: 'Fake provider overloaded',
       });
     }
+    if (/\bnet worth\b/i.test(text))
+      return fauxAssistantMessage([fauxToolCall('get_net_worth', {})], {
+        stopReason: 'toolUse',
+      });
     const kind = /\btrend\b/i.test(text)
       ? 'spending_trend'
       : /\bchart\b/i.test(text) && 'category_spending';
@@ -69,6 +85,17 @@ export function installFakeModel() {
     },
     release() {
       gate.resolve();
+    },
+    /** Keeps the answer after a tool call waiting, so a spec can read the live tool status. */
+    holdAfterTool() {
+      toolGate = Promise.withResolvers();
+    },
+    releaseAfterTool() {
+      toolGate.resolve();
+    },
+    /** Makes the next batch categorization fail as if the AI provider errored. */
+    failCategorization() {
+      failCategorize = true;
     },
   };
 }

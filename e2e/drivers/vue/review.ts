@@ -12,6 +12,7 @@ export function vueReview(page: Page, shell: ShellDriver): ReviewDriver {
   const effectiveDate = card.locator('input[type="date"]');
   const included = card.getByRole('switch');
   const confirm = card.locator('.review-confirm');
+  const pagination = review.locator('.review-pagination');
 
   return {
     async open(transactionId) {
@@ -37,6 +38,15 @@ export function vueReview(page: Page, shell: ShellDriver): ReviewDriver {
       const [waiting = 0, reviewed = 0, skipped = 0] = numbers.map(Number);
       return { waiting, reviewed, skipped };
     },
+    async page() {
+      const [label] = await pagination
+        .locator('span')
+        .evaluateAll((spans) => spans.map((span) => span.textContent ?? ''));
+      const match = label?.match(/(\d+)\D+(\d+)/);
+      return match ? { current: Number(match[1]), total: Number(match[2]) } : null;
+    },
+    nextPage: () => pagination.getByRole('button', { name: 'Next', exact: true }).click(),
+    previousPage: () => pagination.getByRole('button', { name: 'Previous', exact: true }).click(),
     async current() {
       return whileShown(card, async () => {
         return {

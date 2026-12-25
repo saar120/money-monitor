@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { AccountProgress, SyncDriver, SyncSession, SyncState } from '../contract/sync.ts';
 import type { ShellDriver } from '../contract/shell.ts';
-import { clean, optionalText, textOf } from '../text.ts';
+import { clean, optionalText } from '../text.ts';
 
 const progressLabels: Record<string, AccountProgress> = {
   Queued: 'waiting',
@@ -48,6 +48,7 @@ export function vueSync(page: Page, shell: ShellDriver): SyncDriver {
         name: clean(name!),
         synced: clean(updated!) !== 'Not synced yet',
       })),
+    canSync: () => page.getByRole('button', { name: 'Sync all accounts' }).isEnabled(),
     syncAll: () => page.getByRole('button', { name: 'Sync all accounts' }).click(),
     syncAccount: (name) =>
       page.getByRole('button', { name: `Sync account: ${name}`, exact: true }).click(),
@@ -84,8 +85,19 @@ export function vueSync(page: Page, shell: ShellDriver): SyncDriver {
       );
     },
     async result() {
-      const text = await textOf(outcome);
-      return { found: numberBefore(text, 'transactions'), added: numberBefore(text, 'new') };
+      const [raw] = await outcome.evaluateAll((items) =>
+        items.map((item) => ({
+          text: item.textContent ?? '',
+          categorizationError: item.querySelector('span.text-destructive')?.textContent ?? null,
+        })),
+      );
+      const text = clean(raw?.text ?? '');
+      return {
+        found: numberBefore(text, 'transactions'),
+        added: numberBefore(text, 'new'),
+        categorized: numberBefore(text, 'categorized'),
+        categorizationError: raw?.categorizationError ? clean(raw.categorizationError) : null,
+      };
     },
     dismissResult: () => page.locator('.sync-outcome-dismiss, .live-sync-bar-dismiss').click(),
     cancel: () => running.getByRole('button', { name: 'Cancel' }).click(),

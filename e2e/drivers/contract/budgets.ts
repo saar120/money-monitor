@@ -35,6 +35,8 @@ export interface BudgetsDriver {
   show(period: BudgetPeriod): Promise<void>;
   /** The budgets being shown. */
   rows(): Promise<BudgetRow[]>;
+  /** Whether the empty state is shown because there are no budgets yet. */
+  isEmpty(): Promise<boolean>;
   /** The sums over the budgets being shown. */
   totals(): Promise<{ limit: number; spent: number; left: number }>;
   /** Whether the page says that it could not load. */
@@ -47,6 +49,8 @@ export interface BudgetsDriver {
   openTransaction(description: string): Promise<void>;
 
   startNew(): Promise<void>;
+  /** Opens the new-budget form from the empty state. */
+  startFirst(): Promise<void>;
   startEditing(name: string): Promise<void>;
   /** Fills in the open form; `categories` replaces the choice. */
   fill(changes: Partial<BudgetForm>): Promise<void>;
@@ -59,4 +63,10 @@ export interface BudgetsDriver {
   cancel(): Promise<void>;
   /** Deletes the budget, after confirming. */
   remove(name: string): Promise<void>;
+  /** Why deleting failed inside the open confirmation dialog, if so. */
+  deleteError(): Promise<string | null>;
+  /** Confirms again in an already-open delete dialog. */
+  confirmDelete(): Promise<void>;
+  /** Cancels an open delete dialog. */
+  cancelDelete(): Promise<void>;
 }

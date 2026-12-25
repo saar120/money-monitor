@@ -126,6 +126,44 @@ test.describe('managing budgets', () => {
     });
   });
 
+  test('creates a first budget from the empty state', async ({ app, backend }) => {
+    for (const saved of await savedBudgets(backend)) {
+      await backend.send('DELETE', `/budgets/${saved.id}`);
+    }
+    const spent = await spentOn(backend, ['cafe-bar', 'shopping'], `${THIS_MONTH}-01`, TODAY);
+
+    await app.budgets.open();
+    expect(await app.budgets.isEmpty()).toBe(true);
+    expect(await app.budgets.rows()).toEqual([]);
+
+    await app.budgets.startFirst();
+    await app.budgets.fill({ ...outings, categories: [...outings.categories] });
+    await app.budgets.save();
+
+    await expect.poll(() => app.budgets.isEmpty()).toBe(false);
+    await expect
+      .poll(() => budget(app, OUTINGS))
+      .toMatchObject({ limit: 900, spent: expect.closeTo(spent, 1) });
+    expect(await savedBudgets(backend)).toEqual([
+      expect.objectContaining({ name: OUTINGS, amount: 900 }),
+    ]);
+  });
+
+  test('keeps the budget and says so when deleting fails', async ({ app, backend, network }) => {
+    await app.budgets.open();
+    await network.failNextRequest('DELETE', /\/api\/budgets\/\d+$/, 500);
+    await app.budgets.remove('Groceries');
+
+    await expect.poll(() => app.budgets.deleteError()).not.toBeNull();
+    expect(await budget(app, 'Groceries')).toBeDefined();
+    expect((await savedBudgets(backend)).map((saved) => saved.name)).toContain('Groceries');
+
+    await app.budgets.confirmDelete();
+    await expect.poll(() => app.budgets.deleteError()).toBeNull();
+    await expect.poll(() => budget(app, 'Groceries')).toBeUndefined();
+    expect((await savedBudgets(backend)).map((saved) => saved.name)).not.toContain('Groceries');
+  });
+
   test('keeps what was typed when saving fails', async ({ app, backend, network }) => {
     await app.budgets.open();
     await app.budgets.startNew();

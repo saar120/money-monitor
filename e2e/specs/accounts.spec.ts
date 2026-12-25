@@ -1,5 +1,5 @@
 import { utils, write } from 'xlsx';
-import { connectAccount, savedTransactions } from '../support/data.ts';
+import { connectAccount, savedTransaction, savedTransactions } from '../support/data.ts';
 import { bank, expect, known, test } from '../support/test.ts';
 
 test.describe('connecting a bank', () => {
@@ -253,6 +253,123 @@ test.describe('a One Zero statement', () => {
       .poll(() => app.accounts.statement())
       .toMatchObject({ added: 1, problems: [expect.stringContaining('ILS')], canImport: false });
     expect(await savedTransactions(backend, 'Harbor Ferry')).toEqual([]);
+  });
+
+  test('adds nothing twice when confirming again after a lost reply', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.accounts.open();
+    await app.accounts.openAccount(name);
+    await app.accounts.chooseStatement(
+      statement([
+        ['2026-09-03', 'Harbor Ferry', -36],
+        ['2026-09-04', 'Harbor Market', -85],
+      ]),
+    );
+    await expect.poll(() => app.accounts.statement()).toMatchObject({ added: 2, canImport: true });
+
+    await network.loseNextResponse('POST', /\/api\/accounts\/\d+\/onezero\/import/);
+    await app.accounts.importStatement();
+    await expect.poll(() => app.accounts.statementError()).not.toBeNull();
+    expect(await app.accounts.statement()).toMatchObject({ canImport: true });
+
+    await app.accounts.importStatement();
+    await expect.poll(() => app.accounts.statementError()).toBeNull();
+    await expect
+      .poll(async () => (await app.accounts.accounts()).find((row) => row.name === name)?.synced)
+      .toBe(true);
+    expect(await savedTransactions(backend, 'Harbor Ferry')).toHaveLength(1);
+    expect(await savedTransactions(backend, 'Harbor Market')).toHaveLength(1);
+  });
+
+  test('gives imported transactions the account owner, categorizes them, and updates last sync', async ({
+    app,
+    backend,
+  }) => {
+    const memberTwoAccount = 'Member Two One';
+    const { account } = await backend.send<{ account: { id: number } }>('POST', '/accounts', {
+      companyId: 'oneZero',
+      displayName: memberTwoAccount,
+      memberId: 2,
+      credentials: { email: 'e2e@example.com', password: 'right' },
+    });
+
+    await app.accounts.open();
+    expect(await app.accounts.accounts()).toContainEqual({
+      name: memberTwoAccount,
+      owner: 'Member 2',
+      synced: false,
+      balance: null,
+    });
+    await app.accounts.openAccount(memberTwoAccount);
+    await app.accounts.chooseStatement(
+      statement([
+        ['2026-09-05', 'Harbor Coffee', -24],
+        ['2026-09-06', 'Seaside Cinema', -68],
+      ]),
+    );
+    await expect.poll(() => app.accounts.statement()).toMatchObject({ added: 2, canImport: true });
+    await app.accounts.importStatement();
+
+    await expect
+      .poll(
+        async () =>
+          (await app.accounts.accounts()).find((row) => row.name === memberTwoAccount)?.synced,
+      )
+      .toBe(true);
+    await expect
+      .poll(() => savedTransaction(backend, 'Harbor Coffee'))
+      .toMatchObject({
+        category: 'cafe-bar',
+        expenseOwnerType: 'member',
+        expenseOwnerMemberId: 2,
+        needsReview: false,
+      });
+    await expect
+      .poll(() => savedTransaction(backend, 'Seaside Cinema'))
+      .toMatchObject({
+        category: 'entertainment',
+        expenseOwnerType: 'member',
+        expenseOwnerMemberId: 2,
+        needsReview: false,
+      });
+    const { accounts } = await backend.get<{
+      accounts: { id: number; lastScrapedAt: string | null }[];
+    }>('/accounts');
+    expect(accounts.find((item) => item.id === account.id)?.lastScrapedAt).not.toBeNull();
+  });
+
+  test('cannot be closed or confirmed twice while the import is saving', async ({
+    app,
+    backend,
+    network,
+  }) => {
+    await app.accounts.open();
+    await app.accounts.openAccount(name);
+    await app.accounts.chooseStatement(statement([['2026-09-03', 'Harbor Ferry', -36]]));
+    await expect.poll(() => app.accounts.statement()).toMatchObject({ added: 1, canImport: true });
+
+    const release = await network.holdNextResponse('POST', /\/api\/accounts\/\d+\/onezero\/import/);
+    await app.accounts.importStatement();
+    await expect
+      .poll(() => app.accounts.statementControls())
+      .toEqual({ open: true, canImport: false, canCancel: false, canChooseFile: false });
+
+    await app.shell.press('Escape');
+    expect(await app.accounts.statementControls()).toEqual({
+      open: true,
+      canImport: false,
+      canCancel: false,
+      canChooseFile: false,
+    });
+
+    release();
+    await expect
+      .poll(async () => (await app.accounts.accounts()).find((row) => row.name === name)?.synced)
+      .toBe(true);
+    expect(await savedTransactions(backend, 'Harbor Ferry')).toHaveLength(1);
   });
 });
 

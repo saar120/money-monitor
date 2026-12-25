@@ -17,6 +17,8 @@ export interface SyncDriver {
   open(): Promise<void>;
   /** The accounts that can be synced from here. */
   accounts(): Promise<{ name: string; synced: boolean }[]>;
+  /** Whether starting a sync is currently allowed on this page. */
+  canSync(): Promise<boolean>;
   syncAll(): Promise<void>;
   syncAccount(name: string): Promise<void>;
   /** Why the last sync could not start or stop, if so. */
@@ -26,8 +28,13 @@ export interface SyncDriver {
   state(): Promise<SyncState | null>;
   /** How far each account of the running sync is. */
   progress(): Promise<Record<string, AccountProgress>>;
-  /** What the last finished sync brought in. */
-  result(): Promise<{ found: number; added: number }>;
+  /** What the last finished sync brought in, including any categorization failure. */
+  result(): Promise<{
+    found: number;
+    added: number;
+    categorized: number;
+    categorizationError: string | null;
+  }>;
   /** Hides the outcome of the last sync, on any page. */
   dismissResult(): Promise<void>;
   /** Stops the running sync, on any page. */

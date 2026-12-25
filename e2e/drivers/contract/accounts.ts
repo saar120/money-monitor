@@ -71,5 +71,12 @@ export interface AccountsDriver {
   statement(): Promise<StatementPreview | null>;
   /** Why the chosen file was refused, if it was. */
   statementError(): Promise<string | null>;
+  /** Whether the statement import dialog is open and its controls are enabled. */
+  statementControls(): Promise<{
+    open: boolean;
+    canImport: boolean;
+    canCancel: boolean;
+    canChooseFile: boolean;
+  }>;
   importStatement(): Promise<void>;
 }

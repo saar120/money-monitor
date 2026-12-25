@@ -1,5 +1,5 @@
 import type { Backend } from '../support/backend.ts';
-import { connectAccount, savedTransactions } from '../support/data.ts';
+import { connectAccount, savedTransaction, savedTransactions } from '../support/data.ts';
 import { bank, expect, test } from '../support/test.ts';
 
 const CHECKING = 'Harbor Checking';
@@ -157,6 +157,97 @@ test('a sync that cannot start says so and can be tried again', async ({
   await app.sync.syncAccount(CHECKING);
   await expect.poll(() => app.sync.state()).toBe('completed');
   expect(await app.sync.error()).toBeNull();
+});
+
+test('refuses a second sync while one is already running', async ({
+  app,
+  backend,
+  guard,
+  network,
+}) => {
+  await switchOffDemoAccounts(backend);
+  const checkingId = await connectAccount(backend, 'leumi', CHECKING, 'slow');
+  await connectAccount(backend, 'leumi', 'Harbor Savings');
+
+  await backend.send('POST', `/scrape/${checkingId}`);
+  const releaseHydrate = await network.holdNextResponse('GET', /\/api\/scrape\/sessions/);
+  await app.accounts.open();
+  await app.accounts.openAccount('Harbor Savings');
+
+  guard.expectFailure(/\/api\/scrape\/\d+$/, 429);
+  await app.accounts.sync();
+  await expect.poll(() => app.accounts.error()).toContain('A scrape is already in progress');
+
+  const { activeSessions, sessions } = await backend.get<{
+    activeSessions: { id: number; accountIds: string }[];
+    sessions: { id: number }[];
+  }>('/scrape/sessions');
+  expect(activeSessions).toHaveLength(1);
+  expect(sessions).toHaveLength(1);
+  expect(JSON.parse(activeSessions[0]!.accountIds)).toEqual([checkingId]);
+
+  releaseHydrate();
+  await expect.poll(() => app.sync.state()).toBe('running');
+  await app.sync.open();
+  expect(await app.sync.canSync()).toBe(false);
+  await app.sync.cancel();
+  await expect.poll(() => app.sync.state()).toBe('cancelled');
+});
+
+test('refuses to sync in demo mode', async ({ app, backend, guard }) => {
+  await backend.send('POST', '/demo/toggle', { enabled: true });
+  guard.expectFailure(/\/api\/scrape\/(all|\d+)$/, 400);
+
+  await app.sync.open();
+  const [firstAccount] = await app.sync.accounts();
+  await app.sync.syncAll();
+  await expect.poll(() => app.sync.error()).toContain('demo mode');
+  expect(await app.sync.state()).toBeNull();
+
+  await app.sync.syncAccount(firstAccount!.name);
+  await expect.poll(() => app.sync.error()).toContain('demo mode');
+  expect(await app.sync.state()).toBeNull();
+
+  const { sessions, activeSessions } = await backend.get<{
+    sessions: unknown[];
+    activeSessions: unknown[];
+  }>('/scrape/sessions');
+  expect(sessions).toEqual([]);
+  expect(activeSessions).toEqual([]);
+});
+
+test('saves transactions and says when categorizing them failed', async ({ app, backend }) => {
+  await switchOffDemoAccounts(backend);
+  await connectAccount(backend, 'leumi', CHECKING);
+  await backend.failCategorization();
+
+  await app.sync.open();
+  await app.sync.syncAccount(CHECKING);
+  await expect.poll(() => app.sync.state()).toBe('failed');
+  expect(await app.sync.result()).toMatchObject({
+    found: bank.newTransactions.length,
+    added: bank.newTransactions.length,
+    categorized: 0,
+    categorizationError: expect.stringMatching(/Categorization failed.*Categorizer unavailable/),
+  });
+  expect(await app.sync.error()).toBeNull();
+
+  await expect
+    .poll(async () => (await app.sync.history())[0])
+    .toMatchObject({
+      state: 'failed',
+      succeeded: 1,
+      failed: 0,
+      found: bank.newTransactions.length,
+      added: bank.newTransactions.length,
+    });
+  expect(await app.sync.newestDetails()).toEqual([{ account: CHECKING, error: null }]);
+  for (const tx of bank.newTransactions) {
+    expect(await savedTransaction(backend, tx.description)).toMatchObject({
+      chargedAmount: tx.amount,
+      category: null,
+    });
+  }
 });
 
 /** The demo accounts have no sign-in details, so only accounts from the test are left. */
