@@ -238,12 +238,12 @@ export function MonthCalendar({
       }
     }
 
-    // 2. Incoming marks pop in from the new side in date order (first at 40ms, <= 12ms apart).
+    // 2. Incoming marks pop in from the new side in date order (first at 20ms, all started by 120ms).
     const incoming = Array.from(grid.querySelectorAll<HTMLElement>('[data-cal-mark]'));
     if (chronologicalDir < 0) incoming.reverse();
-    const step = Math.min(12, 140 / Math.max(1, incoming.length));
+    const step = Math.min(12, 100 / Math.max(1, incoming.length));
     incoming.forEach((markEl, index) => {
-      const delay = 40 + index * step;
+      const delay = 20 + index * step;
       markEl.animate(
         [
           { transform: `translateX(${22 * visualDir}px) scale(0.55) rotate(${8 * visualDir}deg)` },

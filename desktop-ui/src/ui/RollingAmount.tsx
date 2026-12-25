@@ -14,6 +14,8 @@ import {
 const settleEasing =
   'linear(0, 0.0174, 0.0616, 0.1229, 0.1942, 0.27, 0.3465, 0.421, 0.4916, 0.5572, 0.6172, 0.6713, 0.7197, 0.7624, 0.7998, 0.8323, 0.8603, 0.8843, 0.9048, 0.9221, 0.9366, 0.9488, 0.9589, 0.9673, 0.9742, 0.9798, 0.9843, 0.988, 0.9909, 0.9933, 0.9951, 0.9966, 1)';
 
+const slideEasing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 const digitMask = 'linear-gradient(transparent, #000 15%, #000 85%, transparent)';
@@ -84,6 +86,48 @@ export interface RollingAmountProps {
   className?: string;
 }
 
+interface Places {
+  /** The parts on screen, such as `symbol int-1 int-0`. While they stay, nothing moves sideways. */
+  keys: string;
+  /** Where each part stands, measured from the edge the amount is aligned to. */
+  x: Map<string, number>;
+}
+
+/**
+ * When a digit joins or leaves, the others slide to their new place instead of jumping there. Reads
+ * the layout only in that case, so scrubbing through amounts of one length costs nothing.
+ */
+function slideToPlaces(root: HTMLElement, previous: Places | null, cut: boolean): Places {
+  const nodes = [...root.querySelectorAll<HTMLElement>('[data-slot]')];
+  const keys = nodes.map((node) => node.dataset.slot).join(' ');
+  if (previous?.keys === keys) return previous;
+
+  // A slide that still runs continues from where the part is seen now.
+  const seen = nodes.map((node) => node.getBoundingClientRect().left);
+  for (const node of nodes)
+    for (const animation of node.getAnimations()) if (animation.id === 'slide') animation.cancel();
+  const box = (root.parentElement ?? root).getBoundingClientRect();
+  const edge =
+    getComputedStyle(root.parentElement ?? root).direction === 'rtl' ? box.right : box.left;
+
+  const x = new Map<string, number>();
+  nodes.forEach((node, index) => {
+    const left = node.getBoundingClientRect().left;
+    const key = node.dataset.slot!;
+    x.set(key, left - edge);
+    const from = previous?.x.get(key);
+    if (cut || from === undefined) return;
+    const offset = from - (left - edge) + (seen[index]! - left);
+    if (Math.abs(offset) < 0.5) return;
+    node.animate([{ transform: `translateX(${offset}px)` }, { transform: 'none' }], {
+      id: 'slide',
+      duration: 240,
+      easing: slideEasing,
+    });
+  });
+  return { keys, x };
+}
+
 /**
  * Displays an amount whose changed digits roll vertically with spring `settle`.
  * Interruptible: CSS transitions start from the live on-screen position.
@@ -102,6 +146,7 @@ export function RollingAmount({
   const { slots, text } = buildSlots(value, currency, sign, decimals);
   const rootRef = useRef<HTMLSpanElement>(null);
   const previousRef = useRef<Map<string, string> | null>(null);
+  const placesRef = useRef<Places | null>(null);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -146,14 +191,18 @@ export function RollingAmount({
       }
 
       if (!cut && !prev.has(slot.key)) {
+        // After the others have made room.
         node.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: duration.enter,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          duration: 140,
+          delay: 80,
+          easing: 'ease-out',
+          fill: 'backwards',
         });
       }
     }
 
     previousRef.current = next;
+    placesRef.current = slideToPlaces(root, placesRef.current, cut);
   }, [slots, instant]);
 
   return (
