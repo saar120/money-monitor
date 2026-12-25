@@ -1,1 +1,3 @@
+# Windows checkouts keep LF: Prettier, generated files and shell scripts depend on it.
+* text=auto eol=lf
 src/ai/categorization/merchants.json linguist-generated=true
