@@ -325,13 +325,13 @@ test.describe('editing one transaction', () => {
 
     await app.activity.edit({ category: 'Restaurants' });
     await expect.poll(() => app.activity.saveState()).toBe('failed');
-    expect(await app.activity.loadError()).toBeNull();
 
     await app.activity.openTransaction(books.description);
     await expect
       .poll(async () => (await app.activity.details())?.description)
       .toBe(books.description);
     await expect.poll(() => app.activity.failedSaves()).toContain(coffee.description);
+    expect(await app.activity.loadError()).toBeNull();
 
     await app.activity.retrySave(coffee.description);
     await expect.poll(() => app.activity.failedSaves()).toEqual([]);
