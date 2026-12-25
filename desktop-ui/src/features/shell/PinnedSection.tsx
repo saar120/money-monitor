@@ -10,9 +10,9 @@ import { useContextMenu, type ContextMenuEntry } from '@/platform/context-menu';
 import { Name } from '@/ui/Name';
 import { pinKey, type Pin } from './pins';
 import type { ShellMarkProps } from './ShellMarks';
+import { ShellMark } from './sidebar-data';
 import { shellTexts } from './texts';
 
-const LazyShellMark = lazy(() => import('./ShellMarks'));
 const LazyRailTooltip = lazy(() => import('./RailTooltip'));
 
 export interface PinnedSectionProps {
@@ -244,7 +244,7 @@ function PinnedRow({
   const content = (
     <>
       <Suspense fallback={markPlace}>
-        {pin.kind === 'account' && !account ? markPlace : <LazyShellMark {...markProps} />}
+        {pin.kind === 'account' && !account ? markPlace : <ShellMark {...markProps} />}
       </Suspense>
       {!isRail && (
         <>

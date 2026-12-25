@@ -22,6 +22,12 @@ export function vueShell(page: Page, origin: string): ShellDriver {
       });
     },
     title: () => textOf(page.locator('main h1').first()),
+    navigationNames: () =>
+      page
+        .locator('.app-sidebar a.nav-link')
+        .evaluateAll((links) =>
+          links.map((item) => item.getAttribute('aria-label') ?? item.textContent ?? ''),
+        ),
     async reviewBadge() {
       const count = await optionalText(link('/insights').locator('.nav-count'));
       return count ? Number.parseInt(count, 10) : 0;

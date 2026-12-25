@@ -5,7 +5,6 @@ import { Search } from 'lucide-react';
 import {
   lazy,
   Suspense,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,11 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { budgetQueries } from '@/api/budgets';
-import { categoryQueries } from '@/api/categories';
-import { recurringQueries } from '@/api/recurring';
 import { settingsQuery } from '@/api/settings';
-import { transactionQueries } from '@/api/transactions';
 import { useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
@@ -39,11 +34,10 @@ import {
 } from './live-signs';
 import { usePins } from './pins';
 import type { ShellMarkProps } from './ShellMarks';
+import { PinnedSection, ShellMark, sidebarQueries } from './sidebar-data';
 import { shellTexts } from './texts';
 
-const LazyShellMark = lazy(() => import('./ShellMarks'));
 const LazyRailTooltip = lazy(() => import('./RailTooltip'));
-const LazyPinnedSection = lazy(() => import('./PinnedSection'));
 const LazySampleDataStrip = lazy(() => import('./SampleDataStrip'));
 
 const railMedia = typeof window !== 'undefined' ? window.matchMedia('(max-width: 939px)') : null;
@@ -57,27 +51,6 @@ function useIsRail(): boolean {
     () => railMedia?.matches ?? false,
     () => false,
   );
-}
-
-function useIdleReady(delayMs = 1_000): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let idleId: number | undefined;
-    const timer = window.setTimeout(() => {
-      if (typeof requestIdleCallback === 'function') {
-        idleId = requestIdleCallback(() => setReady(true));
-      } else {
-        setReady(true);
-      }
-    }, delayMs);
-    return () => {
-      window.clearTimeout(timer);
-      if (idleId !== undefined && typeof cancelIdleCallback === 'function') {
-        cancelIdleCallback(idleId);
-      }
-    };
-  }, [delayMs]);
-  return ready;
 }
 
 export interface SidebarProps {
@@ -96,22 +69,10 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
   const isRail = useIsRail();
 
   const today = todayInIsrael();
-  // Defer secondary live-sign fetches so heavy endpoints (e.g. recurring detection) never compete
-  // with the initial page load on the single-threaded backend; cached data still displays at once.
-  const signsReady = useIdleReady();
-  const reviewQuery = useQuery(transactionQueries.reviewCount());
-  const budgetsQuery = useQuery({
-    ...budgetQueries.progress({ referenceDate: today }),
-    enabled: signsReady,
-  });
-  const recurringQuery = useQuery({
-    ...recurringQueries.list(),
-    enabled: signsReady,
-  });
-  const categoriesQuery = useQuery({
-    ...categoryQueries.all(),
-    enabled: signsReady,
-  });
+  const reviewQuery = useQuery(sidebarQueries.review());
+  const budgetsQuery = useQuery(sidebarQueries.budgets());
+  const recurringQuery = useQuery(sidebarQueries.subscriptions());
+  const categoriesQuery = useQuery(sidebarQueries.categories());
   const settings = useQuery(settingsQuery);
 
   const { pins, remove: removePin, move: movePin } = usePins();
@@ -322,7 +283,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
 
         {pins.length > 0 && (
           <Suspense fallback={null}>
-            <LazyPinnedSection
+            <PinnedSection
               pins={pins}
               isRail={isRail}
               pathname={pathname}
@@ -420,7 +381,7 @@ function BudgetRing({ percent, tone }: { percent: number; tone: BudgetRingTone }
 function MarkSlot(props: ShellMarkProps) {
   return (
     <Suspense fallback={<span aria-hidden className="size-5 shrink-0 rounded-[8px] bg-fill" />}>
-      <LazyShellMark {...props} />
+      <ShellMark {...props} />
     </Suspense>
   );
 }

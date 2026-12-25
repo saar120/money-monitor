@@ -24,6 +24,12 @@ export function reactShell(page: Page, origin: string): ShellDriver {
     },
     busy: async () => (await page.getByRole('main').locator('[aria-busy="true"]').count()) > 0,
     title: () => textOf(page.getByRole('heading', { level: 1 })),
+    navigationNames: () =>
+      sidebar
+        .locator('nav a')
+        .evaluateAll((links) =>
+          links.map((item) => item.getAttribute('aria-label') ?? item.textContent ?? ''),
+        ),
     async reviewBadge() {
       const count = await optionalText(link('/insights').locator('span').nth(1));
       return count ? Number.parseInt(count, 10) : 0;

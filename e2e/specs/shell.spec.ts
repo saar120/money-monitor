@@ -124,6 +124,21 @@ test.describe('navigation and addresses', () => {
     }
   });
 
+  test('shows the same live signs on every page, together with the page', async ({ app, ui }) => {
+    test.skip(ui === 'vue', 'Vue has only the Review badge');
+    await app.shell.visit('/');
+    const signs = await app.shell.navigationNames();
+    expect(signs).toContainEqual(expect.stringMatching(/^Review, \d+ to review$/));
+    expect(signs).toContainEqual(expect.stringMatching(/^Budgets, \d+% used/));
+    expect(signs).toContainEqual(expect.stringContaining(known.subscription.name));
+
+    // Each is opened from nothing and read once, without waiting for signs that come later.
+    for (const path of ['/transactions', '/recurring-payments', '/explore', '/settings']) {
+      await app.shell.visit(path);
+      expect(await app.shell.navigationNames(), path).toEqual(signs);
+    }
+  });
+
   test('redirects old addresses and keeps their query', async ({ app, backend }) => {
     const legacy: [from: string, to: string, query: Record<string, string>][] = [
       ['/insights/advanced', '/insights', { month: LAST_MONTH }],

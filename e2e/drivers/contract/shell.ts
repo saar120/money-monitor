@@ -35,6 +35,8 @@ export interface ShellDriver {
   focused(): Promise<string>;
   /** Whether focus is currently inside an open dialog. */
   focusInDialog(): Promise<boolean>;
+  /** What a screen reader says for each link in the navigation, its live sign included. */
+  navigationNames(): Promise<string[]>;
   /** The count shown on the Review navigation link, or `0` when absent. */
   reviewBadge(): Promise<number>;
   /** Visible buttons, links and fields without a name a screen reader can say. */

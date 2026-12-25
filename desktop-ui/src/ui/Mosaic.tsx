@@ -222,6 +222,18 @@ export function Mosaic({
     }
   }
 
+  const amountText = (value: number, short = false): string =>
+    formatAmountParts(value, currency, {
+      sign: 'never',
+      ...(short ? { compact: true } : { decimals: 0 }),
+    }).text;
+  // One format for the whole group, decided by its largest tile: `₪1.5M` only when the full amount
+  // has no room there. A tile too narrow for the group's format shows its icon alone.
+  const largest = rects[0];
+  const compact =
+    largest !== undefined &&
+    textWidth(amountText(largest.item.value), 650, 15) > largest.width - 26;
+
   return (
     <div
       ref={containerRef}
@@ -235,22 +247,16 @@ export function Mosaic({
         const label = isOther ? text.other : source!.label;
         const value = rect.item.value;
         const percent = total > 0 ? Math.round((value / total) * 100) : 0;
-        const formatted = formatAmountParts(value, currency, {
-          sign: 'never',
-          decimals: 0,
-        }).text;
+        const formatted = amountText(value);
         const accessibleName = `${label}, ${formatted}, ${percent}%`;
 
-        const short = formatAmountParts(value, currency, { sign: 'never', compact: true }).text;
-        // 13px of padding on each side. An amount too wide for its tile is shown as `₪1.5M`.
-        const room = rect.width - 26;
-        const compact = textWidth(formatted, 650, 15) > room;
-        const amountFits = !compact || textWidth(short, 650, 15) <= room;
+        const shown = compact ? amountText(value, true) : formatted;
         const fitsNameAndAmount =
-          amountFits &&
+          textWidth(shown, 650, 15) <= rect.width - 26 &&
           rect.height >= 54 &&
           rect.width >= Math.min(150, Math.max(72, textWidth(label, 550, 13) + 26));
-        const fitsIconAndAmount = !fitsNameAndAmount && amountFits && rect.height >= 52;
+        const fitsIconAndAmount =
+          !fitsNameAndAmount && textWidth(shown, 650, 14) <= rect.width - 18 && rect.height >= 52;
         const showCornerMark =
           !isOther && Boolean(source?.mark) && rect.width >= 100 && rect.height >= 80;
 
@@ -282,9 +288,11 @@ export function Mosaic({
                 isOther
                   ? 'text-muted'
                   : 'text-[oklch(from_var(--k)_var(--tile-ink-l)_min(c,var(--tile-ink-c))_h)]',
-                fitsNameAndAmount || fitsIconAndAmount
+                fitsNameAndAmount
                   ? 'items-start justify-start px-[13px] py-[10px]'
-                  : 'items-center justify-center p-1',
+                  : fitsIconAndAmount
+                    ? 'items-start justify-start px-[9px] py-[10px]'
+                    : 'items-center justify-center p-1',
               )}
               style={bgStyle}
             >

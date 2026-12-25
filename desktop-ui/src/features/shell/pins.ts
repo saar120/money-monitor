@@ -112,7 +112,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function getSnapshot(): readonly Pin[] {
+export function getPins(): readonly Pin[] {
   return currentPins;
 }
 
@@ -169,7 +169,7 @@ export interface UsePinsResult {
 
 /** Typed sidebar pins stored on this computer. Context menus and page menus call add/remove/move. */
 export function usePins(): UsePinsResult {
-  const pins = useSyncExternalStore(subscribe, getSnapshot);
+  const pins = useSyncExternalStore(subscribe, getPins);
   return {
     pins,
     add: addPin,

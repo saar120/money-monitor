@@ -5,6 +5,7 @@ import { queryClient } from '@/api/query-client';
 import { settingsQuery } from '@/api/settings';
 import { syncQueries } from '@/api/sync';
 import { AppShell } from '@/features/shell/AppShell';
+import { preloadSidebar } from '@/features/shell/sidebar-data';
 import { SyncDock } from '@/features/sync/SyncDock';
 
 const LazyCodeDialog = lazy(() => import('@/features/sync/CodeDialog'));
@@ -47,5 +48,6 @@ export const Route = createRootRoute({
       .catch(() => null);
     if (settings?.needsSetup) throw redirect({ to: '/setup' });
   },
+  loader: ({ location }) => (location.pathname === '/setup' ? undefined : preloadSidebar()),
   component: RootLayout,
 });

@@ -32,7 +32,11 @@ export default defineConfig<Options>({
     {
       name: 'react',
       use: { ui: 'react' },
-      testMatch: ['activity.spec.ts', 'subscriptions.spec.ts'],
+      grep: [
+        /activity\.spec/,
+        /subscriptions\.spec/,
+        /shell\.spec.*(live signs|old addresses|Hebrew layout|reaches Activity)/,
+      ],
     },
   ],
 });
