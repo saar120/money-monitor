@@ -81,7 +81,7 @@ test.describe('navigation and addresses', () => {
   test('keeps navigation working on an unknown address', async ({ app }) => {
     await app.shell.visit('/no-such-page');
     expect(app.shell.location().pathname).toBe('/no-such-page');
-    expect(await app.shell.currentDestination()).toBeNull();
+    await expect.poll(() => app.shell.currentDestination()).toBeNull();
     expect(await app.shell.title()).toBe('Money Monitor');
 
     await app.shell.goTo('home');
@@ -104,6 +104,7 @@ for (const { width, height, theme } of [
       app,
       backend,
     }) => {
+      test.slow(); // More than twenty pages, one after another.
       const assets = await backend.get<{ id: number }[]>('/assets');
       const routes = [
         '/',

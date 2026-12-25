@@ -54,7 +54,10 @@ export function vueActivity(page: Page, shell: ShellDriver): ActivityDriver {
       return Number(total);
     },
     async totals() {
-      const cells = page.locator('.activity-total-currency').first().locator('strong');
+      const currency = page.locator('.activity-total-currency').first();
+      // The totals show a dash until they arrive, after the list.
+      await currency.filter({ hasText: /\d/, hasNotText: '—' }).waitFor();
+      const cells = currency.locator('strong');
       const [income, spending] = await cells.allInnerTexts();
       return { income: parseAmount(income!), spending: parseAmount(spending!) };
     },

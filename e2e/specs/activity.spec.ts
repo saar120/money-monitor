@@ -21,12 +21,14 @@ test.describe('finding transactions', () => {
         spending: expect.closeTo(shekels.expense, 1),
       });
 
+    const { description, amount } = known.lastMonthMarket;
     await app.activity.previousMonth();
     await expect.poll(() => app.activity.month()).toBe(LAST_MONTH);
-    await app.activity.openTransaction(known.lastMonthMarket.description);
     await expect
-      .poll(() => app.activity.details())
-      .toMatchObject({ amount: known.lastMonthMarket.amount });
+      .poll(() => app.activity.rows())
+      .toContainEqual(expect.objectContaining({ description, amount }));
+    await app.activity.openTransaction(description);
+    await expect.poll(() => app.activity.details()).toMatchObject({ amount });
   });
 
   test('searches every month by merchant and by bank memo', async ({ app }) => {

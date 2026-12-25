@@ -96,9 +96,8 @@ export function vueSettings(page: Page, shell: ShellDriver): SettingsDriver {
   return {
     async open() {
       await shell.visit('/settings');
-      await page.locator('.settings-page > div:text("Loading settings…")').waitFor({
-        state: 'detached',
-      });
+      // Waits for content: the loading text is also absent before the page itself has loaded.
+      await page.locator('[data-settings-tab], .settings-page > [role="alert"]').first().waitFor();
     },
     loadError: () => optionalText(page.locator('.settings-page > [role="alert"]')),
     retryLoading: () => page.locator('.settings-page > [role="alert"] button').click(),
