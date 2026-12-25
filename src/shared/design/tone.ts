@@ -1,12 +1,11 @@
-import { tones, type Theme, type ToneName } from './tokens.js';
+import type { ToneStep } from './tokens.js';
 
 /**
- * The colour a category or merchant takes in a place, as `#rrggbb`. The stored colour only gives
- * the hue: lightness and strength come from `tones`, so text on it is readable for any of them.
+ * The colour a category or merchant takes in a place, as `#rrggbb`: `tone(color, tones.dark.tileTo)`.
+ * The stored colour only gives the hue, so text on the result is readable whatever was stored.
  * The desktop does the same in CSS with `oklch(from …)`; React Native cannot.
  */
-export function tone(color: string, theme: Theme, name: ToneName): string {
-  const [lightness, strongest] = tones[theme][name];
+export function tone(color: string, [lightness, strongest]: ToneStep): string {
   const { chroma, hue } = toOklch(color);
   return toHex(lightness, Math.min(chroma, strongest), hue);
 }

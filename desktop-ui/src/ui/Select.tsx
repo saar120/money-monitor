@@ -9,7 +9,7 @@ export interface Option<T extends string> {
 }
 
 const triggerClass =
-  'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-md px-2 text-start border border-line bg-raised data-disabled:opacity-50';
+  'inline-flex h-8 min-w-0 items-center justify-between gap-2 rounded-control px-2 text-start border border-line bg-raised data-disabled:opacity-50';
 
 interface SelectProps<T extends string> {
   /** The name read aloud, when no visible label is attached. */
@@ -144,7 +144,7 @@ function SelectPopup<T extends string>({ options, anchor, finalFocus }: SelectPo
               <BaseSelect.Item
                 key={option.value}
                 value={option.value}
-                className="grid grid-cols-[1rem_1fr] items-center gap-2 rounded px-2 py-1.5 outline-none data-highlighted:bg-panel"
+                className="grid grid-cols-[1rem_1fr] items-center gap-2 rounded-small px-2 py-1.5 outline-none data-highlighted:bg-fill"
               >
                 <BaseSelect.ItemIndicator>
                   <Check size={14} />

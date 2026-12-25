@@ -46,7 +46,7 @@ export const TransactionRow = memo(function TransactionRow(props: TransactionRow
       className={cn(
         // Rows far outside the window cost nothing to lay out or paint.
         'flex h-11 items-center gap-3 border-b border-line px-6 [contain-intrinsic-size:auto_44px] [content-visibility:auto]',
-        open && 'bg-panel',
+        open && 'bg-fill',
       )}
     >
       <input

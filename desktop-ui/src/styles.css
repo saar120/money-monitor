@@ -4,58 +4,156 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
- * Plain placeholder tokens. Stage 2 replaces the values and adds to the list.
+ * Colours, tones and motion come from `src/shared/design/tokens.ts` (see `tokens-css.ts`), shared
+ * with the iPhone app. This file adds what only the desktop has: depth, shape, type and window.
  * Components use the names below, never raw colours, so both themes stay in step.
  */
 :root {
-  color-scheme: light;
-  --canvas: #ffffff;
-  --panel: #f6f6f7;
-  --raised: #ffffff;
-  --line: #e3e3e6;
-  --ink: #17181a;
-  --muted: #63656c;
-  --accent: var(--system-accent, #3b5bdb);
-  --on-accent: #ffffff;
-  --positive: #1a7f4b;
-  --critical: #b3261e;
+  /* Follows the system's accent colour once the shell has told us. */
+  --control: var(--system-accent, var(--accent));
+  --hair: 1px;
+  --depth-object:
+    0 0 0 var(--hair) rgb(14 15 18 / 0.1), 0 1px 2px rgb(14 15 18 / 0.05),
+    0 8px 16px -6px rgb(14 15 18 / 0.08), 0 28px 56px -20px rgb(14 15 18 / 0.16);
+  --depth-popup:
+    0 0 0 var(--hair) rgb(14 15 18 / 0.12), 0 2px 4px rgb(14 15 18 / 0.05),
+    0 12px 32px -6px rgb(14 15 18 / 0.18);
+  --depth-panel: 0 0 0 var(--hair) rgb(14 15 18 / 0.13), 0 1px 3px rgb(14 15 18 / 0.05);
+  --depth-sticker: 0 10px 16px -5px rgb(14 15 18 / 0.35);
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    --hair: 0.5px;
+  }
 }
 
 [data-theme='dark'] {
-  color-scheme: dark;
-  --canvas: #161719;
-  --panel: #1e1f22;
-  --raised: #26272b;
-  --line: #34363b;
-  --ink: #f1f2f4;
-  --muted: #a4a7ae;
-  --accent: var(--system-accent, #7c95ff);
-  --on-accent: #101114;
-  --positive: #5cc98d;
-  --critical: #ff8a80;
+  --depth-object:
+    0 0 0 var(--hair) rgb(255 255 255 / 0.12), inset 0 var(--hair) 0 rgb(255 255 255 / 0.08),
+    0 28px 56px -16px rgb(0 0 0 / 0.8);
+  --depth-popup:
+    0 0 0 var(--hair) rgb(255 255 255 / 0.14), inset 0 var(--hair) 0 rgb(255 255 255 / 0.1),
+    0 16px 40px -8px rgb(0 0 0 / 0.7);
+  --depth-panel: 0 0 0 var(--hair) rgb(255 255 255 / 0.11);
+  --depth-sticker: 0 8px 20px -4px color-mix(in oklab, var(--k, #000) 55%, transparent);
 }
 
 @theme inline {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
+  --color-frame: var(--frame);
   --color-canvas: var(--canvas);
-  --color-panel: var(--panel);
   --color-raised: var(--raised);
+  --color-fill: var(--fill);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-selected: var(--selected);
   --color-line: var(--line);
   --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
   --color-muted: var(--muted);
-  --color-accent: var(--accent);
+  --color-faint: var(--faint);
+  --color-ghost: var(--ghost);
+  --color-accent: var(--control);
   --color-on-accent: var(--on-accent);
   --color-positive: var(--positive);
+  --color-warning: var(--warning);
   --color-critical: var(--critical);
+  --shadow-*: initial;
+  --shadow-object: var(--depth-object);
+  --shadow-popup: var(--depth-popup);
+  --shadow-panel: var(--depth-panel);
+  --shadow-sticker: var(--depth-sticker);
+  --ease-out: var(--curve-out);
+  --ease-in-out: var(--curve-in-out);
+  --font-sans: var(--font-text);
+  --font-display: var(--font-figure);
+}
+
+/*
+ * The system's own font. Windows sets text one step larger and draws large sizes with the display
+ * cut of its variable font; row heights stay the same.
+ */
+:root {
+  --font-text: system-ui, 'Segoe UI', sans-serif;
+  --font-figure: var(--font-text);
+  --size-body: 13px;
+  --line-body: 18px;
+  --figure-spacing: 0em;
+}
+
+[data-platform='windows'] {
+  --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-figure: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --size-body: 14px;
+  --line-body: 20px;
+  --figure-spacing: 0.012em;
 }
 
 @theme {
-  --font-sans: system-ui, 'Segoe UI', sans-serif;
-  --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
-  --text-money: 1.5rem;
-  --text-money--line-height: 1.2;
+  --text-*: initial;
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-micro--font-weight: 500;
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-body: var(--size-body);
+  --text-body--line-height: var(--line-body);
+  --text-title: 14px;
+  --text-title--line-height: 20px;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 600;
+  --text-heading: 16px;
+  --text-heading--line-height: 22px;
+  --text-heading--letter-spacing: -0.015em;
+  --text-heading--font-weight: 650;
+  /* Amounts. A page has one hero. */
+  --text-figure-sm: 19px;
+  --text-figure-sm--line-height: 25px;
+  --text-figure-sm--letter-spacing: calc(-0.025em + var(--figure-spacing));
+  --text-figure-sm--font-weight: 600;
+  --text-figure-md: 28px;
+  --text-figure-md--line-height: 34px;
+  --text-figure-md--letter-spacing: calc(-0.034em + var(--figure-spacing));
+  --text-figure-md--font-weight: 620;
+  --text-figure-lg: 44px;
+  --text-figure-lg--line-height: 50px;
+  --text-figure-lg--letter-spacing: calc(-0.042em + var(--figure-spacing));
+  --text-figure-lg--font-weight: 640;
+  --text-figure-hero: 72px;
+  --text-figure-hero--line-height: 78px;
+  --text-figure-hero--letter-spacing: calc(-0.048em + var(--figure-spacing));
+  --text-figure-hero--font-weight: 640;
+  --radius-*: initial;
+  --radius-small: 5px;
+  --radius-item: 8px;
+  --radius-control: 9px;
+  --radius-popup: 12px;
+  --radius-tile: 16px;
+  --radius-object: 20px;
+  --radius-full: 9999px;
+}
+
+/* Rounder than a circle's arc, like the system's own icons. For marks, tiles, objects, buttons. */
+@utility squircle {
+  corner-shape: squircle;
+}
+
+/* A category's tile. The element sets `--k` to the stored colour. */
+@utility tile {
+  color: oklch(from var(--k) var(--tile-ink-l) min(c, var(--tile-ink-c)) h);
+  background: linear-gradient(
+    170deg,
+    oklch(from var(--k) var(--tile-from-l) min(c, var(--tile-from-c)) h),
+    oklch(from var(--k) var(--tile-to-l) min(c, var(--tile-to-c)) h)
+  );
+  box-shadow: inset 0 0 0 var(--hair) oklch(from var(--k) 0.6 min(c, 0.12) h / 0.25);
+
+  [data-theme='dark'] & {
+    box-shadow: inset 0 var(--hair) 0 rgb(255 255 255 / 0.16);
+  }
 }
 
 @layer base {
@@ -66,9 +164,11 @@
   }
 
   body {
-    background: var(--canvas);
+    background: var(--frame);
     color: var(--ink);
-    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    font-size: var(--size-body);
+    line-height: var(--line-body);
     /* The window is an app: only its scroll areas move, and nothing bounces behind them. */
     overflow: hidden;
     overscroll-behavior: none;
@@ -82,7 +182,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--control);
     outline-offset: 1px;
   }
 }

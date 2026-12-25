@@ -10,4 +10,4 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-export const inputClass = 'h-8 rounded-md border border-line bg-raised px-2 select-text';
+export const inputClass = 'h-8 rounded-control border border-line bg-raised px-2 select-text';

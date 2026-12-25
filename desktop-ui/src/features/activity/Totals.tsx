@@ -24,7 +24,7 @@ function Total({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col-reverse">
       <dt className="text-muted">{label}</dt>
-      <dd dir="ltr" className="text-money font-semibold tabular-nums select-text rtl:text-end">
+      <dd dir="ltr" className="text-figure-sm font-semibold tabular-nums select-text rtl:text-end">
         {value}
       </dd>
     </div>

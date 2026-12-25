@@ -23,7 +23,7 @@ export function Sidebar() {
   return (
     <aside
       aria-label={text.navigation}
-      className="flex w-52 shrink-0 flex-col border-e border-line bg-panel"
+      className="flex w-52 shrink-0 flex-col border-e border-line bg-fill"
     >
       {/* Also where the traffic lights sit on a Mac. */}
       <div className="drag-region h-12 shrink-0" />
@@ -47,7 +47,7 @@ interface Destination {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="grid gap-0.5">
-      <p aria-hidden className="px-2 pb-1 text-xs text-muted">
+      <p aria-hidden className="px-2 pb-1 text-micro text-muted">
         {label}
       </p>
       {children}
@@ -66,13 +66,13 @@ function NavLink(props: Destination & { label: string; count: number }) {
       aria-label={label}
       aria-keyshortcuts={shortcut && bridge ? ariaShortcut(shortcut) : undefined}
       draggable={false}
-      className="flex h-8 items-center gap-2.5 rounded-md px-2"
+      className="flex h-8 items-center gap-2.5 rounded-control px-2"
     >
       <Icon size={16} aria-hidden />
       <span className="grow truncate">{label}</span>
-      {count > 0 && <span className="text-xs text-muted">{count}</span>}
+      {count > 0 && <span className="text-micro text-muted">{count}</span>}
       {shortcut && bridge && (
-        <kbd aria-hidden className="font-sans text-xs text-muted">
+        <kbd aria-hidden className="font-sans text-micro text-muted">
           {shortcutLabel(shortcut)}
         </kbd>
       )}

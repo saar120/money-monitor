@@ -9,7 +9,7 @@ export function MerchantMark({ description }: { description: string }) {
     <span
       aria-hidden
       data-tone={brand ? undefined : merchantTone(name)}
-      className="grid size-7 shrink-0 place-items-center rounded-lg bg-panel font-semibold"
+      className="grid size-7 shrink-0 place-items-center rounded-popup bg-fill font-semibold"
       style={brand && { background: brand.color, color: brand.glyph }}
     >
       {brand ? (

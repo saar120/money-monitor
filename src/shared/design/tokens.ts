@@ -86,8 +86,6 @@ export const tones = {
   },
 } as const satisfies Record<Theme, Record<string, ToneStep>>;
 
-export type ToneName = keyof (typeof tones)[Theme];
-
 /** What the colour picker offers, and what a new category starts with. */
 export const categoryPalette = [
   '#22b573',

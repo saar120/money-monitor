@@ -3,9 +3,9 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
 const variants = {
-  primary: 'bg-accent text-on-accent',
+  primary: 'bg-ink text-on-ink',
   secondary: 'border border-line bg-raised',
-  quiet: 'hover:bg-panel',
+  quiet: 'hover:bg-fill',
 };
 
 interface ButtonProps extends Omit<ComponentProps<typeof BaseButton>, 'className'> {
@@ -17,7 +17,7 @@ export function Button({ variant = 'secondary', className, ...props }: ButtonPro
   return (
     <BaseButton
       className={cn(
-        'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 font-medium',
+        'inline-flex h-8 items-center justify-center gap-1.5 rounded-control px-3 font-medium',
         'data-disabled:opacity-50',
         variants[variant],
         className,

@@ -5,6 +5,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { alias } from './alias.ts';
+import { tokensCss } from './tokens-css.ts';
 
 const backend = { target: 'http://localhost:3000', changeOrigin: true };
 
@@ -22,6 +23,7 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    tokensCss(),
   ],
   resolve: { alias },
   build: { target: 'es2024' },

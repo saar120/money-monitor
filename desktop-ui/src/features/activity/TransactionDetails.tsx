@@ -41,10 +41,13 @@ export function TransactionDetails({ id, onClose }: { id: number; onClose: () =>
     <div className="grid gap-4 p-5">
       <header className="flex items-start gap-2">
         <div className="min-w-0 grow">
-          <h2 className="text-base font-semibold select-text">
+          <h2 className="text-title font-semibold select-text">
             <bdi>{merchantName(transaction.description)}</bdi>
           </h2>
-          <p dir="ltr" className="text-money font-semibold tabular-nums select-text rtl:text-end">
+          <p
+            dir="ltr"
+            className="text-figure-sm font-semibold tabular-nums select-text rtl:text-end"
+          >
             {format.signedAmount(chargedAmount, chargedCurrency)}
           </p>
         </div>
@@ -54,7 +57,7 @@ export function TransactionDetails({ id, onClose }: { id: number; onClose: () =>
       </header>
 
       {transaction.needsReview && (
-        <div className="grid gap-2 rounded-md bg-panel p-3">
+        <div className="grid gap-2 rounded-control bg-fill p-3">
           <p>{transaction.reviewReason ?? text.needsReview}</p>
           <Button
             variant="primary"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, phoneColors, type ColorName, type Theme } from './tokens.js';
+import { colors, phoneColors, tones, type ColorName, type Theme } from './tokens.js';
 import { tone } from './tone.js';
 
 type Rgb = [number, number, number];
@@ -52,7 +52,7 @@ describe('text contrast (WCAG AA)', () => {
     for (const color of [...stored, '#94a3b8', '#000000', '#ffffff'])
       for (const place of ['tileFrom', 'tileTo'] as const)
         expect(
-          contrast(rgb(tone(color, theme, 'tileInk')), rgb(tone(color, theme, place))),
+          contrast(rgb(tone(color, tones[theme].tileInk)), rgb(tone(color, tones[theme][place]))),
           `${place} of ${color}`,
         ).toBeGreaterThan(4.5);
   });
