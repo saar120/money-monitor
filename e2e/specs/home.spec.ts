@@ -1,0 +1,276 @@
+import { editElsewhere } from '../support/data.ts';
+import type { Backend } from '../support/backend.ts';
+import { bank, expect, known, LAST_MONTH, test, THIS_MONTH, TODAY } from '../support/test.ts';
+
+const { books, market, refund, review } = known;
+const soFar = { startDate: `${THIS_MONTH}-01`, endDate: TODAY };
+const lastMonth = { startDate: `${LAST_MONTH}-01`, endDate: `${LAST_MONTH}-31` };
+
+test.describe('the month at a glance', () => {
+  test('spending agrees with the transactions behind it', async ({ app, backend }) => {
+    // Neither belongs in this month's spending: one is excluded, the other counts later.
+    await editElsewhere(backend, market.description, { ignored: true });
+    await editElsewhere(backend, books.description, { effectiveDate: `${THIS_MONTH}-28` });
+    const behind = await reported(backend, { ...soFar, maxAmount: '-0.01' });
+
+    await app.home.open();
+    await expect.poll(async () => (await app.home.figures()).spending).toBe(behind.spending);
+
+    await app.home.openFigure('spending');
+    await expect.poll(() => app.activity.count()).toBe(behind.count);
+    expect(await app.activity.totals()).toEqual({ income: 0, spending: behind.spending });
+    const listed = (await app.activity.rows()).map((row) => row.description);
+    expect(listed).not.toContain(market.description);
+    expect(listed).not.toContain(books.description);
+  });
+
+  test('a category total counts refunds and opens its transactions', async ({ app, backend }) => {
+    await editElsewhere(backend, refund.description, { category: 'utilities' });
+    const behind = await reported(backend, { ...soFar, category: 'utilities' });
+    expect(behind.income).toBe(refund.amount);
+
+    await app.home.open();
+    await expect
+      .poll(() => app.home.topCategories())
+      .toContainEqual({
+        category: 'Utilities',
+        amount: expect.closeTo(behind.spending - behind.income, 2),
+      });
+
+    await app.home.openCategory('Utilities');
+    await expect.poll(() => app.activity.count()).toBe(behind.count);
+    expect(await app.activity.totals()).toEqual({
+      income: behind.income,
+      spending: behind.spending,
+    });
+  });
+
+  test('every figure leads to what is behind it', async ({ app, backend }) => {
+    const behind = await reported(backend, lastMonth);
+    const { total: netWorth } = await backend.get<{ total: number }>('/net-worth');
+
+    await app.home.open({ month: LAST_MONTH });
+    await expect
+      .poll(() => app.home.figures())
+      .toEqual({
+        spending: behind.spending,
+        income: behind.income,
+        cashFlow: expect.closeTo(behind.income - behind.spending, 2),
+        netWorth: expect.closeTo(netWorth, 2),
+      });
+
+    const received = await reported(backend, { ...lastMonth, minAmount: '0.01' });
+    await app.home.openFigure('income');
+    await expect.poll(() => app.activity.count()).toBe(received.count);
+    expect(await app.activity.totals()).toEqual({ income: behind.income, spending: 0 });
+
+    await app.home.open({ month: LAST_MONTH });
+    await app.home.openFigure('cashFlow');
+    await expect.poll(() => app.shell.location().pathname).toBe('/cash-flow');
+    expect(app.shell.location().searchParams.get('month')).toBe(LAST_MONTH);
+
+    await app.home.open({ month: LAST_MONTH });
+    await app.home.openFigure('netWorth');
+    await expect.poll(() => app.shell.currentDestination()).toBe('net-worth');
+  });
+
+  test('another month changes the numbers', async ({ app, backend }) => {
+    const now = await reported(backend, soFar);
+    const sameDaysBefore = await reported(backend, {
+      ...lastMonth,
+      endDate: `${LAST_MONTH}-15`,
+    });
+    const before = await reported(backend, lastMonth);
+
+    await app.home.open();
+    await expect.poll(async () => (await app.home.figures()).spending).toBe(now.spending);
+    expect(await app.home.comparedWithLastMonth()).toBeCloseTo(
+      now.spending - sameDaysBefore.spending,
+      2,
+    );
+
+    await app.home.previousMonth();
+    await expect.poll(() => app.home.month()).toBe(LAST_MONTH);
+    await expect
+      .poll(() => app.home.figures())
+      .toMatchObject({ spending: before.spending, income: before.income });
+  });
+
+  test("one person's money and everyone else's add up", async ({ app }) => {
+    await app.home.open();
+    const everyone = await app.home.figures();
+
+    await app.home.showOwner('Member 1');
+    await expect
+      .poll(async () => (await app.home.figures()).spending)
+      .toBeLessThan(everyone.spending!);
+    const first = await app.home.figures();
+    await app.home.showOwner('Member 2');
+    await expect
+      .poll(async () => (await app.home.figures()).spending)
+      .toBeCloseTo(everyone.spending! - first.spending!, 2);
+    expect((await app.home.figures()).netWorth).toBe(everyone.netWorth);
+
+    const { spending } = await app.home.figures();
+    await app.home.openFigure('spending');
+    await expect.poll(() => app.activity.count()).toBeGreaterThan(0);
+    expect((await app.activity.totals()).spending).toBe(spending);
+  });
+
+  test('reads how much was spent by any day of the month', async ({ app, backend }) => {
+    const byThe11th = await reported(backend, { ...soFar, endDate: market.date });
+    await app.home.open();
+    expect(await app.home.spendingByDay(11)).toBeCloseTo(byThe11th.spending, 2);
+  });
+
+  test('opens a recent transaction', async ({ app }) => {
+    await app.home.open();
+    await app.home.openRecentTransaction(books.description);
+    await expect
+      .poll(() => app.activity.details())
+      .toMatchObject({ description: books.description, amount: books.amount });
+  });
+
+  test('keeps what loaded when part of the data fails', async ({ app, network }) => {
+    await network.failNextRequest('GET', /\/api\/transactions\/summary$/, 500);
+    await app.home.open();
+
+    expect(await app.home.failedToLoad()).toBe(true);
+    // Unknown must not read as nothing spent.
+    expect(await app.home.figures()).toEqual({
+      spending: null,
+      income: null,
+      cashFlow: null,
+      netWorth: expect.any(Number),
+    });
+    expect(await app.home.recentTransactions()).not.toEqual([]);
+
+    await app.home.retryLoading();
+    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+    expect(await app.home.failedToLoad()).toBe(false);
+  });
+});
+
+test.describe('what needs attention', () => {
+  test('leads to the transactions that need review', async ({ app }) => {
+    const [workshop, kiosk] = review;
+    await app.home.open();
+    await expect
+      .poll(() => app.home.attention())
+      .toEqual({
+        toReview: review.length + 1,
+        budgets: [],
+        staleAccounts: 0,
+        sinceLastVisit: null,
+        incomplete: false,
+      });
+
+    await app.home.resolve('review');
+    await expect.poll(() => app.shell.currentDestination()).toBe('review');
+    await expect
+      .poll(async () => (await app.review.queue()).map((item) => item.description))
+      .toContain(workshop.description);
+
+    await app.home.open();
+    await app.home.reviewTransaction(kiosk.description);
+    await expect
+      .poll(async () => (await app.review.current())?.description)
+      .toBe(kiosk.description);
+  });
+
+  test('points to budgets and accounts that need care', async ({ app, backend }) => {
+    const { budgets } = await backend.get<{ budgets: { id: number; name: string }[] }>('/budgets');
+    const groceries = budgets.find((budget) => budget.name === 'Groceries')!;
+    await backend.send('PATCH', `/budgets/${groceries.id}`, { amount: 100 });
+    const { accounts } = await backend.get<{ accounts: { id: number }[] }>('/accounts');
+    await backend.send('PUT', `/accounts/${accounts[0]!.id}`, { stalenessDays: 1 });
+
+    await app.home.open();
+    await expect
+      .poll(() => app.home.attention())
+      .toMatchObject({ budgets: ['Groceries'], staleAccounts: 1 });
+
+    await app.home.resolve('budgets');
+    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
+    await app.home.open();
+    await app.home.resolve('staleAccounts');
+    await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
+  });
+
+  test('does not say all is well when it could not check', async ({ app, network }) => {
+    // The navigation asks for the same count, so both requests fail.
+    for (let request = 0; request < 2; request++)
+      await network.failNextRequest('GET', /\/needs-review\/count$/, 500);
+    await app.home.open();
+    await expect.poll(() => app.home.attention()).toMatchObject({ toReview: 0, incomplete: true });
+
+    await app.home.retryLoading();
+    await expect
+      .poll(() => app.home.attention())
+      .toMatchObject({ toReview: review.length + 1, incomplete: false });
+  });
+
+  test('tells what was added since the last visit', async ({ app, backend }) => {
+    // SQLite stamps new rows with the real time, so everything counts as added after the first visit.
+    const added = await backend.get<{ transactions: number; spent: number }>(
+      `/transactions/since?since=${TODAY}T07:00:00.000Z`,
+    );
+    await app.home.open();
+    expect((await app.home.attention()).sinceLastVisit).toBeNull();
+
+    await app.home.open();
+    await expect
+      .poll(async () => (await app.home.attention()).sinceLastVisit)
+      .toEqual({ transactions: added.transactions, spent: expect.closeTo(added.spent, 2) });
+    await app.home.resolve('sinceLastVisit');
+    await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+  });
+});
+
+test('shows new purchases when a sync finishes', async ({ app, backend }) => {
+  const { account } = await backend.send<{ account: { id: number } }>('POST', '/accounts', {
+    companyId: 'hapoalim',
+    displayName: 'Family bank',
+    credentials: { userCode: 'e2e', password: 'right' },
+  });
+  await app.home.open();
+  const before = (await app.home.figures()).spending!;
+
+  await backend.send('POST', `/scrape/${account.id}`);
+  const purchases = bank.newTransactions.reduce((sum, { amount }) => sum - amount, 0);
+  await expect
+    .poll(async () => (await app.home.figures()).spending)
+    .toBeCloseTo(before + purchases, 2);
+});
+
+test.describe(() => {
+  test.use({ world: 'firstRun' });
+
+  test('a new household starts by adding an account', async ({ app, backend }) => {
+    await backend.send('POST', '/settings', { ONBOARDING_COMPLETED: true });
+    await app.home.open();
+    await expect.poll(() => app.home.asksForFirstAccount()).toBe(true);
+
+    await app.home.addFirstAccount();
+    await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
+  });
+});
+
+/** Saved transactions that count in reports, straight from the API. */
+async function reported(backend: Backend, filters: Record<string, string>) {
+  const query = new URLSearchParams({ ...filters, ignored: 'false', status: 'completed' });
+  const { pagination, totals } = await backend.get<{
+    pagination: { total: number };
+    totals: { income: number; expense: number }[];
+  }>(`/transactions?${query}`);
+  const [shekels = { income: 0, expense: 0 }] = totals;
+  return {
+    count: pagination.total,
+    income: cents(shekels.income),
+    spending: cents(shekels.expense),
+  };
+}
+
+function cents(amount: number) {
+  return Math.round(amount * 100) / 100;
+}

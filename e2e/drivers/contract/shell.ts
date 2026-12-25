@@ -1,0 +1,38 @@
+export type Destination =
+  | 'home'
+  | 'activity'
+  | 'explore'
+  | 'advisor'
+  | 'review'
+  | 'budgets'
+  | 'subscriptions'
+  | 'net-worth'
+  | 'accounts'
+  | 'categories'
+  | 'alerts'
+  | 'sync'
+  | 'settings';
+
+/** What surrounds every page. */
+export interface ShellDriver {
+  /** Opens a URL inside the app, as from a bookmark or a link. */
+  visit(path: string): Promise<void>;
+  /** The current address inside the app. */
+  location(): URL;
+  /** Uses the app's own navigation. */
+  goTo(destination: Destination): Promise<void>;
+  /** The destination marked as current in the navigation, if any. */
+  currentDestination(): Promise<Destination | null>;
+  back(): Promise<void>;
+  reload(): Promise<void>;
+  /** The title of the page being shown. */
+  title(): Promise<string>;
+  /** Presses keys as named by Playwright, for example `Tab` or `Meta+1`. */
+  press(...keys: string[]): Promise<void>;
+  /** The name a screen reader announces for the focused control. */
+  focused(): Promise<string>;
+  /** Whether content is wider than the window. */
+  overflows(): Promise<boolean>;
+  direction(): Promise<'ltr' | 'rtl'>;
+  theme(): Promise<'light' | 'dark'>;
+}
