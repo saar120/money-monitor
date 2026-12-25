@@ -16,13 +16,12 @@
     "ui:dev": "npm run dev --workspace desktop-ui",
     "ui:build": "npm run build --workspace desktop-ui",
     "mcp": "tsx src/mcp-server.ts",
-    "electron:prebuild": "npm run build && tsc -p electron/tsconfig.json && npm run electron:rebuild",
+    "electron:prebuild": "npm run build && tsc -p electron/tsconfig.json",
     "electron:dev": "npm run electron:prebuild && electron .",
     "electron:build": "npm run electron:prebuild && electron-builder --mac",
     "electron:build:win": "npm run electron:prebuild && electron-builder --win",
     "electron:build:linux": "npm run electron:prebuild && electron-builder --linux",
     "electron:build:all": "npm run electron:prebuild && electron-builder --mac --win --linux",
-    "electron:rebuild": "node scripts/electron-rebuild.cjs",
     "test": "vitest run && npm run test --workspace desktop-ui",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -37,6 +36,7 @@
     "postinstall": "patch-package",
     "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm exec --workspace dashboard -- vue-tsc -b --noEmit && npm run typecheck --workspace desktop-ui && tsc -p e2e",
     "test:electron": "vitest run --config electron/mobile-access/vitest.config.ts",
+    "test:shell": "playwright test -c electron/testing",
     "check": "node scripts/check.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
@@ -79,16 +79,38 @@
       "icon": "electron/icons/icon.icns",
       "category": "public.app-category.finance",
       "artifactName": "Money-Monitor-${version}-${arch}-mac.${ext}",
-      "hardenedRuntime": true
+      "hardenedRuntime": true,
+      "extraResources": [
+        {
+          "from": "scripts/money-monitor-mcp",
+          "to": "money-monitor-mcp"
+        }
+      ],
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node"
+      ]
     },
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "electron/icons/icon.ico",
-      "artifactName": "Money-Monitor-Setup-${version}.${ext}"
+      "artifactName": "Money-Monitor-Setup-${version}.${ext}",
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
+      ]
     },
     "linux": {
       "target": "AppImage",
-      "icon": "electron/icons/icon-256.png"
+      "icon": "electron/icons/icon-256.png",
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linuxmusl,win32}-*.node"
+      ]
     },
     "files": [
       "dist/**/*.js",
@@ -98,19 +120,16 @@
       "electron/**/*.js",
       "electron/**/*.mjs",
       "electron/icons/**/*",
-      "electron/**/*.cjs"
-    ],
-    "extraResources": [
-      {
-        "from": "scripts/money-monitor-mcp",
-        "to": "money-monitor-mcp"
-      }
+      "electron/**/*.cjs",
+      "!node_modules/better-sqlite3/{build,deps,src}/**",
+      "!node_modules/better-sqlite3/prebuilds/!(*-${arch}).node"
     ],
     "asar": true,
     "asarUnpack": [
       "node_modules/better-sqlite3/**",
       "node_modules/puppeteer-core/**"
     ],
+    "npmRebuild": false,
     "publish": {
       "provider": "github",
       "owner": "saar120",
