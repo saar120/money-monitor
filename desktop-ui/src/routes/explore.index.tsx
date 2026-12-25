@@ -37,6 +37,7 @@ export const Route = createFileRoute('/explore/')({
         ...whose,
       }),
       summaryQueries.byGroup('month', {
+        endDate: today,
         expensesOnly: true,
         ...whose,
       }),

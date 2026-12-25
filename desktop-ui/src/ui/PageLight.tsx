@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/i18n/language';
 import { cn } from '@/lib/cn';
+import { prefersReducedMotion } from '@/lib/motion';
 
 const lightMask = 'linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%)';
 
@@ -23,12 +24,6 @@ function buildLightBackground(
     );
   }
   return layers.length > 0 ? layers.join(', ') : 'none';
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 export interface PageLightProps {

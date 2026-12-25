@@ -1,13 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { currencySymbols } from '@/i18n/format';
 import { cn } from '@/lib/cn';
 import { formatMoneyDraft, formatMoneyValue } from './money-input';
-
-const currencySymbols: Partial<Record<string, string>> = {
-  ILS: '₪',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-};
 
 interface MoneyInputProps {
   value: number | null;

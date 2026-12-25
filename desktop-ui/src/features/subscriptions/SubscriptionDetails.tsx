@@ -1,5 +1,4 @@
 import type { RecurringPayment } from '@shared/api/recurring';
-import { todayInIsrael } from '@shared/dates';
 import { isLate } from '@shared/subscription-calendar';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -21,26 +20,20 @@ import { PageLight } from '@/ui/PageLight';
 import { Section } from '@/ui/Section';
 import { Skeleton, SkeletonRow } from '@/ui/Skeleton';
 import { Strip } from '@/ui/Strip';
+import { popEasing, prefersReducedMotion } from '@/lib/motion';
 import { paymentColor, paymentKey } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
 
-const popEasing =
-  'linear(0, 0.0407, 0.1434, 0.282, 0.4354, 0.5875, 0.7269, 0.8466, 0.9432, 1.0159, 1.0662, 1.0967, 1.1109, 1.1124, 1.1048, 1.0913, 1.0748, 1.0573, 1.0405, 1.0255, 1.0129, 1.003, 0.9958, 0.991, 0.9883, 0.9873, 0.9875, 0.9887, 0.9904, 0.9923, 0.9942, 0.9961, 1)';
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 interface SubscriptionDetailsProps {
   payment: RecurringPayment;
+  /** The day the list was made for, so both say "Late" at the same time. */
+  today: string;
   mode: 'rail' | 'drawer';
   onClose: () => void;
 }
 
-export function SubscriptionDetails({ payment, mode, onClose }: SubscriptionDetailsProps) {
+export function SubscriptionDetails({ payment, today, mode, onClose }: SubscriptionDetailsProps) {
   const text = useText(subscriptionsTexts);
   const language = useLanguage();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -107,7 +100,7 @@ export function SubscriptionDetails({ payment, mode, onClose }: SubscriptionDeta
       </div>
 
       <Section shows={key} loading={<DetailsSkeleton />}>
-        <SubscriptionDetailsBody payment={payment} />
+        <SubscriptionDetailsBody payment={payment} today={today} />
       </Section>
     </div>
   );
@@ -138,7 +131,7 @@ export function SubscriptionDetails({ payment, mode, onClose }: SubscriptionDeta
   );
 }
 
-function SubscriptionDetailsBody({ payment }: { payment: RecurringPayment }) {
+function SubscriptionDetailsBody({ payment, today }: { payment: RecurringPayment; today: string }) {
   const format = useFormat();
   const text = useText(subscriptionsTexts);
   const { data: detail } = useSuspenseQuery(
@@ -195,10 +188,9 @@ function SubscriptionDetailsBody({ payment }: { payment: RecurringPayment }) {
           <dd className="mt-1 text-body font-[550] text-ink">
             <span className="inline-flex items-center gap-2">
               {format.date(detail.payment.nextExpectedDate)}
-              {isLate(
-                { date: detail.payment.nextExpectedDate, status: 'expected' },
-                todayInIsrael(),
-              ) && <LateLabel />}
+              {isLate({ date: detail.payment.nextExpectedDate, status: 'expected' }, today) && (
+                <LateLabel />
+              )}
             </span>
           </dd>
         </div>

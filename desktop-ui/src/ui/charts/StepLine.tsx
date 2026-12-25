@@ -68,10 +68,7 @@ export function StepLine(props: StepLineProps) {
 
   // First-draw reveal animation (once per window life; transform-only).
   useEffect(() => {
-    if (!hasGeometry || animatedRef.current) return;
-    animatedRef.current = true;
-
-    if (reducedMotion || hasChartDrawn(chartKey)) return;
+    if (!hasGeometry || animatedRef.current || reducedMotion || hasChartDrawn(chartKey)) return;
 
     const anims: Animation[] = [];
     const rect = maskRectRef.current;
@@ -107,8 +104,14 @@ export function StepLine(props: StepLineProps) {
       stickerOrder++;
     });
 
-    const timer = window.setTimeout(() => markChartDrawn(chartKey), 60);
+    // Not before StrictMode's second run, which starts it again.
+    const timer = window.setTimeout(() => {
+      animatedRef.current = true;
+      markChartDrawn(chartKey);
+    }, 60);
     return () => {
+      // From here on it runs to its end, whatever changes around it.
+      if (animatedRef.current) return;
       window.clearTimeout(timer);
       for (const anim of anims) anim.cancel();
     };

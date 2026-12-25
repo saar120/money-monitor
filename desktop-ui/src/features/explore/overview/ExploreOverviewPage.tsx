@@ -29,13 +29,60 @@ import { LoadFailed } from '@/ui/Section';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Skeleton, SkeletonRow } from '@/ui/Skeleton';
 import { useMonthSwipe } from '@/ui/use-month-swipe';
-import { computeExploreOverview } from './model';
+import { computeExploreOverview, type ExploreCategoryRow } from './model';
 import { exploreTexts } from './texts';
 
 const route = getRouteApi('/explore/');
 
 const rowClass =
-  'row-hover focus-ring -mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]';
+  '-mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]';
+
+interface CategoryRowProps {
+  row: ExploreCategoryRow;
+  max: number;
+  search: MonthAndOwner;
+}
+
+function CategoryRow({ row, max, search }: CategoryRowProps) {
+  const { amount, change } = row;
+  const changed = change !== null && Math.abs(change) >= 1;
+  return (
+    <Link
+      role="listitem"
+      to="/explore/category/$name"
+      params={{ name: row.id }}
+      search={search}
+      className={cn(rowClass, 'row-hover focus-ring')}
+    >
+      <CategoryMark category={row.id} label={row.label} color={row.color} size={30} />
+      <Name className="text-body font-medium text-ink">{row.label}</Name>
+      <span className="max-[640px]:hidden">
+        {amount > 0 && <ShareBar value={amount} max={max} color={row.color} height={6} />}
+      </span>
+      <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
+        {amount > 0 && <Share value={row.share} />}
+      </span>
+      <span
+        dir="ltr"
+        className={cn(
+          'text-end text-small font-medium whitespace-nowrap tabular-nums max-[640px]:hidden',
+          changed && change < 0 ? 'text-positive' : 'text-muted',
+        )}
+      >
+        {changed && formatAmountParts(change, 'ILS', { sign: 'always', decimals: 0 }).text}
+      </span>
+      <span className="text-end">
+        <Amount
+          value={Math.abs(amount)}
+          currency="ILS"
+          size="body"
+          sign={amount < 0 ? 'always' : 'never'}
+          tone={amount < 0 ? 'positive' : 'default'}
+        />
+      </span>
+    </Link>
+  );
+}
 
 function Share({ value }: { value: number }) {
   return <bdi dir="ltr">{value > 0 ? `${value}%` : '<1%'}</bdi>;
@@ -115,6 +162,7 @@ export function ExploreOverviewPage() {
   );
   const historyQuery = useQuery(
     summaryQueries.byGroup('month', {
+      endDate: today,
       expensesOnly: true,
       ...whose,
     }),
@@ -166,6 +214,8 @@ export function ExploreOverviewPage() {
   const monthName = format.monthParts(month).month;
 
   const spending = model.categories.filter(({ amount }) => amount > 0);
+  // More came back than was spent: not part of the headline, so not among the rows that make it.
+  const received = model.categories.filter(({ amount }) => amount < 0);
   const maxCategorySpent = spending[0]?.amount ?? 1;
 
   function showList() {
@@ -337,90 +387,20 @@ export function ExploreOverviewPage() {
                   </Link>
                 </div>
 
-                {model.categories.length === 0 ? (
+                {spending.length === 0 ? (
                   <p className="py-6 text-body text-muted">{text.noSpendingMonth}</p>
                 ) : (
                   <div role="list" className="grid grid-cols-1">
-                    {model.categories.map((row) => {
-                      const received = row.amount < 0;
-                      const changeAbs =
-                        row.change !== null && Math.abs(row.change) >= 1
-                          ? formatAmountParts(Math.abs(row.change), 'ILS', {
-                              sign: 'never',
-                              decimals: 0,
-                            }).text
-                          : null;
-
-                      return (
-                        <Link
-                          key={row.id}
-                          role="listitem"
-                          to="/explore/category/$name"
-                          params={{ name: row.id }}
-                          search={{ month, owner }}
-                          className={rowClass}
-                        >
-                          <CategoryMark
-                            category={row.id}
-                            label={row.label}
-                            color={row.color}
-                            size={30}
-                          />
-
-                          <Name className="text-body font-medium text-ink">{row.label}</Name>
-
-                          <span className="max-[640px]:hidden">
-                            {received ? (
-                              <span className="text-small text-positive">{text.netReceived}</span>
-                            ) : (
-                              <ShareBar
-                                value={row.amount}
-                                max={maxCategorySpent}
-                                color={row.color}
-                                height={6}
-                              />
-                            )}
-                          </span>
-
-                          <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
-                            {received ? '' : <Share value={row.share} />}
-                          </span>
-
-                          <span
-                            dir="ltr"
-                            className={cn(
-                              'text-end text-small font-medium whitespace-nowrap tabular-nums max-[640px]:hidden',
-                              row.change !== null && row.change < 0
-                                ? 'text-positive'
-                                : 'text-muted',
-                            )}
-                          >
-                            {changeAbs && row.change !== null
-                              ? `${row.change > 0 ? '+' : '−'}${changeAbs}`
-                              : ''}
-                          </span>
-
-                          <span className="text-end">
-                            <Amount
-                              value={Math.abs(row.amount)}
-                              currency="ILS"
-                              size="body"
-                              sign={received ? 'always' : 'never'}
-                              tone={received ? 'positive' : 'default'}
-                            />
-                          </span>
-                        </Link>
-                      );
-                    })}
-
+                    {spending.map((row) => (
+                      <CategoryRow
+                        key={row.id}
+                        row={row}
+                        max={maxCategorySpent}
+                        search={{ month, owner }}
+                      />
+                    ))}
                     {model.refunded > 0 && (
-                      <Link
-                        role="listitem"
-                        to="/transactions"
-                        search={{ ...current, direction: 'income', owner }}
-                        data-explore-refunded=""
-                        className={rowClass}
-                      >
+                      <div role="listitem" data-explore-refunded="" className={rowClass}>
                         <Mark color={neutralColor} icon={Undo2} size={30} />
                         <Name className="text-body font-medium text-ink">{text.refunded}</Name>
                         <span className="max-[640px]:hidden">
@@ -438,9 +418,27 @@ export function ExploreOverviewPage() {
                         <span className="text-end">
                           <Amount value={model.refunded} currency="ILS" size="body" sign="never" />
                         </span>
-                      </Link>
+                      </div>
                     )}
                   </div>
+                )}
+
+                {received.length > 0 && (
+                  <>
+                    <h3 className="mt-5 mb-1 text-small font-medium text-muted">
+                      {text.netReceived}
+                    </h3>
+                    <div role="list" className="grid grid-cols-1">
+                      {received.map((row) => (
+                        <CategoryRow
+                          key={row.id}
+                          row={row}
+                          max={maxCategorySpent}
+                          search={{ month, owner }}
+                        />
+                      ))}
+                    </div>
+                  </>
                 )}
               </section>
 

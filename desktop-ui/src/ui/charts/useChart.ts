@@ -32,6 +32,8 @@ export interface UseChartOptions {
   optionKey: string;
   /** When true, bypasses update transitions (e.g. during live drag or keyboard step). */
   instant?: boolean;
+  /** Set to true by a handler to show only the change it causes at once. */
+  instantOnceRef?: React.RefObject<boolean>;
   /** Replace all series instead of merging by index. */
   notMerge?: boolean;
   /** Called after the chart renders or resizes so overlays can sync pixel positions. */
@@ -49,7 +51,15 @@ export interface UseChartResult {
  * draw-once tracking, and no-op skipping when data has not changed.
  */
 export function useChart(params: UseChartOptions): UseChartResult {
-  const { chartKey, option, optionKey, instant = false, notMerge = false, onLayout } = params;
+  const {
+    chartKey,
+    option,
+    optionKey,
+    instant = false,
+    instantOnceRef,
+    notMerge = false,
+    onLayout,
+  } = params;
   const reducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
@@ -127,7 +137,7 @@ export function useChart(params: UseChartOptions): UseChartResult {
     if (lastKeyRef.current === optionKey) return;
 
     const alreadyDrawn = hasPaintedRef.current || hasChartDrawn(chartKey);
-    const shouldAnimate = !reducedMotion && !instant;
+    const shouldAnimate = !reducedMotion && !instant && !instantOnceRef?.current;
     const optionWithMotion: EChartsCoreOption = {
       ...option,
       animation: shouldAnimate,
@@ -143,10 +153,11 @@ export function useChart(params: UseChartOptions): UseChartResult {
         : { replaceMerge: ['series'], lazyUpdate: false },
     );
 
+    if (instantOnceRef) instantOnceRef.current = false;
     lastKeyRef.current = optionKey;
     hasPaintedRef.current = true;
     emitLayout(chart);
-  }, [ready, option, optionKey, chartKey, instant, notMerge, reducedMotion]);
+  }, [ready, option, optionKey, chartKey, instant, instantOnceRef, notMerge, reducedMotion]);
 
   return { containerRef, chartRef, ready };
 }

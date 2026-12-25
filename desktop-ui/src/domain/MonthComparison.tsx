@@ -1,7 +1,7 @@
 import { formatAmountParts, useFormat } from '@/i18n/format';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import type { Month } from '@/lib/month';
+import type { Comparison } from './comparison';
 
 const texts = defineText({
   en: {
@@ -21,15 +21,6 @@ const texts = defineText({
     sameAtSamePoint: (month: string) => `כמו באותו שלב ב${month}`,
   },
 });
-
-export interface Comparison {
-  readonly kind: 'more' | 'less' | 'same';
-  /** Absolute difference in shekels. */
-  readonly delta: number;
-  readonly prevMonth: Month;
-  /** An unfinished month is compared with the same days of the month before. */
-  readonly samePoint: boolean;
-}
 
 /** "₪1,364 more than the same point in August", in the same words wherever spending is shown. */
 export function MonthComparison({ kind, delta, prevMonth, samePoint }: Comparison) {

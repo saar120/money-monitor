@@ -60,10 +60,7 @@ export function PaceLine({
 
   const prevMonthLabel = format.monthParts(prevMonth).month;
   const endValueText = endPoint
-    ? formatAmountParts(Math.abs(endPoint.value), 'ILS', {
-        sign: endPoint.value < 0 ? 'auto' : 'never',
-        decimals: 0,
-      }).text
+    ? formatAmountParts(endPoint.value, 'ILS', { sign: 'auto', decimals: 0 }).text
     : '';
   const startBudgetText =
     heroMode === 'left' && planned > 0

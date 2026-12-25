@@ -16,6 +16,7 @@ import { useText } from '@/i18n/text';
 import { calendarLayout } from '@/lib/calendar';
 import { cn } from '@/lib/cn';
 import { shiftMonth, type Month } from '@/lib/month';
+import { beginMonthTurn, playMonthTurn, type MonthTurn } from '@/ui/month-turn';
 import { ObjectCard } from '@/ui/ObjectCard';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import './board.css';
@@ -24,10 +25,6 @@ import { buildPaceGeometry } from './pace';
 import { PaceLine } from './PaceLine';
 import type { HomeBoardView } from './board-view';
 import { homeTexts } from './texts';
-
-const popEasing =
-  'linear(0, 0.0407, 0.1434, 0.282, 0.4354, 0.5875, 0.7269, 0.8466, 0.9432, 1.0159, 1.0662, 1.0967, 1.1109, 1.1124, 1.1048, 1.0913, 1.0748, 1.0573, 1.0405, 1.0255, 1.0129, 1.003, 0.9958, 0.991, 0.9883, 0.9873, 0.9875, 0.9887, 0.9904, 0.9923, 0.9942, 0.9961, 1)';
-const popDuration = 425;
 
 export interface MonthBoardHandle {
   prepareMonthTurn(instant: boolean): void;
@@ -38,7 +35,7 @@ export interface MonthBoardProps {
   state: HomeModelState;
   today: string;
   view: HomeBoardView;
-  onViewChange: (view: HomeBoardView, instant: boolean) => void;
+  onViewChange: (view: HomeBoardView) => void;
   selectedDay: number;
   onSelectDay: (day: number) => void;
   onOpenDay: (date: string) => void;
@@ -49,25 +46,6 @@ export interface MonthBoardProps {
   cardHeight: number;
   /** Explicit pixel width driven by the page layout (at most 1.55 * cardHeight). */
   cardWidth: number;
-}
-
-interface GhostSnapshot {
-  clone: HTMLElement;
-  x: number;
-  y: number;
-  fromTransform: string;
-  fromOpacity: string;
-}
-
-interface PendingTurn {
-  instant: boolean;
-  ghosts: GhostSnapshot[];
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 /**
@@ -97,7 +75,8 @@ export function MonthBoard({
 
   const cardRef = useRef<HTMLDivElement>(null);
   const ghostsRef = useRef<HTMLDivElement>(null);
-  const pendingTurnRef = useRef<PendingTurn | null>(null);
+  const pendingTurnRef = useRef<MonthTurn | null>(null);
+  const focusDayAfterTurnRef = useRef<number | null>(null);
   const prevMonthRef = useRef<Month>(state.month);
   const lastToggleKeyboardRef = useRef(false);
 
@@ -147,38 +126,9 @@ export function MonthBoard({
 
   const todayInMonth = today.slice(0, 7) === state.month ? Number(today.slice(8, 10)) : null;
 
-  function captureLiveMarks(): GhostSnapshot[] {
-    const card = cardRef.current;
-    if (!card) return [];
-    const items = card.querySelectorAll<HTMLElement>('[data-home-mark]');
-    const snapshots: GhostSnapshot[] = [];
-    for (const btn of items) {
-      const inner = btn.querySelector<HTMLElement>('[data-home-mark-inner]');
-      if (!inner) continue;
-      const computed = getComputedStyle(inner);
-      if (Number(computed.opacity) < 0.05) continue;
-      const x = Number(btn.dataset.x ?? '0');
-      const y = Number(btn.dataset.y ?? '0');
-      const clone = inner.cloneNode(true) as HTMLElement;
-      clone.removeAttribute('data-home-mark-inner');
-      snapshots.push({
-        clone,
-        x,
-        y,
-        fromTransform: computed.transform === 'none' ? 'none' : computed.transform,
-        fromOpacity: computed.opacity,
-      });
-    }
-    return snapshots;
-  }
-
   useImperativeHandle(ref, () => ({
     prepareMonthTurn(instant: boolean) {
-      const still = instant || prefersReducedMotion();
-      pendingTurnRef.current = {
-        instant: still,
-        ghosts: still ? [] : captureLiveMarks(),
-      };
+      pendingTurnRef.current = beginMonthTurn(cardRef.current, instant);
     },
   }));
 
@@ -188,103 +138,44 @@ export function MonthBoard({
     prevMonthRef.current = state.month;
     if (previous === state.month) return;
 
-    const pending = pendingTurnRef.current;
+    const turn = pendingTurnRef.current;
     pendingTurnRef.current = null;
-
-    const ghostHost = ghostsRef.current;
-    const card = cardRef.current;
-
-    // Always clear previous ghosts so rapid turns never leave stray marks behind.
-    if (ghostHost) {
-      for (const child of Array.from(ghostHost.children)) {
-        for (const anim of child.getAnimations({ subtree: true })) anim.cancel();
-      }
-      ghostHost.replaceChildren();
-    }
-
-    const still = (pending?.instant ?? false) || prefersReducedMotion();
-    if (still || !card) return;
-
-    const chronologicalDir = state.month > previous ? 1 : -1;
-    const visualDir = chronologicalDir * (direction === 'rtl' ? -1 : 1);
-
-    // 1. Outgoing marks fly 18px towards the old side, scale 0.7 and fade in 110ms.
-    if (ghostHost && pending?.ghosts.length) {
-      for (const snap of pending.ghosts) {
-        const wrapper = document.createElement('div');
-        wrapper.style.position = 'absolute';
-        wrapper.style.left = `${snap.x}px`;
-        wrapper.style.top = `${snap.y}px`;
-        wrapper.style.pointerEvents = 'none';
-        wrapper.appendChild(snap.clone);
-        ghostHost.appendChild(wrapper);
-
-        const anim = snap.clone.animate(
-          [
-            { transform: snap.fromTransform, opacity: snap.fromOpacity },
-            { transform: `translateX(${-18 * visualDir}px) scale(0.7)`, opacity: '0' },
-          ],
-          { duration: 110, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
-        );
-        void anim.finished.then(
-          () => wrapper.remove(),
-          () => wrapper.remove(),
-        );
-      }
-    }
-
-    // 2. Incoming marks pop in from the new side in date order (first at 20ms, all started by 120ms).
-    const incoming = Array.from(card.querySelectorAll<HTMLElement>('[data-home-mark-inner]'));
-    if (chronologicalDir < 0) incoming.reverse();
-    const step = Math.min(12, 100 / Math.max(1, incoming.length));
-    incoming.forEach((el, index) => {
-      const delay = 20 + index * step;
-      el.animate(
-        [
-          {
-            transform: `translateX(${22 * visualDir}px) scale(0.55) rotate(${8 * visualDir}deg)`,
-          },
-          { transform: 'none' },
-        ],
-        { duration: popDuration, easing: popEasing, delay, fill: 'backwards' },
-      );
-      el.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 90,
-        delay,
-        fill: 'backwards',
-      });
+    const side = playMonthTurn({
+      root: cardRef.current,
+      ghostHost: ghostsRef.current,
+      turn,
+      forward: state.month > previous,
+      direction,
     });
 
-    // 3. Plain day numbers fade from 0.3 to 1 over 140ms.
-    for (const num of card.querySelectorAll<HTMLElement>('[data-home-day-num]')) {
-      num.animate([{ opacity: 0.3 }, { opacity: 1 }], {
-        duration: 140,
-        easing: 'ease-out',
-      });
+    const focusDay = focusDayAfterTurnRef.current;
+    focusDayAfterTurnRef.current = null;
+    if (focusDay !== null) {
+      const day = Math.min(focusDay, state.daysTotal);
+      cardRef.current?.querySelector<HTMLElement>(`[data-cal-day="${day}"]`)?.focus();
     }
 
-    // 4. Pace SVG cross-fades cleanly if visible.
-    if (view === 'pace') {
-      card
-        .querySelector<HTMLElement>('[data-home-pace-layer]')
-        ?.animate([{ opacity: 0.25 }, { opacity: 1 }], {
-          duration: 160,
-          easing: 'ease-out',
-        });
-    }
-  }, [state.month, direction, view]);
+    if (side !== 0 && view === 'pace')
+      cardRef.current
+        ?.querySelector('[data-home-pace-layer]')
+        ?.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  }, [state.month, state.daysTotal, direction, view]);
 
   function handleSegmentedChange(next: HomeBoardView) {
     const instant = lastToggleKeyboardRef.current;
     lastToggleKeyboardRef.current = false;
     if (instant) {
       setCutTransitions(true);
-      requestAnimationFrame(() => setCutTransitions(false));
+      requestAnimationFrame(() => {
+        // The new places must be laid out without motion before motion is allowed again.
+        cardRef.current?.getBoundingClientRect();
+        setCutTransitions(false);
+      });
     } else {
       setCutTransitions(false);
     }
     if (next !== 'pace') onScrubDay(null);
-    onViewChange(next, instant);
+    onViewChange(next);
   }
 
   function focusCalendarDay(day: number) {
@@ -293,7 +184,15 @@ export function MonthBoard({
     cardRef.current?.querySelector<HTMLButtonElement>(`[data-cal-day="${day}"]`)?.focus();
   }
 
+  function turnFromKeyboard(day: number, by: -1 | 1) {
+    pendingTurnRef.current = { instant: true, ghosts: [] };
+    focusDayAfterTurnRef.current = day;
+    onMonthChange(shiftMonth(state.month, by), true);
+  }
+
   function handleCalendarKeyDown(day: number, event: KeyboardEvent<HTMLButtonElement>) {
+    // On the line the calendar is hidden, and its slider takes the arrow keys.
+    if (view !== 'calendar') return;
     const stepRight = direction === 'rtl' ? -1 : 1;
     let delta: number | null = null;
     if (event.key === 'ArrowRight') delta = stepRight;
@@ -312,13 +211,11 @@ export function MonthBoard({
       return;
     } else if (event.key === 'PageUp') {
       event.preventDefault();
-      pendingTurnRef.current = { instant: true, ghosts: [] };
-      onMonthChange(shiftMonth(state.month, -1), true);
+      turnFromKeyboard(day, -1);
       return;
     } else if (event.key === 'PageDown') {
       event.preventDefault();
-      pendingTurnRef.current = { instant: true, ghosts: [] };
-      onMonthChange(shiftMonth(state.month, 1), true);
+      turnFromKeyboard(day, 1);
       return;
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -455,7 +352,7 @@ export function MonthBoard({
           {/* Calendar selection highlight + plain day numbers */}
           <div
             className="home-board-fade home-board-cal-only absolute inset-0"
-            aria-hidden={view === 'pace' ? true : undefined}
+            inert={view === 'pace'}
           >
             {selectedCell && (
               <div
@@ -477,7 +374,7 @@ export function MonthBoard({
                   <span
                     key={`out-${cell.date}`}
                     aria-hidden="true"
-                    data-home-day-num=""
+                    data-turn-number=""
                     className="pointer-events-none absolute grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center text-[15px] font-medium tabular-nums text-faint opacity-45"
                     style={{ left: cell.x, top: cell.y }}
                   >
@@ -513,7 +410,7 @@ export function MonthBoard({
                   style={{ left: cell.x, top: cell.y }}
                 >
                   <span
-                    data-home-day-num=""
+                    data-turn-number=""
                     className={cn(
                       isToday &&
                         'grid size-8 place-items-center rounded-full bg-ink font-semibold text-on-ink',
@@ -618,7 +515,7 @@ export function MonthBoard({
                 onKeyDown={(event) => handleCalendarKeyDown(mark.day, event)}
                 className="home-mark-btn"
               >
-                <span data-home-mark-inner="" className="home-mark-inner">
+                <span data-turn-mark="" className="home-mark-inner">
                   <MerchantMark
                     description={mark.description}
                     category={mark.category}

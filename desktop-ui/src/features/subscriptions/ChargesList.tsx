@@ -13,12 +13,7 @@ import { Name } from '@/ui/Name';
 import { paymentKey } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
+import { prefersReducedMotion } from '@/lib/motion';
 
 interface ChargesListProps {
   charges: readonly CalendarEntry<RecurringPayment>[];

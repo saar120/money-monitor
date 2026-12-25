@@ -64,6 +64,7 @@ function makeBudget(
         .filter(
           (tx) =>
             !tx.ignored &&
+            tx.chargedCurrency === 'ILS' &&
             tx.chargedAmount < 0 &&
             tx.category !== null &&
             categoryNames.includes(tx.category),
@@ -147,7 +148,7 @@ describe('Home PaceLine equals Hero to the agora', () => {
         category: 'dining',
         description: 'Cafe',
       }),
-      // Foreign currency charge in a budgeted category (counted as ABS(chargedAmount) by budgets API)
+      // Dollars are never added to a shekel budget
       makeTx({
         reportingDate: '2026-12-08',
         chargedAmount: -42.19,
@@ -196,10 +197,10 @@ describe('Home PaceLine equals Hero to the agora', () => {
     const state = computeHomeState(baseInput({ transactions, budgets }));
 
     expect(state.heroMode).toBe('left');
-    // Food spent = 148.55 + 180.33 + 42.19 + 412.60 = 783.67 -> left 1216.33
+    // Food spent = 148.55 + 180.33 + 412.60 = 741.48 -> left 1258.52
     // Dining Out spent = 148.55 + 180.33 = 328.88 -> left -128.88 (over limit!)
-    // Total left = 1216.33 + (-128.88) = 1087.45
-    expect(state.budgetsLeft.left).toBe(1087.45);
+    // Total left = 1258.52 + (-128.88) = 1129.64
+    expect(state.budgetsLeft.left).toBe(1129.64);
     const lastPacePoint = state.paceSeries[state.paceSeries.length - 1]!;
     expect(lastPacePoint.day).toBe(17);
     expect(lastPacePoint.value).toBe(state.budgetsLeft.left);

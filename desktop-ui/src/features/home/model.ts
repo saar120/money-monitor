@@ -6,9 +6,11 @@ import type { CashflowDetailData, DaySummaryItem } from '@/api/summary';
 import type { Transaction } from '@/api/transactions';
 import { monthlyBudgetsLeft, type MonthlyBudgetsLeft } from '@/domain/budget-left';
 import { categoryColor } from '@/domain/colors';
-import type { Comparison } from '@/domain/MonthComparison';
+import { compareSpending, type Comparison } from '@/domain/comparison';
 import { daysInMonth, shiftMonth, type Month } from '@/lib/month';
 import { ownerKey, type OwnerKey } from '@/lib/owner';
+import { round2 } from '@/lib/round';
+import { isShekel } from '@shared/currency';
 import { daysElapsedSince } from '@shared/dates';
 import { flowOf, spendingParts } from '@shared/spending';
 import { calendarHeadline, chargesInMonth, isLate } from '@shared/subscription-calendar';
@@ -126,11 +128,6 @@ export interface AttentionItem {
   readonly target: 'budgets' | 'accounts';
 }
 
-function round2(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
 export function markBaseSize(amount: number): number {
   const positive = Math.max(1, Math.abs(amount));
   return Math.round(Math.max(26, Math.min(46, 10 + Math.log10(positive) * 10)));
@@ -154,8 +151,7 @@ function buildCategoryLookup(categories: readonly Category[]): Map<string, Categ
 /**
  * Computes budget progress as of `day` from active monthly budgets and the month's transactions.
  * Mirrors `src/services/budgets.ts`: every non-ignored negative transaction whose category belongs
- * to a budget counts toward that budget (so overlapping budgets count the charge once per budget,
- * and foreign charges use `ABS(chargedAmount)` just like the SQL query).
+ * to a budget counts toward that budget, so overlapping budgets count the charge once per budget.
  */
 export function computeBudgetLeftByDay(
   budgets: readonly BudgetProgress[],
@@ -201,7 +197,8 @@ export function computeBudgetLeftByDay(
   );
 
   for (const tx of monthTransactions) {
-    if (tx.ignored || tx.chargedAmount >= 0 || !tx.category) continue;
+    if (tx.ignored || tx.chargedAmount >= 0 || !tx.category || !isShekel(tx.chargedCurrency))
+      continue;
     const txDay = dayOfIso(tx.reportingDate);
     if (txDay < 1 || txDay > daysCount) continue;
     const matching = budgetsByCategory.get(tx.category);
@@ -295,7 +292,8 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   for (const tx of counted) {
     if (tx.chargedAmount >= 0) continue;
     const txDay = dayOfIso(tx.reportingDate);
-    dailyExpense[txDay] = (dailyExpense[txDay] ?? 0) + Math.abs(tx.chargedAmount);
+    if (isShekel(tx.chargedCurrency))
+      dailyExpense[txDay] = (dailyExpense[txDay] ?? 0) + Math.abs(tx.chargedAmount);
     let list = expensesByDay.get(txDay);
     if (!list) {
       list = [];
@@ -337,19 +335,10 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   }
   prevSpentCompare = round2(prevSpentCompare);
 
-  let comparison: Comparison | null = null;
-  // A month without any data is not a month without spending.
-  if (monthKind !== 'future' && hasPrevSpending) {
-    const diff = round2(spent - prevSpentCompare);
-    const samePoint = monthKind === 'current' || !isLiveDay;
-    if (Math.abs(diff) < 1) {
-      comparison = { kind: 'same', delta: 0, prevMonth, samePoint };
-    } else if (diff < 0) {
-      comparison = { kind: 'less', delta: round2(Math.abs(diff)), prevMonth, samePoint };
-    } else {
-      comparison = { kind: 'more', delta: diff, prevMonth, samePoint };
-    }
-  }
+  const comparison =
+    monthKind === 'future'
+      ? null
+      : compareSpending(spent, prevSpentCompare, prevMonth, monthKind === 'current' || !isLiveDay);
 
   // What the month still expects, late charges first. A later month has nothing else.
   const theirs = data.recurring.filter(
@@ -535,7 +524,7 @@ export function buildDayFeed(
       .sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
 
   const sumIls = (txs: readonly Transaction[]): number | null => {
-    const ils = txs.filter((tx) => tx.chargedCurrency === 'ILS' && !tx.ignored);
+    const ils = txs.filter((tx) => isShekel(tx.chargedCurrency) && !tx.ignored);
     if (ils.length === 0) return null;
     return round2(ils.reduce((sum, tx) => sum + tx.chargedAmount, 0));
   };

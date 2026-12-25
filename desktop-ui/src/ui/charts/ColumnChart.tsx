@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from 'echarts/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { categorySolid, categoryTile, useChartTheme, withAlpha } from './chart-theme';
 import { ScrubOverlay, type ScrubPoint } from './ScrubOverlay';
@@ -56,7 +56,7 @@ export function ColumnChart(props: ColumnChartProps) {
 
   const theme = useChartTheme();
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const [instantAction, setInstantAction] = useState(false);
+  const instantOnceRef = useRef(false);
   const [xs, setXs] = useState<readonly number[]>([]);
 
   const gridTop = showValues ? GRID_TOP_WITH_VALUES : GRID_TOP_PLAIN;
@@ -170,7 +170,7 @@ export function ColumnChart(props: ColumnChartProps) {
     chartKey,
     option,
     optionKey,
-    instant: instantAction,
+    instantOnceRef,
     onLayout: syncLayout,
   });
 
@@ -180,8 +180,8 @@ export function ColumnChart(props: ColumnChartProps) {
     onScrub?.(next);
   }
 
-  function handleSelect(index: number, viaKeyboard: boolean) {
-    setInstantAction(viaKeyboard);
+  function handleSelect(index: number, instant: boolean) {
+    instantOnceRef.current = instant;
     onSelect?.(index);
   }
 

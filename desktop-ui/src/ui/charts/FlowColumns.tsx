@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from 'echarts/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { tone } from '@shared/design/tone';
 import { categorySolid, useChartTheme, withAlpha } from './chart-theme';
@@ -54,7 +54,7 @@ export function FlowColumns(props: FlowColumnsProps) {
 
   const theme = useChartTheme();
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const [instantAction, setInstantAction] = useState(false);
+  const instantOnceRef = useRef(false);
   const [layout, setLayout] = useState<{ xs: readonly number[]; zeroY: number | null }>({
     xs: [],
     zeroY: null,
@@ -190,7 +190,7 @@ export function FlowColumns(props: FlowColumnsProps) {
     chartKey,
     option,
     optionKey,
-    instant: instantAction,
+    instantOnceRef,
     onLayout: syncLayout,
   });
 
@@ -200,8 +200,8 @@ export function FlowColumns(props: FlowColumnsProps) {
     onScrub?.(next);
   }
 
-  function handleSelect(index: number, viaKeyboard: boolean) {
-    setInstantAction(viaKeyboard);
+  function handleSelect(index: number, instant: boolean) {
+    instantOnceRef.current = instant;
     onSelect?.(index);
   }
 

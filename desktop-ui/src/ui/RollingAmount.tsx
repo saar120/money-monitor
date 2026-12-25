@@ -9,6 +9,7 @@ import {
   type AmountSize,
   type AmountTone,
 } from './amount-style';
+import { prefersReducedMotion } from '@/lib/motion';
 
 /** Damped spring `settle` (stiffness 380, damping 36) expressed as a CSS `linear()` easing. */
 const settleEasing =
@@ -68,12 +69,6 @@ function buildSlots(
   return { slots, text: parts.text };
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 export interface RollingAmountProps {
   value: number;
   currency?: string;
@@ -110,9 +105,10 @@ function slideToPlaces(root: HTMLElement, previous: Places | null, cut: boolean)
   const edge =
     getComputedStyle(root.parentElement ?? root).direction === 'rtl' ? box.right : box.left;
 
+  const places = nodes.map((node) => node.getBoundingClientRect().left);
   const x = new Map<string, number>();
   nodes.forEach((node, index) => {
-    const left = node.getBoundingClientRect().left;
+    const left = places[index]!;
     const key = node.dataset.slot!;
     x.set(key, left - edge);
     const from = previous?.x.get(key);

@@ -1,6 +1,11 @@
 import { useLanguage, type Language } from './language';
 
-const symbols: Partial<Record<string, string>> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
+export const currencySymbols: Partial<Record<string, string>> = {
+  ILS: '₪',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+};
 const locales: Record<Language, string> = { en: 'en-US', he: 'he-IL' };
 const numberFormatters = new Map<number, Intl.NumberFormat>();
 
@@ -60,7 +65,7 @@ export function formatAmountParts(
   const whole = dotIndex === -1 || Boolean(options?.compact);
   const integer = whole ? formatted : formatted.slice(0, dotIndex);
   const decimals = whole ? '' : formatted.slice(dotIndex);
-  const knownSymbol = symbols[currency];
+  const knownSymbol = currencySymbols[currency];
   const symbol = knownSymbol ?? '';
   const suffix = knownSymbol ? '' : ` ${currency}`;
   return {

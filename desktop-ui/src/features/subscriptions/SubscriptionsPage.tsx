@@ -305,6 +305,7 @@ function SubscriptionsContent() {
               <div className="min-w-0">
                 {activeDetailPayment && openDetail?.surface === 'rail' ? (
                   <SubscriptionDetails
+                    today={data.asOfDate}
                     payment={activeDetailPayment}
                     mode="rail"
                     onClose={() => setOpenDetail(null)}
@@ -375,6 +376,7 @@ function SubscriptionsContent() {
       >
         {activeDetailPayment && (
           <SubscriptionDetails
+            today={data.asOfDate}
             payment={activeDetailPayment}
             mode="drawer"
             onClose={() => setOpenDetail(null)}

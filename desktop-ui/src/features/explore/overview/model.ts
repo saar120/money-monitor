@@ -1,9 +1,10 @@
 import type { Category } from '@/api/categories';
 import type { CashflowDetailData, MonthSummaryItem } from '@/api/summary';
 import { categoryColor } from '@/domain/colors';
-import type { Comparison } from '@/domain/MonthComparison';
+import { compareSpending, type Comparison } from '@/domain/comparison';
 import { uncategorized } from '@/lib/category';
 import { monthPeriods, type Month } from '@/lib/month';
+import { round2 } from '@/lib/round';
 import { spendingParts } from '@shared/spending';
 
 export interface ExploreCategoryRow {
@@ -47,11 +48,6 @@ export interface ExploreOverviewModel {
   readonly pageLight: { readonly first: string; readonly second?: string } | undefined;
 }
 
-function round2(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
 const emptyFlow: CashflowDetailData = {
   income: [],
   expenses: [],
@@ -78,15 +74,7 @@ export function computeExploreOverview(input: ExploreModelInput): ExploreOvervie
 
   const { spent, categories: parts, refunded } = spendingParts(input.flow ?? emptyFlow);
   const previous = spendingParts(input.prevFlow ?? emptyFlow);
-  // A month without any data is not a month without spending.
-  const canCompare = !isFuture && (previous.spent > 0 || previous.income > 0);
-
-  let comparison: Comparison | null = null;
-  if (canCompare) {
-    const diff = round2(spent - previous.spent);
-    const kind = Math.abs(diff) < 1 ? 'same' : diff < 0 ? 'less' : 'more';
-    comparison = { kind, delta: kind === 'same' ? 0 : Math.abs(diff), prevMonth, samePoint };
-  }
+  const comparison = isFuture ? null : compareSpending(spent, previous.spent, prevMonth, samePoint);
 
   const labelFor = (id: string) =>
     id === uncategorized ? input.uncategorizedLabel : (categoryLookup.get(id)?.label ?? id);
@@ -95,7 +83,7 @@ export function computeExploreOverview(input: ExploreModelInput): ExploreOvervie
     spent > 0 ? Math.round((Math.max(0, amount) / spent) * 100) : 0;
 
   const spentByCategory = (source: typeof parts) =>
-    new Map(source.map(({ category, amount }) => [category, Math.max(0, amount)]));
+    new Map(source.map(({ category, amount }) => [category, amount]));
   const now = spentByCategory(parts);
   const then = spentByCategory(previous.categories);
   const changeOf = (id: string) => round2((now.get(id) ?? 0) - (then.get(id) ?? 0));
@@ -107,13 +95,13 @@ export function computeExploreOverview(input: ExploreModelInput): ExploreOvervie
       color: colorFor(category),
       amount,
       share: shareOf(amount),
-      change: canCompare ? changeOf(category) : null,
+      change: comparison ? changeOf(category) : null,
     }))
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 
   // The biggest change of any category, also of one without spending this month.
   let largestChange: ExploreLargestChange | null = null;
-  if (canCompare)
+  if (comparison)
     for (const id of new Set([...now.keys(), ...then.keys()])) {
       const change = changeOf(id);
       if (Math.abs(change) < 1) continue;

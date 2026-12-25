@@ -1,5 +1,6 @@
 import type { BudgetProgress } from '@/api/budgets';
 import { daysInMonth, type Month } from '@/lib/month';
+import { round2 } from '@/lib/round';
 
 export interface MonthlyBudgetsLeft {
   /** Active monthly budgets only; yearly budgets never count. */
@@ -21,11 +22,6 @@ export interface MonthlyBudgetsLeft {
   readonly perDay: number | null;
   /** ISO date of the last day of `month`, e.g. `2026-12-31`. */
   readonly lastDate: string;
-}
-
-function round2(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 /**

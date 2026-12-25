@@ -10,7 +10,7 @@ import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
 import { HomePage, HomePending } from '@/features/home/HomePage';
 import { homeReviewQueueQuery, monthTransactionsQuery } from '@/features/home/queries';
-import { monthPeriods, thisMonth } from '@/lib/month';
+import { monthPeriods, monthRange, thisMonth } from '@/lib/month';
 import { ownerFilters } from '@/lib/owner';
 import { monthAndOwner } from '@/lib/search-params';
 
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/')({
   }),
   loader: async ({ deps }) => {
     const today = todayInIsrael();
-    const { current: range, previous: prevRange } = monthPeriods(deps.month, today);
+    const { current: range, prevMonth } = monthPeriods(deps.month, today);
     const whose = ownerFilters(deps.owner);
 
     await Promise.all([
@@ -38,8 +38,7 @@ export const Route = createFileRoute('/')({
           ...whose,
         }),
         summaryQueries.byGroup('day', {
-          startDate: prevRange.startDate,
-          endDate: prevRange.endDate,
+          ...monthRange(prevMonth),
           expensesOnly: true,
           ...whose,
         }),

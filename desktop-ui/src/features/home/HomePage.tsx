@@ -91,7 +91,7 @@ export function HomePage() {
     };
   }, []);
 
-  const { current: range, previous: prevRange, prevMonth } = monthPeriods(month, today);
+  const { current: range, prevMonth } = monthPeriods(month, today);
   const whose = ownerFilters(scope);
 
   // Core queries: each degrades independently so one failure never blanks the rest.
@@ -107,8 +107,7 @@ export function HomePage() {
   );
   const prevDailyQuery = useQuery(
     summaryQueries.byGroup('day', {
-      startDate: prevRange.startDate,
-      endDate: prevRange.endDate,
+      ...monthRange(prevMonth),
       expensesOnly: true,
       ...whose,
     }),
@@ -122,7 +121,8 @@ export function HomePage() {
   );
   const prevMonthTxQuery = useQuery({
     ...monthTransactionsQuery(monthRange(prevMonth)),
-    enabled: scope === null,
+    // Only the budget line of a running month is drawn against them.
+    enabled: scope === null && month >= thisMonth(),
   });
   const recurringQuery = useQuery(recurringQueries.list());
   const reviewCountQuery = useQuery(transactionQueries.reviewCount());

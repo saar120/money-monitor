@@ -21,18 +21,12 @@ export interface ScrubOverlayProps {
   activeIndex: number | null;
   /** Called immediately when the scrubbed index changes (0ms, no easing). */
   onScrubChange: (index: number | null) => void;
-  /** Called when the user clicks, drags through (if `dragSelect`), or presses Enter/Space. */
-  onSelect?: (index: number, viaKeyboard: boolean) => void;
+  /** A click, a drag (with `dragSelect`), Enter or Space. `instant` for keys and while dragging. */
+  onSelect?: (index: number, instant: boolean) => void;
   /** When true, dragging pointer across columns fires `onSelect` as each column is entered. */
   dragSelect?: boolean;
   /** Show the circular dot at `(x, y)` on line/step charts. */
   showDot?: boolean;
-  /** Hide the hairline (e.g. while a stretch band is being dragged). */
-  hideIndicator?: boolean;
-  /** Optional Shift+Arrow handler (used by AreaChart to start a stretch from the keyboard). */
-  onShiftArrow?: (direction: -1 | 1) => void;
-  /** Optional Escape handler when activeIndex is null (e.g. clearing an active stretch). */
-  onEscape?: () => void;
   className?: string;
 }
 
@@ -51,9 +45,6 @@ export function ScrubOverlay(props: ScrubOverlayProps) {
     onSelect,
     dragSelect = false,
     showDot = false,
-    hideIndicator = false,
-    onShiftArrow,
-    onEscape,
     className,
   } = props;
 
@@ -86,11 +77,9 @@ export function ScrubOverlay(props: ScrubOverlayProps) {
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const index = indexFromClientX(event.clientX);
-    if (index === null) return;
-    if (index !== activeIndex) onScrubChange(index);
-    if (draggingRef.current && dragSelect && onSelect) {
-      onSelect(index, false);
-    }
+    if (index === null || index === activeIndex) return;
+    onScrubChange(index);
+    if (draggingRef.current && dragSelect) onSelect?.(index, true);
   }
 
   function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -117,15 +106,6 @@ export function ScrubOverlay(props: ScrubOverlayProps) {
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (
-      event.shiftKey &&
-      onShiftArrow &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-    ) {
-      event.preventDefault();
-      onShiftArrow(event.key === 'ArrowLeft' ? -1 : 1);
-      return;
-    }
     if ((event.key === 'Enter' || event.key === ' ') && onSelect && activeIndex !== null) {
       event.preventDefault();
       onSelect(activeIndex, true);
@@ -134,11 +114,7 @@ export function ScrubOverlay(props: ScrubOverlayProps) {
     const next = stepScrubIndex(activeIndex, event.key, points.length);
     if (next === undefined) return;
     event.preventDefault();
-    if (next === null && activeIndex === null) {
-      onEscape?.();
-      return;
-    }
-    onScrubChange(next);
+    if (next !== activeIndex) onScrubChange(next);
   }
 
   const activePoint = activeIndex !== null ? points[activeIndex] : undefined;
@@ -181,7 +157,7 @@ export function ScrubOverlay(props: ScrubOverlayProps) {
         className,
       )}
     >
-      {!hideIndicator && activePoint && lineHeight > 0 && (
+      {activePoint && lineHeight > 0 && (
         <>
           <div
             aria-hidden

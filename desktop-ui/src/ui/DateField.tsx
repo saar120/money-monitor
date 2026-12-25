@@ -229,40 +229,45 @@ export function DateField({
               aria-label={format.month(viewMonth)}
               className="grid grid-cols-7 gap-0.5"
             >
-              {cells.map((cell) => {
-                const selected = cell.iso === value;
-                const isToday = cell.iso === today;
-                const dayDisabled = isDateDisabled(cell.iso, min, max);
-                return (
-                  <button
-                    key={cell.iso}
-                    type="button"
-                    data-date={cell.iso}
-                    disabled={dayDisabled}
-                    aria-pressed={selected}
-                    aria-current={isToday ? 'date' : undefined}
-                    onClick={() => pickDate(cell.iso)}
-                    onKeyDown={(event) => handleDayKeyDown(event, cell.iso)}
-                    className={cn(
-                      'relative grid size-8 place-items-center rounded-small text-body tabular-nums press-scale focus-ring',
-                      selected
-                        ? 'bg-ink font-[550] text-on-ink'
-                        : cell.inMonth
-                          ? 'text-ink hover:bg-fill'
-                          : 'text-ghost hover:bg-hover',
-                      dayDisabled && 'opacity-35',
-                    )}
-                  >
-                    {cell.day}
-                    {isToday && !selected && (
-                      <span
-                        aria-hidden
-                        className="absolute bottom-1 size-1 rounded-full bg-accent"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+              {Array.from({ length: cells.length / 7 }, (_, week) => (
+                <div key={week} role="row" className="contents">
+                  {cells.slice(week * 7, week * 7 + 7).map((cell) => {
+                    const selected = cell.iso === value;
+                    const isToday = cell.iso === today;
+                    const dayDisabled = isDateDisabled(cell.iso, min, max);
+                    return (
+                      <div key={cell.iso} role="gridcell" aria-selected={selected}>
+                        <button
+                          type="button"
+                          data-date={cell.iso}
+                          disabled={dayDisabled}
+                          aria-pressed={selected}
+                          aria-current={isToday ? 'date' : undefined}
+                          onClick={() => pickDate(cell.iso)}
+                          onKeyDown={(event) => handleDayKeyDown(event, cell.iso)}
+                          className={cn(
+                            'relative grid size-8 place-items-center rounded-small text-body tabular-nums press-scale focus-ring',
+                            selected
+                              ? 'bg-ink font-[550] text-on-ink'
+                              : cell.inMonth
+                                ? 'text-ink hover:bg-fill'
+                                : 'text-ghost hover:bg-hover',
+                            dayDisabled && 'opacity-35',
+                          )}
+                        >
+                          {cell.day}
+                          {isToday && !selected && (
+                            <span
+                              aria-hidden
+                              className="absolute bottom-1 size-1 rounded-full bg-accent"
+                            />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
 
             <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2">

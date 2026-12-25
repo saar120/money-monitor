@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { layoutMosaic } from '@/lib/squarify';
 import { textWidth } from '@/lib/text-width';
 import { Amount } from './Amount';
+import { prefersReducedMotion } from '@/lib/motion';
 
 const texts = defineText({
   en: { other: 'Other', label: 'Spending by category' },
@@ -49,12 +50,6 @@ interface StoredRect {
   y: number;
   width: number;
   height: number;
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 /**

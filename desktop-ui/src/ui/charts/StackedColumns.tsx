@@ -1,5 +1,5 @@
 import type { ECharts, EChartsCoreOption } from 'echarts/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { categorySolid, useChartTheme, withAlpha } from './chart-theme';
 import { ScrubOverlay, type ScrubPoint } from './ScrubOverlay';
@@ -64,7 +64,7 @@ export function StackedColumns(props: StackedColumnsProps) {
 
   const theme = useChartTheme();
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const [instantAction, setInstantAction] = useState(false);
+  const instantOnceRef = useRef(false);
   const [xs, setXs] = useState<readonly number[]>([]);
   const [surfaceColor, setSurfaceColor] = useState(theme.canvas);
 
@@ -205,7 +205,7 @@ export function StackedColumns(props: StackedColumnsProps) {
     chartKey,
     option,
     optionKey,
-    instant: instantAction,
+    instantOnceRef,
     onLayout: syncLayout,
   });
 
@@ -215,14 +215,9 @@ export function StackedColumns(props: StackedColumnsProps) {
     onScrub?.(next);
   }
 
-  function handleSelect(index: number, viaKeyboard: boolean) {
-    // Dragging through columns and keyboard stepping both update immediately.
-    setInstantAction(true);
+  function handleSelect(index: number, instant: boolean) {
+    instantOnceRef.current = instant;
     onSelect?.(index);
-    if (!viaKeyboard) {
-      // Allow subsequent non-drag prop changes to animate smoothly.
-      setInstantAction(false);
-    }
   }
 
   const scrubPoints: ScrubPoint[] = labels.map((text, index) => {

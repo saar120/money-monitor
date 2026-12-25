@@ -491,8 +491,8 @@ export function AreaChart(props: AreaChartProps) {
           aria-orientation="horizontal"
           aria-valuemin={0}
           aria-valuemax={Math.max(0, data.length - 1)}
-          aria-valuenow={scrubIndex ?? undefined}
-          aria-valuetext={activePoint ? pointValueText(activePoint, formatValue) : undefined}
+          aria-valuenow={scrubIndex ?? data.length - 1}
+          aria-valuetext={pointValueText(activePoint ?? data.at(-1)!, formatValue)}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
