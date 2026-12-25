@@ -1,31 +1,44 @@
 import { StickyNote } from 'lucide-react';
 import { memo } from 'react';
-import { editTransaction, type Transaction } from '@/api/transactions';
-import { useCategoryOptions, uncategorized } from '@/domain/categories';
+import type { Transaction } from '@/api/transactions';
 import { MerchantMark } from '@/domain/MerchantMark';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
-import { Select } from '@/ui/Select';
+import { SelectButton } from '@/ui/Select';
 import { activityTexts } from './texts';
 
 interface TransactionRowProps {
   transaction: Transaction;
+  categoryLabel: string;
   showYear: boolean;
   open: boolean;
   selected: boolean;
+  categoryOpen: boolean;
+  categoryListId: string;
   onToggle: (id: number) => void;
   onOpen: (id: number) => void;
+  onOpenCategory: (id: number, anchor: HTMLButtonElement) => void;
 }
 
 export const TransactionRow = memo(function TransactionRow(props: TransactionRowProps) {
-  const { transaction, showYear, open, selected, onToggle, onOpen } = props;
+  const {
+    transaction,
+    categoryLabel,
+    showYear,
+    open,
+    selected,
+    categoryOpen,
+    categoryListId,
+    onToggle,
+    onOpen,
+    onOpenCategory,
+  } = props;
   const text = useText(activityTexts);
   const format = useFormat();
-  const categories = useCategoryOptions();
   const name = merchantName(transaction.description);
-  const { id, note, category, chargedAmount: amount } = transaction;
+  const { id, note, chargedAmount: amount } = transaction;
 
   return (
     <li
@@ -63,13 +76,12 @@ export const TransactionRow = memo(function TransactionRow(props: TransactionRow
         )}
         {note && <StickyNote size={13} aria-label={text.hasNote} className="shrink-0 text-muted" />}
       </button>
-      <Select
+      <SelectButton
         label={text.categoryOf(name)}
-        value={category ?? uncategorized}
-        options={categories}
-        onChange={(next) =>
-          editTransaction(transaction, { category: next === uncategorized ? null : next })
-        }
+        valueLabel={categoryLabel}
+        open={categoryOpen}
+        listId={categoryListId}
+        onOpen={(anchor) => onOpenCategory(id, anchor)}
         className="w-40 border-transparent"
       />
       <span

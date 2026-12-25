@@ -1,13 +1,17 @@
 import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useId, useState } from 'react';
 import {
+  editTransaction,
   transactionQueries,
   useTransactionEdits,
   withEdit,
   type TransactionFilters,
 } from '@/api/transactions';
+import { uncategorized, useCategoryOptions } from '@/domain/categories';
 import { useText } from '@/i18n/text';
 import { Button } from '@/ui/Button';
+import { SelectMenu } from '@/ui/Select';
 import { FailedEdits } from './FailedEdits';
 import { noFilters, type ActivitySearch } from './search';
 import { SelectionBar } from './SelectionBar';
@@ -29,17 +33,33 @@ export function Ledger({ filters, search, selection, onSelect, onFind, onOpen }:
   const text = useText(activityTexts);
   const list = useSuspenseInfiniteQuery(transactionQueries.list(filters));
   const edits = useTransactionEdits();
+  const categories = useCategoryOptions();
+  const categoryLabels = new Map(categories.map(({ value, label }) => [value, label]));
+  const categoryMenuId = useId();
+  const [categoryMenu, setCategoryMenu] = useState<{
+    id: number;
+    anchor: HTMLButtonElement;
+    open: boolean;
+  } | null>(null);
   const { pages } = list.data;
   // The newest page knows the current totals: they cover every match, not only its own rows.
   const { totals, pagination, contextToken } = pages.at(-1)!;
   const transactions = pages.flatMap((page) => page.transactions);
   const selected = transactions.filter(({ id }) => selection.has(id));
   const showYear = Boolean(search.search || search.startDate || search.endDate);
+  const categoryRow = categoryMenu
+    ? transactions.find(({ id }) => id === categoryMenu.id)
+    : undefined;
+  const activeTransaction = categoryRow ? withEdit(categoryRow, edits) : undefined;
 
   function toggle(id: number) {
     const next = new Set(selection);
     if (!next.delete(id)) next.add(id);
     onSelect(next);
+  }
+
+  function openCategory(id: number, anchor: HTMLButtonElement) {
+    setCategoryMenu({ id, anchor, open: true });
   }
 
   if (transactions.length === 0)
@@ -79,18 +99,40 @@ export function Ledger({ filters, search, selection, onSelect, onFind, onOpen }:
         )}
       </div>
       <ul>
-        {transactions.map((transaction) => (
-          <TransactionRow
-            key={transaction.id}
-            transaction={withEdit(transaction, edits)}
-            showYear={showYear}
-            open={transaction.id === search.transactionId}
-            selected={selection.has(transaction.id)}
-            onToggle={toggle}
-            onOpen={onOpen}
-          />
-        ))}
+        {transactions.map((transaction) => {
+          const current = withEdit(transaction, edits);
+          const category = current.category ?? uncategorized;
+          return (
+            <TransactionRow
+              key={transaction.id}
+              transaction={current}
+              categoryLabel={categoryLabels.get(category) ?? category}
+              showYear={showYear}
+              open={transaction.id === search.transactionId}
+              selected={selection.has(transaction.id)}
+              categoryOpen={Boolean(categoryMenu?.open && categoryMenu.id === transaction.id)}
+              categoryListId={`${categoryMenuId}-list`}
+              onToggle={toggle}
+              onOpen={onOpen}
+              onOpenCategory={openCategory}
+            />
+          );
+        })}
       </ul>
+      <SelectMenu
+        id={categoryMenuId}
+        open={Boolean(categoryMenu?.open && activeTransaction)}
+        anchor={categoryMenu?.anchor ?? null}
+        value={activeTransaction ? (activeTransaction.category ?? uncategorized) : null}
+        options={categories}
+        onChange={(next) => {
+          if (activeTransaction)
+            editTransaction(activeTransaction, {
+              category: next === uncategorized ? null : next,
+            });
+        }}
+        onClose={() => setCategoryMenu((current) => (current ? { ...current, open: false } : null))}
+      />
       <footer className="flex items-center gap-4 px-6 py-4 text-muted">
         <span>{text.count(transactions.length, pagination.total)}</span>
         {list.hasNextPage && (
