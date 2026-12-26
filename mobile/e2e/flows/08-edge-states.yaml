@@ -7,10 +7,13 @@ name: Empty and mixed-currency fixtures stay truthful
       MM_FIXTURE_SCENARIO: light-data
 - tapOn:
     id: tab-home
-- scrollUntilVisible:
-    element:
-      id: home-calm-state
-    direction: DOWN
+# A calm header has Settings and neither kind of attention button.
+- assertVisible:
+    id: open-settings
+- assertVisible:
+    id: home-hero-figure
+- assertNotVisible:
+    id: home-attention
 - assertNotVisible:
     id: start-review
 - launchApp:

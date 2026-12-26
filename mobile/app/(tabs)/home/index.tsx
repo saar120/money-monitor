@@ -877,7 +877,7 @@ export default function HomeScreen() {
                 href={activityHref('debit')}
                 testID="home-expenses"
                 accessibilityRole="button"
-                accessibilityLabel={`${t('spent')}, ${formatFigureParts(model.spent, home.currencyCode, { decimals: 0 }).text}`}
+                accessibilityLabel={`${t('spent')}, ${formatFigureParts(model.spent, home.currencyCode, { decimals: 0 }).text}${shortComparisonText ? ', ' + shortComparisonText : ''}`}
                 style={({ pressed }) => [
                   styles.summaryCell,
                   largeText && styles.summaryCellWide,

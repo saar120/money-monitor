@@ -23,7 +23,7 @@ name: Home shows the month as a calendar and as a pace, and leads to what is beh
       id: home-expenses
     direction: DOWN
 - assertVisible: 'Income, ₪50,000'
-- assertVisible: 'Spent, ₪18,920'
+- assertVisible: 'Spent, ₪18,920, ₪700 less'
 - scrollUntilVisible:
     element:
       id: home-category-Groceries

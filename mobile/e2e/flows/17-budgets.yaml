@@ -6,6 +6,11 @@ name: Budgets as layers
     arguments:
       MM_FIXTURE_SCENARIO: normal
 - tapOn: 'Explore, tab, 3 of 4'
+- scrollUntilVisible:
+    element:
+      id: explore-card-budgets
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-budgets
 - assertVisible:

@@ -32,5 +32,5 @@ name: Inbox-zero, no-budget, and slower-spending states stay truthful
 - tapOn:
     id: tab-home
 - scrollUntilVisible:
-    element: '₪5,320 less'
+    element: 'Spent, ₪14,300, ₪5,320 less'
     direction: DOWN
