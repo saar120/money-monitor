@@ -88,7 +88,7 @@ test.describe('saving', () => {
       )
         answers.push(response.text());
     };
-    page.on('response', record);
+    page.once('framenavigated', () => page.on('response', record));
     await app.shell.reload();
     await expect.poll(() => app.settings.secretHint('Anthropic key')).toBe('****9876');
     page.off('response', record);

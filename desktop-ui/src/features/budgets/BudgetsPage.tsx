@@ -68,7 +68,8 @@ function Board({ month, today }: { month: string; today: string }) {
   const text = useText(texts);
   const navigate = route.useNavigate();
   const search = route.useSearch();
-  const [editing, setEditing] = useState<'new' | Item | null>(null);
+  const [selectedItem, setEditing] = useState<Item | null>(null);
+  const editing = search.add === 1 ? 'new' : selectedItem;
   const [instant, setInstant] = useState(false);
   const action = useMove();
   const [moving, setMoving] = useState(false);
@@ -99,7 +100,7 @@ function Board({ month, today }: { month: string; today: string }) {
   function show(changes: Partial<typeof search>, cut = false) {
     setInstant(cut);
     void navigate({
-      search: { ...search, budgetId: undefined, ...changes },
+      search: { ...search, add: undefined, budgetId: undefined, ...changes },
       replace: true,
       resetScroll: false,
     });
@@ -155,7 +156,7 @@ function Board({ month, today }: { month: string; today: string }) {
                 onChange={(period) => show({ period })}
               />
             )}
-            <Button variant="primary" onClick={() => setEditing('new')}>
+            <Button variant="primary" onClick={() => show({ add: 1 })}>
               <Plus size={15} />
               {text.add}
             </Button>
@@ -183,7 +184,7 @@ function Board({ month, today }: { month: string; today: string }) {
               title={text.empty}
               icon={<Wallet />}
               action={
-                <Button variant="primary" onClick={() => setEditing('new')}>
+                <Button variant="primary" onClick={() => show({ add: 1 })}>
                   {text.create}
                 </Button>
               }
@@ -200,7 +201,7 @@ function Board({ month, today }: { month: string; today: string }) {
           item={editing === 'new' ? undefined : editing}
           categories={categories}
           endDate={referenceDate}
-          onClose={() => setEditing(null)}
+          onClose={() => (editing === 'new' ? show({}) : setEditing(null))}
           onSaved={(next) => {
             setEditing(null);
             show({ period: next, budgetId: editing === 'new' ? undefined : editing.budget.id });

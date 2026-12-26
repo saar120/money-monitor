@@ -228,3 +228,21 @@ test('rejects an invalid category identifier before saving', async ({ app }, inf
   await app.categories.fill({ ...hobbies, identifier: 'bad/id' });
   expect(await app.categories.canSave()).toBe(false);
 });
+
+test('staying keeps a category draft and leaving discards it', async ({ app, page, ui }) => {
+  test.skip(ui === 'vue', 'React navigation guard');
+  await app.categories.open();
+  await app.categories.startNew();
+  await app.categories.fill({ name: hobbies.name });
+  const dialog = page.getByRole('alertdialog');
+  await app.shell.goTo('home');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const name = page.getByLabel('Display name', { exact: true });
+  await expect(name).toHaveValue(hobbies.name);
+  await app.shell.goTo('home');
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect.poll(() => app.shell.currentDestination()).toBe('home');
+  await page.goBack();
+  await app.categories.startNew();
+  await expect(name).toHaveValue('');
+});

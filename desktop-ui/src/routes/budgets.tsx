@@ -9,7 +9,7 @@ import { monthPeriods, thisMonth } from '@/lib/month';
 import { month, id, oneOf } from '@/lib/search-params';
 
 export const Route = createFileRoute('/budgets')({
-  validateSearch: z.object({ month, budgetId: id, period: oneOf('monthly', 'yearly') }),
+  validateSearch: z.object({ add: id, month, budgetId: id, period: oneOf('monthly', 'yearly') }),
   loaderDeps: ({ search }) => ({
     month: search.month && search.month < thisMonth() ? search.month : thisMonth(),
   }),

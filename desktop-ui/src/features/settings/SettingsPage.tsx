@@ -1,6 +1,6 @@
 import { changedFields } from './draft';
 import { useSuspenseQuery, useMutation } from '@tanstack/react-query';
-import { getRouteApi, Link, useBlocker } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { settingsQuery, type SettingsUpdateInput } from '@/api/settings';
 import { http } from '@/api/http';
@@ -8,6 +8,7 @@ import { useText } from '@/i18n/text';
 import { Page } from '@/ui/Page';
 import { Section } from '@/ui/Section';
 import { InkBar, InkBarButton } from '@/ui/InkBar';
+import { LeaveGuard } from '@/ui/LeaveGuard';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { sections } from './search';
 import { texts } from './texts';
@@ -86,10 +87,6 @@ function Content() {
     const timer = setTimeout(() => setNotice(''), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
-  useBlocker({
-    shouldBlockFn: ({ next }) => dirty && next.pathname !== '/settings' && !window.confirm(t.leave),
-    enableBeforeUnload: dirty,
-  });
   const form: Form = {
     saved,
     draft,
@@ -158,6 +155,13 @@ function Content() {
           </p>
         )}
       </div>
+      <LeaveGuard
+        dirty={dirty}
+        beforeUnload
+        title={t.leave}
+        consequence={t.loss}
+        confirmLabel={t.discard}
+      />
       <InkBar open={dirty} label={save.isError ? <span role="alert">{t.failed}</span> : t.dirty}>
         <InkBarButton
           disabled={save.isPending}

@@ -160,6 +160,7 @@ export function reactSettings(page: Page, shell: ShellDriver): SettingsDriver {
     },
     async addRule(rule) {
       await show('household');
+      await button(root, 'Add rule').click();
       await byId('rule-name').fill(rule.name);
       if (rule.descriptionContains)
         await root.locator('[name="description"]').fill(rule.descriptionContains);
@@ -170,7 +171,8 @@ export function reactSettings(page: Page, shell: ShellDriver): SettingsDriver {
         byId('rule-owner').getByRole('combobox'),
         rule.owner === 'Shared' ? 'Together' : rule.owner,
       );
-      await button(byId('rule-form'), 'Add rule').click();
+      await button(byId('rule-form'), 'Save').click();
+      await byId('rule-form').waitFor({ state: 'hidden' });
     },
     async setRuleActive(name, on) {
       await show('household');

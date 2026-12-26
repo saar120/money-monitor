@@ -10,6 +10,7 @@ import { useText } from '@/i18n/text';
 import { parseOwner } from '@/lib/owner';
 import { useShortcut } from '@/platform/shortcuts';
 import { Button } from '@/ui/Button';
+import { LeaveGuard } from '@/ui/LeaveGuard';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem } from '@/ui/Menu';
@@ -361,6 +362,12 @@ export function CategoriesPage() {
           ))}
         </div>
       )}
+      <LeaveGuard
+        dirty={Boolean(dirty)}
+        title={t.dirty}
+        consequence={t.loss}
+        confirmLabel={t.discard}
+      />
       <ConfirmDialog
         open={next !== undefined}
         onOpenChange={(open) => {

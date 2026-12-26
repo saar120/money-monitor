@@ -1,6 +1,8 @@
 import { defineText } from '@/i18n/text';
 export const paletteTexts = defineText({
   en: {
+    newBudget: 'New budget',
+    addAccount: 'Add account',
     search: 'Search',
     shortcuts: 'Keyboard shortcuts',
     page: 'On this page',
@@ -17,6 +19,8 @@ export const paletteTexts = defineText({
     language: 'Change language',
   },
   he: {
+    newBudget: 'תקציב חדש',
+    addAccount: 'הוספת חשבון',
     search: 'חיפוש',
     shortcuts: 'קיצורי מקלדת',
     page: 'בעמוד הזה',

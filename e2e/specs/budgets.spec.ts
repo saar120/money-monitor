@@ -258,3 +258,25 @@ async function changeAmount(app: App, name: string, amount: number) {
 function sum(amounts: number[]) {
   return amounts.reduce((total, amount) => total + amount, 0);
 }
+
+test('palette opens creation forms and Back skips closed forms', async ({ app, page, ui }) => {
+  test.skip(ui === 'vue', 'React command palette');
+  await app.shell.visit('/');
+  for (const [action, path] of [
+    ['New budget', '/budgets'],
+    ['Add account', '/accounts'],
+  ] as const) {
+    await page.keyboard.press('ControlOrMeta+k');
+    const input = page.getByRole('dialog').getByRole('combobox');
+    await input.fill(action);
+    await input.press('Enter');
+    const form = page.getByRole('dialog', { name: action, exact: true });
+    await expect(form).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(form).toBeHidden();
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(path);
+    await page.goBack();
+    await expect.poll(() => app.shell.location().pathname).toBe('/');
+    await expect(form).toBeHidden();
+  }
+});

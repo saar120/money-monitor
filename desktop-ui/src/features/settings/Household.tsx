@@ -162,14 +162,14 @@ function Rules({ members }: { members: Member[] }) {
   const { data: accounts } = useSuspenseQuery(accountQueries.all());
   const { data: categories } = useSuspenseQuery(categoryQueries.all());
   const [editing, setEditing] = useState<OwnershipRule>();
-  const [revision, setRevision] = useState(0);
+  const [adding, setAdding] = useState(false);
   const apply = useMutation({
     ...applyOwnershipRules,
     meta: { ...own, ...applyOwnershipRules.meta },
   });
   function reset() {
     setEditing(undefined);
-    setRevision((value) => value + 1);
+    setAdding(false);
     apply.reset();
   }
   const create = useMutation({
@@ -243,27 +243,34 @@ function Rules({ members }: { members: Member[] }) {
             )
           }
           trailing={
-            <Button id="apply" disabled={busy} onClick={() => apply.mutate({})}>
-              {t.apply}
-            </Button>
+            <div className="flex gap-2">
+              <Button disabled={busy || adding || Boolean(editing)} onClick={() => setAdding(true)}>
+                {t.addRule}
+              </Button>
+              <Button id="apply" disabled={busy} onClick={() => apply.mutate({})}>
+                {t.apply}
+              </Button>
+            </div>
           }
         />
         {apply.isError && <Failure />}
       </GroupedRows>
-      <RuleForm
-        key={`${editing?.id}-${revision}`}
-        rule={editing}
-        busy={busy}
-        people={people}
-        accounts={accounts.map((account) => [String(account.id), account.displayName])}
-        categories={categories.map((category) => [category.name, category.label])}
-        priority={Math.max(0, ...rules.map((rule) => rule.priority)) + 1}
-        cancel={reset}
-        submit={(input) => {
-          if (editing) update.mutate({ ...input, id: editing.id }, { onSuccess: reset });
-          else create.mutate(input);
-        }}
-      />
+      {(adding || editing) && (
+        <RuleForm
+          key={editing?.id ?? 'new'}
+          rule={editing}
+          busy={busy}
+          people={people}
+          accounts={accounts.map((account) => [String(account.id), account.displayName])}
+          categories={categories.map((category) => [category.name, category.label])}
+          priority={Math.max(0, ...rules.map((rule) => rule.priority)) + 1}
+          cancel={reset}
+          submit={(input) => {
+            if (editing) update.mutate({ ...input, id: editing.id }, { onSuccess: reset });
+            else create.mutate(input);
+          }}
+        />
+      )}
       {(create.isError || (update.isError && update.variables.id === editing?.id)) && <Failure />}
     </>
   );
@@ -347,21 +354,21 @@ function RuleForm({
           />
           <Pick
             id="rule-account"
-            label={t.account}
+            label={t.accountLabel}
             value={account}
             onChange={setAccount}
             options={[['', t.account], ...accounts]}
           />
           <Pick
             id="rule-member"
-            label={t.member}
+            label={t.memberLabel}
             value={member}
             onChange={setMember}
             options={[['', t.member], ...people]}
           />
           <Pick
             id="rule-category"
-            label={t.category}
+            label={t.categoryLabel}
             value={category}
             onChange={setCategory}
             options={[['', t.category], ...categories]}
@@ -412,9 +419,11 @@ function RuleForm({
             label=""
             trailing={
               <>
-                {rule && <Button onClick={cancel}>{t.cancel}</Button>}
+                <Button disabled={busy} onClick={cancel}>
+                  {t.cancel}
+                </Button>
                 <Button type="submit" disabled={!name.trim()}>
-                  {rule ? t.save : t.addRule}
+                  {t.save}
                 </Button>
               </>
             }

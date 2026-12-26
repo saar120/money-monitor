@@ -2,7 +2,18 @@ import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Dialog } from '@base-ui/react/dialog';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Languages, Moon, Receipt, RefreshCw, Search, Store, Sun, Tag } from 'lucide-react';
+import {
+  Landmark,
+  PiggyBank,
+  Languages,
+  Moon,
+  Receipt,
+  RefreshCw,
+  Search,
+  Store,
+  Sun,
+  Tag,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { categoryQueries } from '@/api/categories';
 import { startSyncAll, isSyncActive } from '@/api/sync';
@@ -144,6 +155,18 @@ function Results({
       text.actions,
       match<Command>(
         [
+          {
+            id: 'new-budget',
+            label: text.newBudget,
+            icon: PiggyBank,
+            run: () => void navigate({ to: '/budgets', search: { add: 1 } }),
+          },
+          {
+            id: 'add-account',
+            label: text.addAccount,
+            icon: Landmark,
+            run: () => void navigate({ to: '/accounts', search: { add: 1 } }),
+          },
           {
             id: 'sync',
             label: text.sync,

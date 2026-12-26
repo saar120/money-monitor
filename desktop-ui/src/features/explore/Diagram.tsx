@@ -68,7 +68,10 @@ export function Diagram({
     uses.unshift({
       id: '__left',
       label: text.surplus,
-      color: categoryColor('income'),
+      color: categoryColor(
+        'income',
+        categories.data?.find((category) => category.name === 'income')?.color,
+      ),
       value: left,
     });
   if (left < 0)
