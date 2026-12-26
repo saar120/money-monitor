@@ -27,6 +27,7 @@ import { usePageCommands } from '@/domain/commands';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { contextMenu } from '@/platform/context-menu';
+import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Page } from '@/ui/Page';
 import { Drawer } from '@/ui/Drawer';
 import { Skeleton } from '@/ui/Skeleton';
@@ -69,7 +70,7 @@ export function AdvisorPage() {
   const key = chat ?? '';
   const [drawer, setDrawer] = useState(false);
   const [target, setTarget] = useState<AdvisorSessionSummary>();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [asking, setAsking] = useState(false);
   const sessions = useQuery({ ...advisorQueries.sessions(), retryOnMount: false });
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const [runs, setRuns] = useState<Record<string, Pending | undefined>>({});
@@ -251,7 +252,7 @@ export function AdvisorPage() {
   function askRemove(item: AdvisorSessionSummary) {
     remove.reset();
     setTarget(item);
-    dialog.current?.showModal();
+    setAsking(true);
   }
   usePageCommands([{ id: 'new-chat', label: text.newChat, icon: Plus, run: () => open() }]);
   const history = (
@@ -509,50 +510,28 @@ export function AdvisorPage() {
           )}
         </div>
       </div>
-      <dialog
-        ref={dialog}
-        role="alertdialog"
-        aria-label={text.confirm}
-        className="m-auto w-80 rounded-object bg-raised p-6 text-ink shadow-popup backdrop:bg-ink/30"
-        onCancel={(event) => {
-          if (remove.isPending) event.preventDefault();
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={(next) => {
+          if (!next && !remove.isPending) setAsking(false);
         }}
-      >
-        <h2 className="text-title">{text.confirm}</h2>
-        <p className="my-3 wrap-anywhere">
-          <bdi>{target?.title}</bdi>
-        </p>
-        {remove.isError && (
-          <p role="alert" className="mb-3 text-critical">
-            {text.deleteError}
-          </p>
-        )}
-        <div className="flex justify-end gap-4">
-          <button disabled={remove.isPending} onClick={() => dialog.current?.close()}>
-            {text.cancel}
-          </button>
-          <button
-            className="text-critical"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (target)
-                remove.mutate(target.id, {
-                  onSuccess: () => {
-                    dialog.current?.close();
-                    setDrafts((old) => {
-                      const next = { ...old };
-                      next[target.id] = undefined;
-                      return next;
-                    });
-                    if (target.id === key) open();
-                  },
-                });
-            }}
-          >
-            {text.remove}
-          </button>
-        </div>
-      </dialog>
+        title={text.confirm}
+        consequence={
+          remove.isError ? <span role="alert">{text.deleteError}</span> : <bdi>{target?.title}</bdi>
+        }
+        confirmLabel={text.remove}
+        busy={remove.isPending}
+        onConfirm={() => {
+          if (!target) return;
+          remove.mutate(target.id, {
+            onSuccess: () => {
+              setAsking(false);
+              setDrafts((old) => ({ ...old, [target.id]: undefined }));
+              if (target.id === key) open();
+            },
+          });
+        }}
+      />
     </Page>
   );
 }

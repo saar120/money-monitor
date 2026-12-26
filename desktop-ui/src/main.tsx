@@ -19,10 +19,14 @@ watchAppearance();
 reportSaveErrors();
 preloadPages();
 
+/** What Chromium says when the server gives no answer. */
+const unanswered = 'Failed to fetch';
+
 createRoot(document.getElementById('root')!, {
   onCaughtError(error) {
-    // Expected API failures are presented by the Section boundary that caught them.
-    if (error instanceof ApiError) return;
+    // A refused or unanswered request is presented by the Section boundary that caught it.
+    if (error instanceof ApiError || (error instanceof TypeError && error.message === unanswered))
+      return;
     console.error(error);
   },
 }).render(
