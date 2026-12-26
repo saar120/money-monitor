@@ -96,3 +96,45 @@ describe('durable Advisor replies', () => {
     expect(replies.read(ID, ID)?.state).toBe('interrupted');
   });
 });
+
+it('stops a stalled provider and returns the same saved outcome on repeat', async () => {
+  const { replies, read } = setup();
+  const run = replies.start(
+    ID,
+    { id: ID, clientId: 'desktop', message: 'Question' },
+    async function* () {
+      await new Promise<void>(() => {});
+      yield { type: 'result', text: 'Late' };
+    },
+  );
+  await Promise.resolve();
+  expect(await replies.cancel(ID, 'unknown')).toBeNull();
+  const stopped = await replies.cancel(ID, ID);
+  expect(stopped?.state).toBe('cancelled');
+  expect(await run.completion).toEqual(stopped);
+  expect(await replies.cancel(ID, ID)).toEqual(stopped);
+  expect(read().messages).toHaveLength(1);
+});
+it.each(['failed', 'interrupted', 'cancelled'] as const)(
+  'reuses a %s question once in storage and history',
+  async (state) => {
+    const { replies, store, read } = setup();
+    const input = { id: ID, clientId: 'desktop', message: 'Question' };
+    await replies.start(ID, input, async function* () {
+      yield { type: 'error', text: 'failure' };
+    }).completion;
+    store.update(ID, (session) => ({
+      ...session,
+      replies: session.replies?.map((reply) => ({ ...reply, state })),
+    }));
+    let seen: unknown;
+    const run = replies.start(ID, { ...input, id: 'retry' }, async function* (history) {
+      seen = history;
+      yield { type: 'result', text: 'Answer' };
+    });
+    expect((await run.completion).state).toBe('completed');
+    expect(seen).toEqual([{ role: 'user', content: 'Question' }]);
+    expect(read().messages.map((message) => message.id)).toEqual(['retry:user', 'retry:assistant']);
+    expect((await replies.cancel(ID, 'retry'))?.state).toBe('completed');
+  },
+);
