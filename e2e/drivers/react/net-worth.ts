@@ -267,6 +267,9 @@ export async function selectStretch(page: Page) {
   await page.locator('[data-stretch-handle=start]').press('ArrowLeft');
   return async () => ({
     change: await amount(page.locator('[data-worth-hero]')),
+    start: await amount(page.locator('[data-stretch-value=start]')),
+    end: await amount(page.locator('[data-stretch-value=end]')),
+    added: await Promise.all((await page.locator('[data-added]').all()).map(amount)),
     rows: await Promise.all((await page.locator('[data-change]').all()).map(amount)),
   });
 }

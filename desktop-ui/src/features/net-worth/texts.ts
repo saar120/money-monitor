@@ -127,7 +127,7 @@ export const texts = defineText({
     span: (months: number) => (months === 12 ? 'שנה' : `${months} ח׳`),
     to: 'עד',
     moved: 'מה השתנה',
-    added: 'נוסף',
+    added: 'נוספו',
     loanStarted: 'הלוואה חדשה',
     other: 'אחר',
     less: 'פחות',

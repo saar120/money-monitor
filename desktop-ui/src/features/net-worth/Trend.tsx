@@ -12,7 +12,7 @@ import { LoadFailed } from '@/ui/Section';
 import { useEscape } from '@/ui/use-escape';
 import { texts } from './texts';
 import { history } from './queries';
-import { cents, changeRows } from './model';
+import { stretchChange } from './model';
 import { Changes } from './Changes';
 
 type Stretch = readonly [number, number];
@@ -37,7 +37,11 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
     worth.assets.filter((a) => liquid && a.liquidity !== 'liquid').map((a) => a.id),
   );
   const points = (historyQuery.data?.series.slice(-months) ?? []).map(
-    ({ date, total, liquidTotal }) => ({ date, value: liquid ? liquidTotal : total }),
+    ({ date, total, liquidTotal, added, liquidAdded }) => ({
+      date,
+      added: liquid ? liquidAdded : added,
+      value: liquid ? liquidTotal : total,
+    }),
   );
   const data = points.map(({ date, value }) => ({
     label: format.month(date.slice(0, 7)),
@@ -52,16 +56,16 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
     retryOnMount: false,
     placeholderData: (previous) => previous,
   });
-  const from = range ? points[range[0]] : points.at(-2);
+  const from = range ? points[range[0]] : points[0];
   const to = range ? points[range[1]] : points.at(-1);
   const hovered = scrub === null ? undefined : points[scrub];
   const month = (date: string) => format.monthParts(date.slice(0, 7)).month;
   const current = liquid ? worth.liquidTotal : worth.total;
-  const delta = from && to ? (cents(to.value) - cents(from.value)) / 100 : null;
   const selected = range && from && to;
-  const result = changes.data;
-  const ready = selected && result?.from === from.date && result.to === to.date;
-  const change = ready ? changeRows(result.items, excluded, true).total : delta;
+  const change =
+    from && to && points.length > 1
+      ? stretchChange(points, range?.[0] ?? 0, range?.[1] ?? points.length - 1)
+      : null;
   const value = selected && change !== null ? change : (hovered?.value ?? current);
   const positive = change !== null && change >= 0;
   return (
@@ -92,15 +96,15 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
                 {!selected && (
                   <>
                     <Amount value={change} sign="always" tone={positive ? 'positive' : 'default'} />
-                    {from.value !== 0 && ' · '}
+                    {from.value > 0 && ' · '}
                   </>
                 )}
-                {from.value !== 0 && (
+                {from.value > 0 && (
                   <strong
                     dir="ltr"
                     className={selected ? 'text-ink' : positive ? 'text-positive' : 'text-ink'}
                   >
-                    {((change / Math.abs(from.value)) * 100).toFixed(1)}%
+                    {((change / from.value) * 100).toFixed(1)}%
                   </strong>
                 )}{' '}
                 {selected ? t.months(range[1] - range[0]) : `${t.since} ${month(from.date)}`}
@@ -122,7 +126,9 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
             {[from, to].map((point) => (
               <div key={point.date}>
                 <div className="text-muted">{month(point.date)}</div>
-                <Amount size="sm" value={point.value} />
+                <span data-stretch-value={point === from ? 'start' : 'end'}>
+                  <Amount size="sm" value={point.value} />
+                </span>
               </div>
             ))}
           </div>
@@ -139,7 +145,7 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
         )}
       </div>
       {historyQuery.isError && <LoadFailed onRetry={() => void historyQuery.refetch()} />}
-      {points.length > 0 &&
+      {points.length > 1 &&
       worth.assets.length + worth.banks.length + worth.liabilities.length > 0 ? (
         <>
           <div className="mt-4" data-trend="">
@@ -156,9 +162,12 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
             />
           </div>
           {changes.isError && <LoadFailed onRetry={() => void changes.refetch()} />}
-          {result && start !== end && <Changes items={result.items} excluded={excluded} />}
+          {changes.data && start !== end && (
+            <Changes items={changes.data.items} excluded={excluded} />
+          )}
         </>
       ) : (
+        points.length !== 1 &&
         !historyQuery.isError && <p className="py-10 text-center text-muted">{t.empty}</p>
       )}
     </>

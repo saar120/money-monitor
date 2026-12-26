@@ -488,12 +488,14 @@ test('a selected stretch explains the change to the agora', async ({ ui, app, pa
   const { selectStretch } = await import('../drivers/react/net-worth.ts');
   await app.netWorth.open();
   const read = await selectStretch(page);
+  const cents = (value: number) => Math.round(value * 100);
   await expect
     .poll(async () => {
-      const { change, rows } = await read();
-      return rows.length && change !== 0
-        ? Math.round(change * 100) - sum(rows.map((value) => Math.round(value * 100)))
-        : null;
+      const { change, rows, start, end, added } = await read();
+      return [
+        cents(change) - sum(rows.map(cents)),
+        cents(end) - cents(start) - cents(change) - sum(added.map(cents)),
+      ];
     })
-    .toBe(0);
+    .toEqual([0, 0]);
 });
