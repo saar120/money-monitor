@@ -232,6 +232,13 @@
       "when": 1794096000007,
       "tag": "0032_merchant_review",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798309801820,
+      "tag": "0033_sparkling_falcon",
+      "breakpoints": true
     }
   ]
 }

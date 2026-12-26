@@ -252,6 +252,8 @@ export const assetMovements = sqliteTable('asset_movements', {
   pricePerUnit: real('price_per_unit'),
   sourceAmount: real('source_amount'),
   sourceCurrency: text('source_currency'),
+  /** The cost a sale or withdrawal took off its holding, for undo. Null in rows from before this column. */
+  removedCostBasis: real('removed_cost_basis'),
   notes: text('notes'),
   createdAt: text('created_at')
     .notNull()

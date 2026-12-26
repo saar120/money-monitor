@@ -1037,7 +1037,11 @@ export async function createMovement(
   }
 
   const created = sqlite.transaction(() => {
-    const movement = db
+    const updated =
+      holding &&
+      computeHoldingUpdate(holding, type, data.quantity, data.pricePerUnit, data.sourceAmount);
+    // `removedCostBasis` is only for undo and stays out of the response.
+    const { removedCostBasis: _, ...movement } = db
       .insert(assetMovements)
       .values({
         assetId,
@@ -1049,19 +1053,16 @@ export async function createMovement(
         pricePerUnit: data.pricePerUnit,
         sourceAmount: data.sourceAmount,
         sourceCurrency: data.sourceCurrency,
+        removedCostBasis:
+          holding && updated && (type === 'sell' || type === 'withdrawal')
+            ? holding.costBasis - updated.costBasis
+            : null,
         notes: data.notes,
       })
       .returning()
       .get();
 
-    if (holding) {
-      const updated = computeHoldingUpdate(
-        holding,
-        type,
-        data.quantity,
-        data.pricePerUnit,
-        data.sourceAmount,
-      );
+    if (holding && updated) {
       if (updated.quantity !== holding.quantity || updated.costBasis !== holding.costBasis) {
         db.update(holdings)
           .set({
@@ -1069,7 +1070,7 @@ export async function createMovement(
             costBasis: updated.costBasis,
             updatedAt: new Date().toISOString(),
           })
-          .where(eq(holdings.id, holding!.id))
+          .where(eq(holdings.id, holding.id))
           .run();
       }
     }
@@ -1132,7 +1133,11 @@ export async function deleteMovement(movementId: number) {
         const oldQty = holding.quantity - quantity;
         const absQty = Math.abs(quantity);
         restoredQty = oldQty;
-        restoredCostBasis = oldQty > absQty ? (holding.costBasis * oldQty) / (oldQty - absQty) : 0;
+        if (movement.removedCostBasis !== null) restoredCostBasis += movement.removedCostBasis;
+        // Recorded before the cost was kept: only a partial sale can be worked out.
+        else
+          restoredCostBasis =
+            oldQty > absQty ? (holding.costBasis * oldQty) / (oldQty - absQty) : 0;
       } else if (type === 'deposit') {
         restoredQty -= quantity;
         restoredCostBasis -= quantity;
