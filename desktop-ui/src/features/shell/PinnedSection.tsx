@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { accountQueries, type Account } from '@/api/accounts';
 import { categoryQueries, type Category } from '@/api/categories';
@@ -8,7 +8,7 @@ import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { useContextMenu, type ContextMenuEntry } from '@/platform/context-menu';
 import { Name } from '@/ui/Name';
-import { pinKey, type Pin } from './pins';
+import { pinKey, type Pin } from '@/domain/pins';
 import type { ShellMarkProps } from './ShellMarks';
 import { ShellMark } from './sidebar-data';
 import { shellTexts } from './texts';
@@ -198,7 +198,10 @@ function PinnedRow({
             categoryColor: pin.category ? (categoryBySlug.get(pin.category)?.color ?? null) : null,
           };
 
-  const active = pin.kind !== 'account' && matchesPin(pathname, pin.kind, pin.id);
+  // The router's own parameter is decoded, whatever the name holds.
+  const name = useParams({ strict: false, select: (params) => params.name });
+  const active =
+    pin.kind !== 'account' && pathname.startsWith(`/explore/${pin.kind}/`) && name === pin.id;
 
   const rowClass = cn(
     'relative z-10 flex h-(--shell-nav-h) shrink-0 items-center rounded-item text-body focus-ring-inset',
@@ -232,6 +235,7 @@ function PinnedRow({
       if (event.detail !== 0) onPointerNav();
     },
     'aria-label': ariaLabel,
+    'aria-current': active ? ('page' as const) : undefined,
     className: rowClass,
   };
 
@@ -283,15 +287,4 @@ function PinnedRow({
     );
   }
   return linkEl;
-}
-
-function matchesPin(pathname: string, kind: string, name: string) {
-  const prefix = `/explore/${kind}/`;
-  if (!pathname.startsWith(prefix)) return false;
-  const value = pathname.slice(prefix.length);
-  try {
-    return decodeURIComponent(value) === name;
-  } catch {
-    return value === name;
-  }
 }

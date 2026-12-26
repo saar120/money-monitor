@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { monthPeriods, shiftMonth, thisMonth, type Month } from '@/lib/month';
 import { ownerFilters } from '@/lib/owner';
 import type { MonthAndOwner } from '@/lib/search-params';
+import { contextMenu } from '@/platform/context-menu';
 import { ColumnChart, type ColumnItem } from '@/ui/charts/ColumnChart';
 import { Mosaic, type MosaicItem } from '@/ui/Mosaic';
 import { Page } from '@/ui/Page';
@@ -25,6 +26,7 @@ import { Skeleton, SkeletonRow } from '@/ui/Skeleton';
 import { useMonthSwipe } from '@/ui/use-month-swipe';
 import { computeExploreOverview } from './model';
 import { exploreTexts } from './texts';
+import { useCategoryMenu } from './use-category-menu';
 
 const route = getRouteApi('/explore/');
 
@@ -121,6 +123,8 @@ export function ExploreOverviewPage() {
     setInstantRoll(instant);
     updateSearch({ month: next === thisMonth() ? undefined : next });
   }
+
+  const categoryMenu = useCategoryMenu(month, owner);
 
   const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
 
@@ -270,7 +274,14 @@ export function ExploreOverviewPage() {
 
             {/* Full-width 300px Mosaic (up to 8 tiles, 9th+ folded into Other) */}
             {mosaicItems.length > 0 && (
-              <div className="mt-6">
+              <div
+                className="mt-6"
+                onContextMenu={contextMenu((target) => {
+                  const id = target.closest<HTMLElement>('[data-tile-id]')?.dataset.tileId;
+                  const tile = spending.find((item) => item.id === id);
+                  return tile ? categoryMenu(tile.id, tile.label) : [];
+                })}
+              >
                 <Mosaic
                   items={mosaicItems}
                   maxVisible={8}

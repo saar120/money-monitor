@@ -1,13 +1,16 @@
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { getRouteApi } from '@tanstack/react-router';
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Plus, WalletCards } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
-import { accountQueries } from '@/api/accounts';
+import { accountQueries, type Account } from '@/api/accounts';
 import { memberQueries } from '@/api/members';
-import { syncQueries } from '@/api/sync';
+import { startAccountSync, syncQueries } from '@/api/sync';
+import { usePageCommands } from '@/domain/commands';
+import { usePinEntry } from '@/domain/pins-entry';
 import { institutionColor } from '@/domain/institution-color';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
+import { contextMenu } from '@/platform/context-menu';
 import { Amount } from '@/ui/Amount';
 import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
@@ -21,6 +24,7 @@ import { Connect } from './Connect';
 import { EditAccount } from './EditAccount';
 import { initialDraft, type Draft } from './edit-account';
 import { wallet } from './model';
+import { recent } from './queries';
 import { texts } from './texts';
 import { Wallet } from './Wallet';
 
@@ -48,6 +52,7 @@ export function AccountsPage() {
   const active = accounts?.filter((a) => a.isActive);
   const navigate = route.useNavigate();
   const add = () => void navigate({ search: (prev) => ({ ...prev, add: 1 }), replace: true });
+  usePageCommands([{ id: 'add-account', label: t.add, icon: Plus, run: add }]);
   const action = (
     <Button variant="primary" onClick={add}>
       <Plus size={16} />
@@ -78,6 +83,8 @@ function Content({ action }: { action: React.ReactNode }) {
   const { bank, payment, banks, cards, off } = wallet(accounts);
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  const goTo = useNavigate();
+  const queryClient = useQueryClient();
   const desktop = useSyncExternalStore(subscribe, () => wide.matches);
   const [drafts, setDrafts] = useState<Record<number, Draft | undefined>>({});
   const [locked, lock] = useState(false);
@@ -88,6 +95,11 @@ function Content({ action }: { action: React.ReactNode }) {
     (desktop && !closed && search.account === undefined
       ? (banks[0] ?? cards[0] ?? off[0])
       : undefined);
+  const sync = useMutation({
+    ...startAccountSync,
+    meta: { ...startAccountSync.meta, showsOwnError: true },
+  });
+  const pinEntry = usePinEntry();
   function choose(id: number | undefined, keyboard = true) {
     if (live.active || locked) return;
     setInstant(keyboard);
@@ -99,8 +111,46 @@ function Content({ action }: { action: React.ReactNode }) {
       choose(undefined);
   });
   const draft = selected && drafts[selected.id];
+  function setDraftOf(id: number, value?: Draft) {
+    setDrafts((current) => ({ ...current, [id]: value }));
+  }
   function setDraft(value?: Draft) {
-    if (selected) setDrafts((current) => ({ ...current, [selected.id]: value }));
+    if (selected) setDraftOf(selected.id, value);
+  }
+  function edit(account: Account, confirmDelete = false) {
+    choose(account.id);
+    setDraftOf(account.id, {
+      ...(drafts[account.id] ?? initialDraft(account)),
+      confirmDelete,
+    });
+  }
+  async function showTransactions(account: Account) {
+    const data = await queryClient.infiniteQuery({ ...recent(account.id), staleTime: 'static' });
+    const latest = data.pages[0]?.transactions[0];
+    await goTo({
+      to: '/transactions',
+      search: { account: account.id, month: latest?.reportingDate.slice(0, 7) },
+    });
+  }
+  function menu(account: Account) {
+    return contextMenu(() => {
+      const busy = !!live.active || locked;
+      return [
+        {
+          label: t.sync,
+          disabled: !account.isActive || busy || sync.isPending,
+          run: () => {
+            choose(account.id);
+            sync.mutate(account.id);
+          },
+        },
+        { label: t.showTransactions, run: () => void showTransactions(account) },
+        pinEntry({ kind: 'account', id: account.id, label: account.displayName }),
+        'separator',
+        { label: t.edit, disabled: busy, run: () => edit(account) },
+        { label: t.remove, disabled: busy, run: () => edit(account, true) },
+      ];
+    });
   }
   const details =
     selected &&
@@ -131,6 +181,7 @@ function Content({ action }: { action: React.ReactNode }) {
       <AccountDetails
         key={selected.id}
         account={selected}
+        sync={sync}
         edit={() => setDraft(initialDraft(selected))}
       />
     ));
@@ -203,6 +254,7 @@ function Content({ action }: { action: React.ReactNode }) {
               members={members}
               selected={desktop ? selected?.id : undefined}
               choose={choose}
+              menu={menu}
               locked={locked || !!live.active}
               instant={instant}
             />

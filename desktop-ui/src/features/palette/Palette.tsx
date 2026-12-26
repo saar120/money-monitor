@@ -16,16 +16,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { categoryQueries } from '@/api/categories';
+import { useCurrentCommands, type Command } from '@/domain/commands';
 import { startSyncAll, isSyncActive } from '@/api/sync';
 import { transactionQueries } from '@/api/transactions';
 import { formatAmountParts } from '@/i18n/format';
 import { setLanguageChoice, useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
 import { merchantName } from '@/lib/merchant';
-import { shortcutLabel } from '@/platform/shortcuts';
 import { setThemeChoice } from '@/platform/theme';
 import { LoadFailed } from '@/ui/Section';
-import { useCurrentCommands, type Command } from './commands';
 import { match } from './match';
 import { paletteTexts } from './texts';
 
@@ -38,28 +37,22 @@ export function Palette({ destinations }: Props) {
     function open() {
       setMode('search');
     }
+    // Page commands print their keys; each page answers its own.
     function key(event: KeyboardEvent) {
       if (
+        event.key !== '?' ||
         event.defaultPrevented ||
         event.isComposing ||
         event.altKey ||
-        document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]')
+        event.metaKey ||
+        event.ctrlKey ||
+        document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]') ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.matches('input,textarea,select')))
       )
         return;
-      const modifier = event.metaKey || event.ctrlKey;
-      if (
-        !modifier &&
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable || event.target.matches('input,textarea,select'))
-      )
-        return;
-      const key = modifier ? shortcutLabel(event.key) : event.key;
-      const command = page.find((item) => item.keys?.toLowerCase() === key.toLowerCase());
-      if (key === '?' || command) {
-        event.preventDefault();
-        if (command) command.run();
-        else setMode('shortcuts');
-      }
+      event.preventDefault();
+      setMode('shortcuts');
     }
     window.addEventListener('mm:open-palette', open);
     window.addEventListener('keydown', key);
@@ -67,7 +60,7 @@ export function Palette({ destinations }: Props) {
       window.removeEventListener('mm:open-palette', open);
       window.removeEventListener('keydown', key);
     };
-  }, [page]);
+  }, []);
   return (
     <Dialog.Root
       open={mode !== null}
@@ -235,7 +228,9 @@ function Results({
     )
       remember(row);
     close();
-    row.run();
+    // A page command may move the focus, so it runs after the window has handed it back.
+    if (row.group === text.page) setTimeout(row.run, 0);
+    else row.run();
   }
   return (
     <Dialog.Portal>

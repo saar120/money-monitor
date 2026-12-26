@@ -6,15 +6,17 @@ import { Name } from '@/ui/Name';
 import { paymentKey } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
+import type { SubscriptionMenu } from './use-subscription-menu';
 
 interface ExcludedSectionProps {
   excluded: readonly RecurringPayment[];
   busy: boolean;
   onOpen: (payment: RecurringPayment) => void;
   onDecide: (payment: RecurringPayment, decision: RecurringDecision) => void;
+  menu: SubscriptionMenu;
 }
 
-export function ExcludedSection({ excluded, busy, onOpen, onDecide }: ExcludedSectionProps) {
+export function ExcludedSection({ excluded, busy, onOpen, menu, onDecide }: ExcludedSectionProps) {
   const text = useText(subscriptionsTexts);
 
   if (excluded.length === 0) return null;
@@ -35,6 +37,7 @@ export function ExcludedSection({ excluded, busy, onOpen, onDecide }: ExcludedSe
           <li
             key={paymentKey(payment)}
             data-excluded-row={payment.name}
+            onContextMenu={menu(payment, onOpen, undefined, false)}
             className="flex min-h-12 items-center gap-3 rounded-control -mx-3 px-3 row-hover"
           >
             <button

@@ -11,6 +11,7 @@ import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
 import { CategoryGlyph } from '@/domain/CategoryMark';
 import { neutralColor } from '@/domain/colors';
+import { useMonthCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
 import { monthPeriods, monthRange, shiftMonth, thisMonth, type Month } from '@/lib/month';
@@ -169,6 +170,7 @@ export function HomePage() {
   const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
 
   const isNoAccounts = accountsQuery.isSuccess && accountsQuery.data.length === 0;
+  useMonthCommands(month, (next) => changeMonth(next, true), { shown: !isNoAccounts });
   const isInitialLoading =
     accountsQuery.isPending &&
     monthTxQuery.isPending &&

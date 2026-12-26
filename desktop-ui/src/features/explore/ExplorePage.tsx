@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { useMonthCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { MonthTitle } from '@/ui/MonthTitle';
 import { Page } from '@/ui/Page';
@@ -38,6 +39,7 @@ export function ExplorePage({
       search: { month, owner },
     });
   }
+  useMonthCommands(month, (next) => changeMonth(next, true));
   return (
     <Page
       title={

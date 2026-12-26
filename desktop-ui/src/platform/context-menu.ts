@@ -35,32 +35,31 @@ function buildItems(entries: readonly ContextMenuEntry[]): {
 }
 
 /**
- * Opens a native desktop context menu through the Electron bridge. Does nothing special in a plain
- * browser so the browser's own menu still works.
+ * A handler that opens a native desktop context menu. Does nothing in a plain browser, so the
+ * browser's own menu still works. `target` is what was clicked, for one handler on a whole list.
  */
+export function contextMenu(entries: (target: Element) => readonly ContextMenuEntry[]) {
+  return (event: MouseEvent) => {
+    const { target } = event;
+    if (!bridge || !(target instanceof Element)) return;
+    const { items, actions } = buildItems(entries(target));
+    if (actions.size === 0) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+    const rect = fromKeyboard ? target.getBoundingClientRect() : undefined;
+    const position = rect && { x: rect.left + 8, y: rect.bottom };
+
+    void bridge.showContextMenu(items, position).then((chosen) => {
+      if (chosen !== null) actions.get(chosen)?.();
+    });
+  };
+}
+
 export function useContextMenu(entries: () => readonly ContextMenuEntry[]): {
   onContextMenu: (event: MouseEvent) => void;
 } {
-  return {
-    onContextMenu(event: MouseEvent) {
-      if (!bridge) return;
-      const { items, actions } = buildItems(entries());
-      if (actions.size === 0) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const fromKeyboard = event.clientX === 0 && event.clientY === 0;
-      const position = fromKeyboard
-        ? (() => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            return { x: rect.left + 8, y: rect.bottom };
-          })()
-        : undefined;
-
-      void bridge.showContextMenu(items, position).then((chosen) => {
-        if (chosen !== null) actions.get(chosen)?.();
-      });
-    },
-  };
+  return { onContextMenu: contextMenu(entries) };
 }

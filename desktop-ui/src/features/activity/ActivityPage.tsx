@@ -1,10 +1,13 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
+import { Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { transactionQueries } from '@/api/transactions';
+import { useMonthCommands, usePageCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
 import { shiftMonth, thisMonth } from '@/lib/month';
+import { shortcutLabel } from '@/platform/shortcuts';
 import { Chip } from '@/ui/Chip';
 import { MonthTitle } from '@/ui/MonthTitle';
 import { Page } from '@/ui/Page';
@@ -139,8 +142,22 @@ export function ActivityPage() {
   const swipe = useMonthSwipe((delta) => {
     if (!showingMonth) return;
     const next = shiftMonth(month, delta);
-    find({ month: next === thisMonth() ? undefined : next });
+    changeMonth(next);
   });
+
+  function changeMonth(next: string) {
+    find({ month: next === thisMonth() ? undefined : next });
+  }
+  usePageCommands([
+    {
+      id: 'find',
+      label: text.searchLabel,
+      keys: shortcutLabel('f'),
+      icon: Search,
+      run: () => document.querySelector<HTMLInputElement>('input[type="search"]')?.select(),
+    },
+  ]);
+  useMonthCommands(month, changeMonth, { shown: showingMonth });
 
   const heading = (
     <div data-month={month} className="inline-flex items-center gap-2">
@@ -149,10 +166,7 @@ export function ActivityPage() {
       ) : search.search ? (
         <span className="text-title text-muted">{text.allDates}</span>
       ) : (
-        <MonthTitle
-          month={month}
-          onChange={(next) => find({ month: next === thisMonth() ? undefined : next })}
-        />
+        <MonthTitle month={month} onChange={changeMonth} />
       )}
     </div>
   );

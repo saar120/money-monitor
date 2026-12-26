@@ -6,6 +6,7 @@ import { neutralColor } from '@/domain/colors';
 import { formatAmountParts } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
+import { contextMenu } from '@/platform/context-menu';
 import type { MonthAndOwner } from '@/lib/search-params';
 import { Amount } from '@/ui/Amount';
 import { ShareBar } from '@/ui/charts/ShareBar';
@@ -13,6 +14,7 @@ import { Mark } from '@/ui/Mark';
 import { Name } from '@/ui/Name';
 import { type ExploreCategoryRow } from './model';
 import { exploreTexts } from './texts';
+import { useCategoryMenu } from './use-category-menu';
 const rowClass =
   '-mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]';
 
@@ -81,6 +83,12 @@ export function CategoryList({
 }) {
   const text = useText(exploreTexts);
   const month = model.month;
+  const categoryMenu = useCategoryMenu(month, owner);
+  const onContextMenu = contextMenu((target) => {
+    const id = target.closest<HTMLElement>('a[data-series]')?.dataset.series;
+    const row = model.categories.find((item) => item.id === id);
+    return row ? categoryMenu(row.id, row.label) : [];
+  });
   const spending = model.categories.filter(({ amount }) => amount > 0);
   // More came back than was spent: not part of the headline, so not among the rows that make it.
   const received = model.categories.filter(({ amount }) => amount < 0);
@@ -88,6 +96,7 @@ export function CategoryList({
 
   return (
     <section
+      onContextMenu={onContextMenu}
       onPointerOver={(event) =>
         highlight?.(
           event.target instanceof Element

@@ -6,6 +6,7 @@ import { useState, useRef } from 'react';
 import { categoryQueries, createCategory, updateCategory, deleteCategory } from '@/api/categories';
 import { ApiError } from '@/api/errors';
 import { memberQueries } from '@/api/members';
+import { usePageCommands } from '@/domain/commands';
 import { useText } from '@/i18n/text';
 import { parseOwner } from '@/lib/owner';
 import { useShortcut } from '@/platform/shortcuts';
@@ -167,6 +168,11 @@ export function CategoriesPage() {
       request(null);
   });
   const disabled = busy || !categories.data;
+  usePageCommands(
+    disabled
+      ? []
+      : [{ id: 'new-category', label: t.create, icon: Plus, run: () => request(draft()) }],
+  );
   return (
     <Page
       title={t.title}

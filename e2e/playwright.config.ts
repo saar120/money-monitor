@@ -45,6 +45,7 @@ export default defineConfig<Options>({
         /setup\.spec/,
         /subscriptions\.spec/,
         /advisor\.spec/,
+        /menus\.spec/,
         /shell\.spec.*(live signs|old addresses|Hebrew layout|reaches Activity|palette finds)/,
       ],
     },

@@ -13,12 +13,17 @@ import { compareSpending } from '@/domain/comparison';
 import { MerchantMark } from '@/domain/MerchantMark';
 import { MonthComparison } from '@/domain/MonthComparison';
 import { ScopeSelect } from '@/domain/ScopeSelect';
+import { useMonthCommands } from '@/domain/commands';
+import type { Pin } from '@/domain/pins';
+import { PinButton } from '@/domain/pins-button';
+import { usePinEntry } from '@/domain/pins-entry';
 import { useFormat, formatAmountParts } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { uncategorized } from '@/lib/category';
 import { merchantName } from '@/lib/merchant';
 import { monthPeriods, thisMonth } from '@/lib/month';
 import { round2 } from '@/lib/round';
+import { contextMenu } from '@/platform/context-menu';
 import { Amount } from '@/ui/Amount';
 import { ColumnChart } from '@/ui/charts/ColumnChart';
 import { ShareBar } from '@/ui/charts/ShareBar';
@@ -26,6 +31,7 @@ import { MonthTitle } from '@/ui/MonthTitle';
 import { Name } from '@/ui/Name';
 import { Page } from '@/ui/Page';
 import { LoadFailed } from '@/ui/Section';
+import { categoryActivity } from './activity-link';
 import { Range, Loading } from './History';
 import { monthsEnding, netSpent } from './model';
 import { exploreTexts } from './overview/texts';
@@ -62,6 +68,7 @@ function DetailPage({
   const navigate = useNavigate();
   const text = useText(texts);
   const explore = useText(exploreTexts);
+  const pinEntry = usePinEntry();
   const format = useFormat();
   const category = merchant ? search.category : name;
   const month = search.month ?? thisMonth();
@@ -69,7 +76,7 @@ function DetailPage({
   const count = Number(search.range ?? 6);
   const months = monthsEnding(month, count);
   const today = todayInIsrael();
-  const { current, previous, prevMonth, samePoint } = monthPeriods(month, today);
+  const { previous, prevMonth, samePoint } = monthPeriods(month, today);
   const categories = useQuery({ ...categoryQueries.all(), retryOnMount: false });
   const query = useInfiniteQuery({ ...detailQuery(search, category), retryOnMount: false });
   const records = query.data?.pages.flatMap((page) => page.transactions) ?? [];
@@ -138,16 +145,28 @@ function DetailPage({
       resetScroll: false,
     });
   }
-  const activity = {
-    month,
-    owner,
-    category: category ?? '',
-    search: '',
-    inclusion: 'included' as const,
-    direction:
-      category === uncategorized || category === 'income' ? ('expense' as const) : undefined,
-    ...(samePoint ? { startDate: current.startDate, endDate: current.endDate } : {}),
-  };
+  const activity = categoryActivity(category ?? '', month, owner);
+  useMonthCommands(month, (next) => update({ month: next }));
+  const pin: Pin | null = merchant
+    ? { kind: 'merchant', id: name, label: name, category: selectedCategory }
+    : name === uncategorized
+      ? null
+      : { kind: 'category', id: name, label };
+  function merchantMenu(key: string) {
+    const merchantPage = {
+      to: '/explore/merchant/$name',
+      params: { name: key },
+      search: { month, owner, category },
+    } as const;
+    return contextMenu(() => [
+      { label: explore.open, run: () => void navigate(merchantPage) },
+      {
+        label: explore.showTransactions,
+        run: () => void navigate({ to: '/transactions', search: { ...activity, search: key } }),
+      },
+      pinEntry({ kind: 'merchant', id: key, label: key, category }),
+    ]);
+  }
   return (
     <Page
       title={merchant ? text.merchant : text.category}
@@ -179,7 +198,12 @@ function DetailPage({
           <MonthTitle month={month} onChange={(next) => update({ month: next })} />
         </div>
       }
-      toolbar={<ScopeSelect value={owner} onChange={(next) => update({ owner: next })} />}
+      toolbar={
+        <>
+          {pin && <PinButton pin={pin} />}
+          <ScopeSelect value={owner} onChange={(next) => update({ owner: next })} />
+        </>
+      }
     >
       {query.isError || categories.isError || stalled ? (
         <LoadFailed
@@ -285,6 +309,7 @@ function DetailPage({
                   {merchants.slice(0, 8).map((item) => (
                     <Link
                       key={item.key}
+                      onContextMenu={merchantMenu(item.key)}
                       data-merchant={item.key}
                       data-amount={-item.amount}
                       className={rowClass}

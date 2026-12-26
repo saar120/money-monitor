@@ -5,7 +5,7 @@ import {
 } from '@shared/transaction-review';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { Sparkles } from 'lucide-react';
+import { Check, Shapes, SkipForward, Sparkles, Tag, Undo2, User } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { accountQueries } from '@/api/accounts';
 import { categoryQueries } from '@/api/categories';
@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from '@/api/transactions';
 import { useCategoryOptions } from '@/domain/categories';
+import { usePageCommands, type Command } from '@/domain/commands';
 import { categoryColor } from '@/domain/colors';
 import { CategoryMark } from '@/domain/CategoryMark';
 import { MerchantMark } from '@/domain/MerchantMark';
@@ -28,6 +29,7 @@ import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import { outEasing, prefersReducedMotion } from '@/lib/motion';
+import { shortcutLabel } from '@/platform/shortcuts';
 import { Amount } from '@/ui/Amount';
 import { Kbd } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
@@ -247,6 +249,45 @@ export function ReviewPage() {
     if (restored?.id === id) setRestored(undefined);
     setProblem(undefined);
   }
+  function press(selector: string) {
+    card.current?.querySelector<HTMLButtonElement>(selector)?.click();
+  }
+  // The category and owner lists are the card's first two.
+  function openPicker(position: number) {
+    card.current?.querySelectorAll<HTMLElement>('[role="combobox"]')[position]?.click();
+  }
+  const commands: Command[] = [];
+  if (current && !closed) {
+    for (const [position, name] of suggestions.entries())
+      commands.push({
+        id: `suggestion-${position}`,
+        label: byName.get(name.name)?.label ?? name.name,
+        keys: String(position + 1),
+        icon: Tag,
+        run: () => press(`[data-choice="${position + 1}"]`),
+      });
+    commands.push(
+      {
+        id: 'confirm',
+        label: text.confirm,
+        keys: '↵',
+        icon: Check,
+        run: () => press('[data-confirm]'),
+      },
+      { id: 'skip', label: text.skip, keys: 'S', icon: SkipForward, run: skip },
+      { id: 'category', label: text.category, keys: 'C', icon: Shapes, run: () => openPicker(0) },
+      { id: 'owner', label: text.owner, keys: 'O', icon: User, run: () => openPicker(1) },
+    );
+  }
+  if (receipt)
+    commands.push({
+      id: 'undo',
+      label: text.undo,
+      keys: shortcutLabel('z'),
+      icon: Undo2,
+      run: () => reverse(receipt, true),
+    });
+  usePageCommands(commands);
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (
@@ -283,6 +324,12 @@ export function ReviewPage() {
         return;
       }
       if (!current || closed) return;
+      const picker = event.code === 'KeyC' ? 0 : event.code === 'KeyO' ? 1 : null;
+      if (picker !== null) {
+        event.preventDefault();
+        openPicker(picker);
+        return;
+      }
       if (key === 'escape' && window.matchMedia('(min-width:1120px)').matches) {
         close(true);
         document.querySelector<HTMLElement>('[data-review-row][aria-current=true]')?.focus();

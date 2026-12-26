@@ -11,6 +11,7 @@ import { Name } from '@/ui/Name';
 import { paymentKey, sortPaymentsByYearlyCost } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
+import type { SubscriptionMenu } from './use-subscription-menu';
 
 interface AllSubscriptionsSectionProps {
   payments: readonly RecurringPayment[];
@@ -18,6 +19,7 @@ interface AllSubscriptionsSectionProps {
   busy: boolean;
   onOpen: (payment: RecurringPayment) => void;
   onDecide: (payment: RecurringPayment, decision: RecurringDecision) => void;
+  menu: SubscriptionMenu;
 }
 
 export function AllSubscriptionsSection({
@@ -25,6 +27,7 @@ export function AllSubscriptionsSection({
   today,
   busy,
   onOpen,
+  menu,
   onDecide,
 }: AllSubscriptionsSectionProps) {
   const format = useFormat();
@@ -60,6 +63,7 @@ export function AllSubscriptionsSection({
             <li
               key={paymentKey(payment)}
               data-subscription-row={payment.name}
+              onContextMenu={menu(payment, onOpen)}
               className="flex min-h-12 items-center gap-1 rounded-control -mx-3 px-3 row-hover"
             >
               <button

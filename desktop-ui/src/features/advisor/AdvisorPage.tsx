@@ -23,8 +23,10 @@ import {
 } from '@/api/advisor';
 import { ApiError } from '@/api/errors';
 import { queryClient } from '@/api/query-client';
+import { usePageCommands } from '@/domain/commands';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
+import { contextMenu } from '@/platform/context-menu';
 import { Page } from '@/ui/Page';
 import { Drawer } from '@/ui/Drawer';
 import { Skeleton } from '@/ui/Skeleton';
@@ -246,6 +248,12 @@ export function AdvisorPage() {
       controllers.current.delete(controller);
     }
   }
+  function askRemove(item: AdvisorSessionSummary) {
+    remove.reset();
+    setTarget(item);
+    dialog.current?.showModal();
+  }
+  usePageCommands([{ id: 'new-chat', label: text.newChat, icon: Plus, run: () => open() }]);
   const history = (
     <div id="advisor-history" className="h-full overflow-y-auto px-4 pb-5" data-history="">
       <button
@@ -277,6 +285,9 @@ export function AdvisorPage() {
               )}
               <div
                 data-chat-row=""
+                onContextMenu={contextMenu(() => [
+                  { label: text.remove, run: () => askRemove(item) },
+                ])}
                 className="group flex items-center rounded-control hover:bg-hover has-aria-current:bg-selected"
               >
                 <button
@@ -292,11 +303,7 @@ export function AdvisorPage() {
                 <button
                   aria-label={`${text.remove} ${item.title}`}
                   className="p-2 text-muted group-focus-within:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
-                  onClick={() => {
-                    remove.reset();
-                    setTarget(item);
-                    dialog.current?.showModal();
-                  }}
+                  onClick={() => askRemove(item)}
                 >
                   <Trash2 size={14} />
                 </button>

@@ -2,6 +2,7 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useToday } from '@/lib/use-today';
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import {
+  Check,
   CheckCircle2,
   Copy,
   Eye,
@@ -9,6 +10,8 @@ import {
   PanelRightOpen,
   Search,
   SearchX,
+  SquareCheck,
+  StickyNote,
   Tag,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
@@ -31,6 +34,7 @@ import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import { ownerKey } from '@/lib/owner';
 import { useContextMenu, type ContextMenuEntry } from '@/platform/context-menu';
+import { usePageCommands, type Command } from '@/domain/commands';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
@@ -121,6 +125,8 @@ export function Ledger({
   } | null>(null);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   const contextRowIdRef = useRef<number | null>(null);
+  // Where the row keys act once the focus has left for the search window.
+  const [focusedRow, setFocusedRow] = useState<number | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   const { pages } = listData;
@@ -248,6 +254,43 @@ export function Ledger({
     );
     return entries;
   }
+
+  const target = byId.get(search.transactionId ?? focusedRow ?? 0);
+  const rowCommands: Command[] = target
+    ? [
+        {
+          id: 'set-category',
+          label: text.setCategoryMenu,
+          keys: 'C',
+          icon: Tag,
+          run: () => openCategoryForRow(target.id),
+        },
+        {
+          id: 'note',
+          label: text.note,
+          keys: 'N',
+          icon: StickyNote,
+          run: () => onFocusNote(target.id),
+        },
+        {
+          id: 'select',
+          label: text.select(merchantName(target.description)),
+          keys: 'X',
+          icon: SquareCheck,
+          run: () => toggle(target.id, false),
+        },
+      ]
+    : [];
+  if (target?.needsReview && target.category && target.category !== uncategorized) {
+    rowCommands.push({
+      id: 'mark-reviewed',
+      label: text.markReviewed,
+      keys: 'R',
+      icon: Check,
+      run: () => review(target),
+    });
+  }
+  usePageCommands(rowCommands);
 
   // One native context menu handler on the whole list, never one per row.
   const nativeMenu = useContextMenu(() => buildMenuEntries(contextRowIdRef.current));
@@ -381,6 +424,10 @@ export function Ledger({
     <div
       data-selecting={selection.size > 0 ? '' : undefined}
       className="group/list relative flex min-h-full flex-col"
+      onFocus={(event) => {
+        const row = event.target.closest<HTMLElement>('li[data-transaction]');
+        if (row) setFocusedRow(Number(row.dataset.transaction));
+      }}
       onContextMenu={(event) => {
         const li = (event.target as HTMLElement | null)?.closest<HTMLElement>(
           'li[data-transaction]',

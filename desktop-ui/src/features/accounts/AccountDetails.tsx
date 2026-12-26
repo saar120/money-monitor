@@ -1,8 +1,8 @@
 import {
   useSuspenseQuery,
   useSuspenseInfiniteQuery,
-  useMutation,
   useQuery,
+  type UseMutationResult,
 } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
@@ -10,9 +10,11 @@ import { useState } from 'react';
 import type { Account } from '@/api/accounts';
 import { categoryQueries } from '@/api/categories';
 import { ApiError } from '@/api/errors';
-import { startAccountSync, syncQueries } from '@/api/sync';
+import { syncQueries } from '@/api/sync';
 import type { Transaction } from '@/api/transactions';
+import { usePageCommands } from '@/domain/commands';
 import { MerchantMark } from '@/domain/MerchantMark';
+import { PinButton } from '@/domain/pins-button';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { merchantName } from '@/lib/merchant';
@@ -26,18 +28,30 @@ import { masked, movements } from './model';
 import { history, recent } from './queries';
 import { texts } from './texts';
 
-export function AccountDetails({ account: a, edit }: { account: Account; edit: () => void }) {
+export function AccountDetails({
+  account: a,
+  edit,
+  sync,
+}: {
+  account: Account;
+  edit: () => void;
+  /** Owned by the page, whose right-click menu starts the same sync. */
+  sync: UseMutationResult<unknown, Error, number>;
+}) {
   const t = useText(texts);
   const format = useFormat();
   const { data: live } = useQuery(syncQueries.live());
-  const sync = useMutation({
-    ...startAccountSync,
-    meta: { ...startAccountSync.meta, showsOwnError: true },
-  });
   const [scrub, setScrub] = useState<{ date: string; balance: number } | null>(null);
   const bank = a.accountType === 'bank';
   const value = bank ? (scrub?.balance ?? a.balance) : a.nextCharge ? -a.nextCharge.amount : null;
   const refund = !bank && value != null && value > 0;
+  const canSync = a.isActive && !live.active && !sync.isPending;
+  const failed = sync.variables === a.id ? sync.error : null;
+  usePageCommands(
+    canSync
+      ? [{ id: 'sync', label: t.one(a.displayName), icon: RefreshCw, run: () => sync.mutate(a.id) }]
+      : [],
+  );
   return (
     <section data-details="" aria-label={a.displayName}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -66,7 +80,7 @@ export function AccountDetails({ account: a, edit }: { account: Account; edit: (
           <Button
             aria-label={t.one(a.displayName)}
             onClick={() => sync.mutate(a.id)}
-            disabled={!a.isActive || !!live.active || sync.isPending}
+            disabled={!canSync}
           >
             <RefreshCw size={15} />
             {t.sync}
@@ -74,13 +88,12 @@ export function AccountDetails({ account: a, edit }: { account: Account; edit: (
           <Button disabled={!!live.active || sync.isPending} onClick={edit}>
             {t.edit}
           </Button>
+          <PinButton pin={{ kind: 'account', id: a.id, label: a.displayName }} />
         </div>
       </div>
-      {sync.error && (
+      {failed && (
         <p role="alert" className="mt-3 text-critical">
-          {sync.error instanceof ApiError && sync.error.status === 429
-            ? sync.error.message
-            : t.syncFailure}
+          {failed instanceof ApiError && failed.status === 429 ? failed.message : t.syncFailure}
         </p>
       )}
       <Section loading={<Skeleton className="mt-5 h-44" />}>

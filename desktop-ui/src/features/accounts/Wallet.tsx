@@ -1,5 +1,5 @@
 import { CreditCard, Landmark, Clock } from 'lucide-react';
-import { useState, useEffect, type CSSProperties } from 'react';
+import { useState, useEffect, type CSSProperties, type MouseEvent } from 'react';
 import type { Account } from '@/api/accounts';
 import type { Member } from '@/api/members';
 import { institutionColor } from '@/domain/institution-color';
@@ -17,6 +17,7 @@ export function Wallet({
   members,
   selected,
   choose,
+  menu,
   locked,
   instant,
 }: {
@@ -24,6 +25,7 @@ export function Wallet({
   members: Member[];
   selected?: number;
   choose: (id: number, instant: boolean) => void;
+  menu: (account: Account) => (event: MouseEvent) => void;
   locked: boolean;
   instant: boolean;
 }) {
@@ -90,6 +92,7 @@ export function Wallet({
                     } as CSSProperties
                   }
                   onClick={(e) => choose(a.id, e.detail === 0)}
+                  onContextMenu={menu(a)}
                   onKeyDown={(e) => {
                     const next =
                       e.key === 'ArrowDown'

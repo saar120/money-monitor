@@ -32,7 +32,7 @@ import {
   subscriptionDateLabel,
   type BudgetRingTone,
 } from './live-signs';
-import { usePins } from './pins';
+import { usePins } from '@/domain/pins';
 import type { ShellMarkProps } from './ShellMarks';
 import { PinnedSection, ShellMark, sidebarQueries } from './sidebar-data';
 import { shellTexts } from './texts';

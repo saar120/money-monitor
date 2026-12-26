@@ -14,6 +14,7 @@ export function initialDraft(account: Account) {
     fields: { displayName, memberId, isActive, manualLogin, manualScrapeOnly, showBrowser },
     days: String(stalenessDays ?? ''),
     error: '',
+    confirmDelete: false,
   };
 }
 export type Draft = ReturnType<typeof initialDraft>;

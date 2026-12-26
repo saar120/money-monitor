@@ -5,10 +5,12 @@ import { Plus, Wallet } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { budgetQueries, type BudgetPeriod } from '@/api/budgets';
 import { categoryQueries } from '@/api/categories';
+import { useMonthCommands, usePageCommands } from '@/domain/commands';
 import { categoryPictogram } from '@/domain/category-icons';
 import { categoryColor } from '@/domain/colors';
 import { useText } from '@/i18n/text';
 import { monthPeriods, shiftMonth } from '@/lib/month';
+import { contextMenu, type ContextMenuEntry } from '@/platform/context-menu';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { MonthTitle } from '@/ui/MonthTitle';
@@ -73,6 +75,7 @@ function Board({ month, today }: { month: string; today: string }) {
   const [instant, setInstant] = useState(false);
   const action = useMove();
   const [moving, setMoving] = useState(false);
+  const [confirm, setConfirm] = useState<Item['budget'] | null>(null);
   const referenceDate = monthPeriods(month, today).current.endDate;
   const progressQuery = useQuery({
     ...budgetQueries.progress({ referenceDate }),
@@ -118,6 +121,31 @@ function Board({ month, today }: { month: string; today: string }) {
     if (active && !editing && !moving && !document.querySelector('[role=alertdialog],[role=menu]'))
       close();
   });
+  useMonthCommands(month, (next) => changeMonth(next, true), { max: current });
+  usePageCommands([{ id: 'new-budget', label: text.add, icon: Plus, run: () => show({ add: 1 }) }]);
+  const onContextMenu = contextMenu((target) => {
+    const id = Number(target.closest<HTMLElement>('[data-budget]')?.dataset.budget);
+    const item = items.find((entry) => entry.budget.id === id);
+    if (!item) return [];
+    const open = () => show({ budgetId: id }, true);
+    const entries: ContextMenuEntry[] = [{ label: text.open, run: open }];
+    if (items.length > 1)
+      entries.push({
+        label: text.move,
+        run: () => {
+          open();
+          setMoving(true);
+        },
+      });
+    entries.push({ label: text.edit, run: () => setEditing(item) }, 'separator', {
+      label: text.remove,
+      run: () => {
+        setConfirm(item.budget);
+        open();
+      },
+    });
+    return entries;
+  });
   return (
     <Page
       rail={{
@@ -130,6 +158,8 @@ function Board({ month, today }: { month: string; today: string }) {
           active && (
             <Details
               drawer={mode === 'drawer'}
+              confirm={confirm}
+              setConfirm={setConfirm}
               onMove={items.length > 1 ? () => setMoving(true) : undefined}
               item={active}
               instant={instant}
@@ -167,7 +197,7 @@ function Board({ month, today }: { month: string; today: string }) {
       <Section shows={month} loading={<Skeleton className="h-64" />}>
         <BudgetData referenceDate={referenceDate}>
           {items.length ? (
-            <div {...swipe} className="pb-14">
+            <div {...swipe} className="pb-14" onContextMenu={onContextMenu}>
               <Hero data={data} instant={instant} />
               <Tanks
                 action={action}

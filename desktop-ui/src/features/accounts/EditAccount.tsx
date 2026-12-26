@@ -37,7 +37,7 @@ export function EditAccount({
   const t = useText(texts);
   const format = useFormat();
   const { account: a, fields: f, days, error } = draft;
-  const [modal, setModal] = useState<'sign' | 'import' | 'delete'>();
+  const [modal, setModal] = useState<'sign' | 'import'>();
   const [deleteError, setDeleteError] = useState('');
   const update = useMutation({
     ...updateAccount,
@@ -57,7 +57,7 @@ export function EditAccount({
     set({ ...draft, fields: { ...f, ...part } });
   }
   async function save() {
-    if (!valid || locked || writing.current || modal) return;
+    if (!valid || locked || writing.current || modal || draft.confirmDelete) return;
     writing.current = true;
     lock(true);
     try {
@@ -169,7 +169,7 @@ export function EditAccount({
             variant="critical"
             onClick={() => {
               setDeleteError('');
-              setModal('delete');
+              set({ ...draft, confirmDelete: true });
             }}
           >
             {t.remove}
@@ -203,14 +203,14 @@ export function EditAccount({
       )}
       {modal === 'import' && <Statement accountId={a.id} close={() => setModal(undefined)} />}
       <Dialog
-        open={modal === 'delete'}
+        open={draft.confirmDelete}
         size="480"
         onOpenChange={(v) => {
-          if (!v && !locked) setModal(undefined);
+          if (!v && !locked) set({ ...draft, confirmDelete: false });
         }}
         footer={
           <>
-            <Button disabled={locked} onClick={() => setModal(undefined)}>
+            <Button disabled={locked} onClick={() => set({ ...draft, confirmDelete: false })}>
               {t.cancel}
             </Button>
             <Button variant="critical" disabled={locked} onClick={() => void erase()}>
