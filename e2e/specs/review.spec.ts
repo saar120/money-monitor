@@ -156,7 +156,9 @@ test.describe('deciding', () => {
   test('works across pages of fifty and keeps skipped items and drafts', async ({
     app,
     backend,
+    ui,
   }) => {
+    test.skip(ui === 'react', 'React loads more while scrolling.');
     const extra = 48;
     const { transactions } = await backend.get<{
       transactions: { id: number; date: string; resourceVersion: number }[];

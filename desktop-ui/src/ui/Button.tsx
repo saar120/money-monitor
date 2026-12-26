@@ -82,6 +82,7 @@ export function Button({
 export function Kbd({ children, className }: { children: string; className?: string }) {
   return (
     <kbd
+      aria-hidden
       dir="ltr"
       className={cn(
         'inline-flex items-center rounded-[5px] bg-fill px-1.5 py-px font-sans text-micro text-faint',

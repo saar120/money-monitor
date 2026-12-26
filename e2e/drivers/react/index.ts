@@ -1,7 +1,14 @@
+import { reactCashFlow } from './cash-flow.ts';
+import { reactComparison } from './comparison.ts';
+import { reactExplore } from './explore.ts';
+import { reactAdvisor } from './advisor.ts';
 import type { Page } from '@playwright/test';
 import type { App } from '../app.ts';
+import { reactCategories } from './categories.ts';
+import { reactAlerts } from './alerts.ts';
 import { reactActivity } from './activity.ts';
 import { reactBudgets } from './budgets.ts';
+import { reactReview } from './review.ts';
 import { reactNetWorth } from './net-worth.ts';
 import { reactAccounts } from './accounts.ts';
 import { reactSync } from './sync.ts';
@@ -24,18 +31,18 @@ export function createReactApp(page: Page, origin: string): App {
     shell,
     activity: reactActivity(page, shell),
     home: unimplemented('home'),
-    review: unimplemented('review'),
-    explore: unimplemented('explore'),
-    comparison: unimplemented('comparison'),
-    cashFlow: unimplemented('cashFlow'),
+    review: reactReview(page, shell),
+    explore: reactExplore(page, shell),
+    comparison: reactComparison(page, shell),
+    cashFlow: reactCashFlow(page, shell),
     budgets: reactBudgets(page, shell),
     subscriptions: reactSubscriptions(page, shell),
-    categories: unimplemented('categories'),
-    alerts: unimplemented('alerts'),
+    categories: reactCategories(page, shell),
+    alerts: reactAlerts(page, shell),
     netWorth: reactNetWorth(page, shell),
     accounts: reactAccounts(page, shell),
     sync: reactSync(page, shell),
-    advisor: unimplemented('advisor'),
+    advisor: reactAdvisor(page, shell),
     settings: unimplemented('settings'),
     setup: reactSetup(page),
   };

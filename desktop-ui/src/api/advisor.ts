@@ -190,3 +190,9 @@ export async function readAdvisorReply(sessionId: string, replyId: string): Prom
   });
   return reply;
 }
+
+export const cancelAdvisorReply = mutationOptions({
+  mutationFn: ({ sessionId, replyId }: { sessionId: string; replyId: string }) =>
+    http.post<AdvisorReplyResponse>(`/ai/sessions/${sessionId}/replies/${replyId}/cancel`, {}),
+  meta: { changes: ['advisor'], showsOwnError: true },
+});

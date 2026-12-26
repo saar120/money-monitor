@@ -220,3 +220,11 @@ async function include(app: App, name: string, included: boolean) {
   await app.categories.save();
   await expect.poll(() => row(app, name)).toMatchObject({ included });
 }
+
+test('rejects an invalid category identifier before saving', async ({ app }, info) => {
+  test.skip(info.project.name !== 'react');
+  await app.categories.open();
+  await app.categories.startNew();
+  await app.categories.fill({ ...hobbies, identifier: 'bad/id' });
+  expect(await app.categories.canSave()).toBe(false);
+});

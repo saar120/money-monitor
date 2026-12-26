@@ -467,3 +467,27 @@ async function tabUntil(
     `Did not reach target control within ${limit} Tabs (at "${await app.shell.focused()}")`,
   );
 }
+
+test('command palette restores focus and opens a destination by keyboard', async ({
+  app,
+  page,
+  ui,
+}) => {
+  test.skip(ui === 'vue', 'React command palette');
+  await app.shell.visit('/');
+  const home = page.getByRole('navigation').getByRole('link', { name: 'Home', exact: true });
+  await home.focus();
+  const input = page.getByRole('dialog').getByRole('combobox');
+  for (let index = 0; index < 10; index++) {
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(input).toBeFocused();
+    await input.press('Escape');
+    await expect(home).toBeFocused();
+  }
+  await page.keyboard.press('ControlOrMeta+k');
+  await input.fill('budgets');
+  await input.press('ArrowDown');
+  await input.press('ArrowUp');
+  await input.press('Enter');
+  await expect.poll(() => app.shell.location().pathname).toBe('/budgets');
+});

@@ -69,11 +69,11 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
   const isRail = useIsRail();
 
   const today = useToday();
-  const reviewQuery = useQuery(sidebarQueries.review());
-  const budgetsQuery = useQuery(sidebarQueries.budgets());
-  const recurringQuery = useQuery(sidebarQueries.subscriptions());
-  const categoriesQuery = useQuery(sidebarQueries.categories());
-  const settings = useQuery(settingsQuery);
+  const reviewQuery = useQuery({ ...sidebarQueries.review(), retryOnMount: false });
+  const budgetsQuery = useQuery({ ...sidebarQueries.budgets(), retryOnMount: false });
+  const recurringQuery = useQuery({ ...sidebarQueries.subscriptions(), retryOnMount: false });
+  const categoriesQuery = useQuery({ ...sidebarQueries.categories(), retryOnMount: false });
+  const settings = useQuery({ ...settingsQuery, retryOnMount: false });
 
   const { pins, remove: removePin, move: movePin } = usePins();
 

@@ -1,3 +1,5 @@
+import { ExplorePage } from '../ExplorePage';
+import { CategoryList } from './CategoryList';
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
@@ -8,86 +10,23 @@ import { summaryQueries } from '@/api/summary';
 import { CategoryGlyph, CategoryMark } from '@/domain/CategoryMark';
 import { neutralColor } from '@/domain/colors';
 import { MonthComparison } from '@/domain/MonthComparison';
-import { ScopeSelect } from '@/domain/ScopeSelect';
 import { formatAmountParts, useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { monthPeriods, shiftMonth, thisMonth, type Month } from '@/lib/month';
 import { ownerFilters } from '@/lib/owner';
 import type { MonthAndOwner } from '@/lib/search-params';
-import { Amount } from '@/ui/Amount';
 import { ColumnChart, type ColumnItem } from '@/ui/charts/ColumnChart';
-import { ShareBar } from '@/ui/charts/ShareBar';
-import { Mark } from '@/ui/Mark';
-import { MonthTitle } from '@/ui/MonthTitle';
 import { Mosaic, type MosaicItem } from '@/ui/Mosaic';
-import { Name } from '@/ui/Name';
 import { Page } from '@/ui/Page';
 import { RollingAmount } from '@/ui/RollingAmount';
 import { LoadFailed } from '@/ui/Section';
-import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Skeleton, SkeletonRow } from '@/ui/Skeleton';
 import { useMonthSwipe } from '@/ui/use-month-swipe';
-import { computeExploreOverview, type ExploreCategoryRow } from './model';
+import { computeExploreOverview } from './model';
 import { exploreTexts } from './texts';
 
 const route = getRouteApi('/explore/');
-
-const rowClass =
-  '-mx-3 grid h-11 grid-cols-[30px_minmax(96px,1.2fr)_minmax(64px,1fr)_44px_84px_104px] items-center gap-3 rounded-control px-3 max-[640px]:grid-cols-[30px_1fr_auto]';
-
-interface CategoryRowProps {
-  row: ExploreCategoryRow;
-  max: number;
-  search: MonthAndOwner;
-}
-
-function CategoryRow({ row, max, search }: CategoryRowProps) {
-  const { amount, change } = row;
-  const changed = change !== null && Math.abs(change) >= 1;
-  return (
-    <Link
-      role="listitem"
-      to="/explore/category/$name"
-      params={{ name: row.id }}
-      search={search}
-      className={cn(rowClass, 'row-hover focus-ring')}
-    >
-      <CategoryMark category={row.id} label={row.label} color={row.color} size={30} />
-      <Name className="text-body font-medium text-ink">{row.label}</Name>
-      <span className="max-[640px]:hidden">
-        {amount > 0 && <ShareBar value={amount} max={max} color={row.color} height={6} />}
-      </span>
-      <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
-        {amount > 0 && <Share value={row.share} />}
-      </span>
-      <span
-        dir="ltr"
-        className={cn(
-          'text-end text-small font-medium whitespace-nowrap tabular-nums max-[640px]:hidden',
-          changed && change < 0 ? 'text-positive' : 'text-muted',
-        )}
-      >
-        {changed && formatAmountParts(change, 'ILS', { sign: 'always', decimals: 0 }).text}
-      </span>
-      <span className="text-end">
-        <Amount
-          value={Math.abs(amount)}
-          currency="ILS"
-          size="body"
-          sign={amount < 0 ? 'always' : 'never'}
-          tone={amount < 0 ? 'positive' : 'default'}
-        />
-      </span>
-    </Link>
-  );
-}
-
-function Share({ value }: { value: number }) {
-  return <bdi dir="ltr">{value > 0 ? `${value}%` : '<1%'}</bdi>;
-}
-
-type ExploreTab = 'categories' | 'monthly' | 'cash-flow';
 
 function ExploreSkeleton() {
   return (
@@ -143,28 +82,31 @@ export function ExploreOverviewPage() {
   const { current, previous } = monthPeriods(month, today);
   const whose = ownerFilters(owner);
 
-  const categoriesQuery = useQuery(categoryQueries.all());
-  const flowQuery = useQuery(
-    summaryQueries.cashflowDetail({
+  const categoriesQuery = useQuery({ ...categoryQueries.all(), retryOnMount: false });
+  const flowQuery = useQuery({
+    ...summaryQueries.cashflowDetail({
       startDate: current.startDate,
       endDate: current.endDate,
       ...whose,
     }),
-  );
-  const prevFlowQuery = useQuery(
-    summaryQueries.cashflowDetail({
+    retryOnMount: false,
+  });
+  const prevFlowQuery = useQuery({
+    ...summaryQueries.cashflowDetail({
       startDate: previous.startDate,
       endDate: previous.endDate,
       ...whose,
     }),
-  );
-  const historyQuery = useQuery(
-    summaryQueries.byGroup('month', {
+    retryOnMount: false,
+  });
+  const historyQuery = useQuery({
+    ...summaryQueries.byGroup('month', {
       endDate: today,
       expensesOnly: true,
       ...whose,
     }),
-  );
+    retryOnMount: false,
+  });
 
   function updateSearch(changes: Partial<MonthAndOwner>) {
     void navigate({
@@ -180,24 +122,15 @@ export function ExploreOverviewPage() {
     updateSearch({ month: next === thisMonth() ? undefined : next });
   }
 
-  function handleViewChange(tab: ExploreTab) {
-    if (tab === 'monthly') {
-      void navigate({
-        to: '/explore/monthly-comparison',
-        search: { month, owner },
-      });
-    } else if (tab === 'cash-flow') {
-      void navigate({
-        to: '/cash-flow',
-        search: { month, owner },
-      });
-    }
-  }
-
   const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
 
-  const isLoading = flowQuery.isPending;
-  const isFailed = flowQuery.isError || historyQuery.isError;
+  const isLoading =
+    flowQuery.isPending ||
+    historyQuery.isPending ||
+    prevFlowQuery.isPending ||
+    categoriesQuery.isPending;
+  const isFailed =
+    flowQuery.isError || historyQuery.isError || prevFlowQuery.isError || categoriesQuery.isError;
 
   const model = computeExploreOverview({
     month,
@@ -212,10 +145,6 @@ export function ExploreOverviewPage() {
   const monthName = format.monthParts(month).month;
 
   const spending = model.categories.filter(({ amount }) => amount > 0);
-  // More came back than was spent: not part of the headline, so not among the rows that make it.
-  const received = model.categories.filter(({ amount }) => amount < 0);
-  const maxCategorySpent = spending[0]?.amount ?? 1;
-
   function showList() {
     document
       .getElementById('explore-categories-list')
@@ -269,31 +198,15 @@ export function ExploreOverviewPage() {
     : '';
 
   return (
-    <Page
-      title={text.title}
-      heading={<MonthTitle month={month} onChange={changeMonth} />}
-      tabs={
-        <SegmentedControl<ExploreTab>
-          label={text.viewsLabel}
-          size="md"
-          value="categories"
-          onChange={handleViewChange}
-          options={[
-            { value: 'categories', label: text.categoriesView },
-            { value: 'monthly', label: text.monthlyView },
-            { value: 'cash-flow', label: text.cashFlowView },
-          ]}
-        />
-      }
-      toolbar={
-        <ScopeSelect
-          value={owner}
-          onChange={(next) => {
-            setInstantRoll(false);
-            updateSearch({ owner: next });
-          }}
-        />
-      }
+    <ExplorePage
+      tab="categories"
+      month={month}
+      owner={owner}
+      changeMonth={changeMonth}
+      changeOwner={(next) => {
+        setInstantRoll(false);
+        updateSearch({ owner: next });
+      }}
       light={isLoading || isFailed ? undefined : model.pageLight}
     >
       <div {...swipe} className="min-h-full">
@@ -304,7 +217,7 @@ export function ExploreOverviewPage() {
             <LoadFailed onRetry={() => void queryClient.invalidateQueries()} />
           </div>
         ) : (
-          <div>
+          <div data-overview={month} data-spent={model.spent}>
             {/* Hero + Largest change chip */}
             <div className="flex flex-wrap items-end justify-between gap-6">
               <div className="min-w-0">
@@ -328,7 +241,8 @@ export function ExploreOverviewPage() {
                   to="/explore/category/$name"
                   params={{ name: model.largestChange.id }}
                   search={{ month, owner }}
-                  data-explore-largest-change=""
+                  data-explore-largest-change={model.largestChange.label}
+                  data-change={model.largestChange.change}
                   className="press-scale focus-ring mb-1 inline-flex items-center gap-2.5 rounded-card bg-fill px-3 py-2 shadow-[inset_0_0_0_var(--hair)_var(--line)] hover:bg-press"
                 >
                   <CategoryMark
@@ -369,74 +283,19 @@ export function ExploreOverviewPage() {
             {/* Two columns 2:1 below Mosaic */}
             <div className="mt-9 grid grid-cols-1 items-start gap-9 min-[960px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               {/* Left column: Every category of the month */}
-              <section id="explore-categories-list" aria-label={text.categoriesHeading}>
-                <div className="mb-1 flex h-7 items-center justify-between gap-2">
-                  <h2 className="text-body font-semibold text-ink">{text.categoriesHeading}</h2>
-                  <Link
-                    to="/categories"
-                    className="focus-ring rounded-small text-small font-medium text-muted hover:text-ink"
-                  >
-                    {text.editCategories}
-                  </Link>
-                </div>
-
-                {spending.length === 0 ? (
-                  <p className="py-6 text-body text-muted">{text.noSpendingMonth}</p>
-                ) : (
-                  <div role="list" className="grid grid-cols-1">
-                    {spending.map((row) => (
-                      <CategoryRow
-                        key={row.id}
-                        row={row}
-                        max={maxCategorySpent}
-                        search={{ month, owner }}
-                      />
-                    ))}
-                    {model.refunded > 0 && (
-                      <div role="listitem" data-explore-refunded="" className={rowClass}>
-                        <Mark color={neutralColor} icon={Undo2} size={30} />
-                        <Name className="text-body font-medium text-ink">{text.refunded}</Name>
-                        <span className="max-[640px]:hidden">
-                          <ShareBar
-                            value={model.refunded}
-                            max={maxCategorySpent}
-                            color={neutralColor}
-                            height={6}
-                          />
-                        </span>
-                        <span className="text-end text-small tabular-nums text-muted max-[640px]:hidden">
-                          <Share value={model.refundedShare} />
-                        </span>
-                        <span className="max-[640px]:hidden" />
-                        <span className="text-end">
-                          <Amount value={model.refunded} currency="ILS" size="body" sign="never" />
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {received.length > 0 && (
-                  <>
-                    <h3 className="mt-5 mb-1 text-small font-medium text-muted">
-                      {text.netReceived}
-                    </h3>
-                    <div role="list" className="grid grid-cols-1">
-                      {received.map((row) => (
-                        <CategoryRow
-                          key={row.id}
-                          row={row}
-                          max={maxCategorySpent}
-                          search={{ month, owner }}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </section>
-
+              <CategoryList model={model} owner={owner} />
               {/* Right column: Last six months */}
               <section aria-label={text.lastSixMonths}>
+                {model.recentMonths.map((item) => (
+                  <span
+                    key={item.month}
+                    className="sr-only"
+                    data-recent={item.month}
+                    data-amount={-item.spent}
+                  >
+                    {format.month(item.month)} {format.amount(item.spent, 'ILS')}
+                  </span>
+                ))}
                 <div className="mb-2 flex h-7 items-center justify-between gap-2">
                   <h2 className="text-body font-semibold text-ink">{text.lastSixMonths}</h2>
                   <Link
@@ -474,6 +333,6 @@ export function ExploreOverviewPage() {
           </div>
         )}
       </div>
-    </Page>
+    </ExplorePage>
   );
 }
