@@ -1,14 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useState, type ComponentProps } from 'react';
-import {
-  ActionSheetIOS,
-  I18nManager,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { I18nManager, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -20,6 +12,7 @@ import { useCategoryColor } from '@/activity/category-colors';
 import { budgetHeadline } from '@/design/home-model';
 import { categorySymbolName } from '@/design/Mark';
 import { LightScroll, useHeaderRoom } from '@/design/LightScroll';
+import { MonthTitle } from '@/design/MonthPill';
 import { PageHeader } from '@/design/PageHeader';
 import { PageLight } from '@/design/PageLight';
 import { RollingFigure } from '@/design/RollingFigure';
@@ -27,7 +20,6 @@ import { NEUTRAL_MARK_BG, spring } from '@/design/tokens';
 import { LARGE_TEXT } from '@/ListRow';
 import { Text } from '@/LocalizedText';
 import { t } from '@/localization';
-import { currentLocale } from '@/locale-state';
 import type { ExploreMonth } from '@/mobile-api';
 import { useAppColors } from '@/theme';
 import { formatDayMonth, isolate, wholeAmount } from './format';
@@ -47,12 +39,6 @@ type Budget = ExploreMonth['budgets'][number];
 /** The open figure is 52 points of the hero's 68. */
 const OPEN_SCALE = 52 / 68;
 
-function formatMonth(month: string, year?: 'numeric') {
-  return new Intl.DateTimeFormat(currentLocale(), { month: 'long', year, timeZone: 'UTC' }).format(
-    new Date(`${month}-01T12:00:00Z`),
-  );
-}
-
 /** Back button and the month, over the light. */
 export function BudgetsHeader({
   month,
@@ -63,34 +49,15 @@ export function BudgetsHeader({
   months?: string[];
   onSelect?: (month: string) => void;
 }) {
-  const colors = useAppColors();
-  const openMenu = () => {
-    const newest = [...(months ?? [])].reverse();
-    const options = [...newest.map((item) => formatMonth(item, 'numeric')), t('cancel')];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: t('chooseMonth'), options, cancelButtonIndex: options.length - 1 },
-      (index) => {
-        const picked = newest[index];
-        if (picked && picked !== month) onSelect?.(picked);
-      },
-    );
-  };
   return (
     <PageHeader>
-      {month ? (
-        <Pressable
-          accessibilityLabel={formatMonth(month)}
-          accessibilityRole="button"
-          hitSlop={12}
-          onPress={openMenu}
-          style={({ pressed }) => [styles.month, { opacity: pressed ? 0.6 : 1 }]}
+      {month && months && onSelect ? (
+        <MonthTitle
+          month={month}
+          months={months}
+          onSelect={onSelect}
           testID="budgets-month-picker"
-        >
-          <Text maxFontSizeMultiplier={1.3} style={[styles.monthText, { color: colors.ink }]}>
-            {formatMonth(month)}
-          </Text>
-          <SymbolView name="chevron.down" size={11} tintColor={colors.muted} />
-        </Pressable>
+        />
       ) : null}
     </PageHeader>
   );
@@ -357,8 +324,6 @@ function FadedLayer({ top, height }: { top: number; height: number }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  month: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  monthText: { fontSize: 17, fontWeight: '600' },
   hero: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 22 },
   label: { fontSize: 15, lineHeight: 20, textAlign: 'auto', alignSelf: 'flex-start' },
   sub: { marginTop: 4, fontSize: 15, lineHeight: 22, alignSelf: 'flex-start' },

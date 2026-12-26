@@ -9,28 +9,61 @@ name: Explore cards open month-aware drill-downs
 - assertVisible:
     id: explore-category-legend
 - assertVisible:
-    id: explore-spending-Housing
-- tapOn: 'Biggest changes'
+    id: explore-spending-Travel
+- tapOn:
+    id: explore-ranking-changes
+- assertVisible:
+    id: explore-changes-Housing
+- scrollUntilVisible:
+    element:
+      id: explore-expand-categories
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-expand-categories
+- scrollUntilVisible:
+    element:
+      id: explore-changes-Groceries
+    direction: DOWN
+    centerElement: true
 - assertVisible:
     id: explore-changes-Other
+- scrollUntilVisible:
+    element:
+      id: explore-expand-categories
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-expand-categories
-- assertVisible:
-    id: explore-changes-Groceries
-- tapOn:
-    id: explore-expand-categories
+- scrollUntilVisible:
+    element:
+      id: explore-changes-Dining
+    direction: UP
+    centerElement: true
 - tapOn:
     id: explore-changes-Dining
 - assertVisible:
     id: category-detail
-- assertVisible: 'Sept 2026'
+- assertVisible: 'Sep 2026'
 - swipe:
     start: 3%, 50%
     end: 90%, 50%
     duration: 500
-- tapOn: 'Spending'
+- scrollUntilVisible:
+    element:
+      id: explore-ranking-spending
+    direction: UP
+    centerElement: true
 - tapOn:
-    id: explore-month-picker-previous
+    id: explore-ranking-spending
+- tapOn:
+    id: explore-month-picker
+- tapOn: 'August 2026'
+- scrollUntilVisible:
+    element:
+      id: explore-spending-Housing
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-spending-Housing
 - assertVisible: 'Aug 2026'
@@ -39,9 +72,13 @@ name: Explore cards open month-aware drill-downs
     end: 90%, 50%
     duration: 500
 - tapOn:
-    id: explore-month-picker-next
-- assertVisible:
-    id: explore-card-categories
+    id: explore-month-picker
+- tapOn: 'September 2026'
+- scrollUntilVisible:
+    element:
+      id: explore-card-categories
+    direction: DOWN
+    centerElement: true
 - assertVisible:
     id: explore-card-monthly
 - tapOn:
@@ -49,18 +86,19 @@ name: Explore cards open month-aware drill-downs
 - assertVisible:
     id: categories-screen
 - tapOn:
-    id: categories-month-picker-previous
-- assertVisible: 'Aug 2026'
+    id: categories-month-picker
+- tapOn: 'August 2026'
+- assertVisible: 'Spent in August'
 - tapOn:
-    id: categories-month-picker-next
-- assertVisible: 'Sept 2026'
+    id: categories-month-picker
+- tapOn: 'September 2026'
+- assertVisible: 'Spent in September'
 - tapOn:
     id: category-row-Dining
 - assertVisible: 'Top merchants'
 - tapOn:
     id: category-merchant-Wolt
-- assertVisible:
-    id: budget-all
+- assertVisible: 'Transactions'
 - swipe:
     start: 3%, 50%
     end: 90%, 50%
@@ -78,6 +116,11 @@ name: Explore cards open month-aware drill-downs
     duration: 500
 - assertVisible:
     id: explore-screen
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-monthly
 - assertVisible:
@@ -102,13 +145,19 @@ name: Explore cards open month-aware drill-downs
     start: 3%, 50%
     end: 90%, 50%
     duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-card-budgets
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-budgets
 - assertVisible:
     id: budgets-screen
 - tapOn:
     id: budget-row-Dining
-- assertVisible: 'Transactions'
+- assertVisible:
+    id: budget-all
 - swipe:
     start: 3%, 50%
     end: 90%, 50%
@@ -117,6 +166,7 @@ name: Explore cards open month-aware drill-downs
     element:
       id: explore-card-cash-flow
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-cash-flow
 - assertVisible:
@@ -129,7 +179,11 @@ name: Explore cards open month-aware drill-downs
     start: 3%, 50%
     end: 90%, 50%
     duration: 500
-- scroll
+- scrollUntilVisible:
+    element:
+      id: explore-card-recurring
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-recurring
 - assertVisible:
@@ -142,7 +196,7 @@ name: Explore cards open month-aware drill-downs
     id: calendar-previous
 - assertVisible: 'Remaining this month'
 - tapOn:
-    id: calendar-day-2026-09-18
+    id: subscription-day-18
 - stopApp
 - launchApp:
     arguments:
@@ -153,6 +207,7 @@ name: Explore cards open month-aware drill-downs
     element:
       id: explore-card-net-worth
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-net-worth
 - assertVisible:

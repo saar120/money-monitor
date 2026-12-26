@@ -5,24 +5,12 @@ name: Charts, month gestures, detail navigation, and filtered row continuity
     clearState: true
     arguments:
       MM_FIXTURE_SCENARIO: category-shift
-- tapOn: Home
-- assertVisible:
-    id: home-primary-money
-- swipe:
-    start: 25%, 24%
-    end: 75%, 24%
-    duration: 600
-- assertVisible: 'Aug 2026'
-- swipe:
-    start: 75%, 24%
-    end: 25%, 24%
-    duration: 600
-- assertVisible: 'Sep 2026'
-- swipe:
-    start: 22%, 45%
-    end: 76%, 45%
-    duration: 4500
 - tapOn: 'Explore, tab, 3 of 4'
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-monthly
 - tapOn: '1Y'

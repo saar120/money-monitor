@@ -9,6 +9,7 @@ name: Hebrew chart scrub matches chronological bars
     id: tab-home
 - tapOn:
     id: open-settings
+- tapOn: 'Settings|הגדרות'
 - tapOn:
     id: language-he
 - stopApp
@@ -17,6 +18,11 @@ name: Hebrew chart scrub matches chronological bars
       MM_FIXTURE_SCENARIO: category-shift
 - tapOn:
     id: tab-explore
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-monthly
 - swipe:
@@ -42,6 +48,7 @@ name: Hebrew chart scrub matches chronological bars
     id: tab-home
 - tapOn:
     id: open-settings
+- tapOn: 'Settings|הגדרות'
 - tapOn:
     id: language-en
 - stopApp

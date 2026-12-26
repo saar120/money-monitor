@@ -23,7 +23,7 @@ export default function ExploreLayout() {
           headerShown: false,
         }}
       />
-      <Stack.Screen name="categories" options={{ title: t('categories') }} />
+      <Stack.Screen name="categories" options={{ headerShown: false }} />
       <Stack.Screen name="monthly-comparison" options={{ title: t('monthlySpending') }} />
       <Stack.Screen name="budgets" options={{ headerShown: false }} />
       <Stack.Screen name="cash-flow" options={{ title: t('cashFlow') }} />

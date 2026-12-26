@@ -7,6 +7,11 @@ name: Category rows and tiny bars retain their layout
       MM_FIXTURE_SCENARIO: small-bars
 - tapOn:
     id: tab-explore
+- scrollUntilVisible:
+    element:
+      id: explore-card-categories
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-categories
 - assertVisible:
@@ -32,6 +37,11 @@ name: Category rows and tiny bars retain their layout
     start: 3%, 50%
     end: 90%, 50%
     duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-monthly
 - assertVisible:
