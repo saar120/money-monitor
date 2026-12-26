@@ -1,3 +1,4 @@
+import { DraftLeaveGuard } from '@/ui/LeaveGuard';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Plus, WalletCards } from 'lucide-react';
@@ -22,7 +23,7 @@ import { useEscape } from '@/ui/use-escape';
 import { AccountDetails } from './AccountDetails';
 import { Connect } from './Connect';
 import { EditAccount } from './EditAccount';
-import { initialDraft, type Draft } from './edit-account';
+import { accountChanged, initialDraft, type Draft } from './edit-account';
 import { wallet } from './model';
 import { recent } from './queries';
 import { texts } from './texts';
@@ -187,6 +188,7 @@ function Content({ action }: { action: React.ReactNode }) {
     ));
   return (
     <>
+      <DraftLeaveGuard dirty={Object.values(drafts).some(accountChanged)} />
       {search.add === 1 && (
         <Connect
           open

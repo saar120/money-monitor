@@ -175,7 +175,7 @@ export async function* askAdvisor({
     }
   } finally {
     if (accepted || terminal) {
-      void refresh(queryClient, 'advisor');
+      void refresh(queryClient, 'advisor', 'transactions', 'categories');
     }
   }
 }

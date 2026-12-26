@@ -1,4 +1,4 @@
-import { initialDraft, type Draft } from './edit-account';
+import { accountChanged, type Draft } from './edit-account';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { checkAccount, deleteAccount, updateAccount } from '@/api/accounts';
@@ -48,8 +48,7 @@ export function EditAccount({
     meta: { ...deleteAccount.meta, showsOwnError: true },
   });
   const writing = useRef(false);
-  const dirty =
-    JSON.stringify(f) !== JSON.stringify(initialDraft(a).fields) || days !== initialDraft(a).days;
+  const dirty = accountChanged(draft);
   const invalid =
     f.manualScrapeOnly && !!days && (!Number.isSafeInteger(Number(days)) || Number(days) < 1);
   const valid = !!f.displayName.trim() && !invalid && dirty && error !== t.conflict;

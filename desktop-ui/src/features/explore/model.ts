@@ -1,8 +1,12 @@
+import { isShekel } from '@shared/currency';
 import { round2 } from '@/lib/round';
 import { shiftMonth, type Month } from '@/lib/month';
 import type { ExploreOverviewModel } from './overview/model';
 import { neutralColor } from '@/domain/colors';
 
+export function completedShekel(row: { status: string; chargedCurrency: string }) {
+  return row.status === 'completed' && isShekel(row.chargedCurrency);
+}
 export function monthsEnding(month: Month, count: number) {
   return Array.from({ length: count }, (_, index) => shiftMonth(month, index - count + 1));
 }

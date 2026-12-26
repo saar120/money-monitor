@@ -141,123 +141,125 @@ function PeriodPage({ search, cash }: { search: HistorySearch; cash: boolean }) 
           data-left={left}
           data-change={change}
         >
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <h2 className="text-body font-medium text-muted">
-                {cash ? text.left(title) : explore.spentIn(title)}
-              </h2>
-              <Link
-                to="/transactions"
-                search={{ ...activity, direction: cash ? undefined : 'expense' }}
-              >
-                <Amount
-                  value={cash ? left : item.spent}
-                  currency="ILS"
-                  size="hero"
-                  sign={cash ? 'always' : 'never'}
-                />
-              </Link>
-              <div className="min-h-5 text-body text-muted">
-                {cash
-                  ? change !== null &&
-                    (change === 0 ? (
-                      text.same
-                    ) : (
-                      <>
-                        <strong className={change > 0 ? 'text-positive' : 'text-ink'}>
-                          {format.amount(Math.abs(change), 'ILS')}{' '}
-                          {change > 0 ? text.better : text.worse}
-                        </strong>{' '}
-                        {samePoint ? text.point : text.than} {format.monthParts(prevMonth).month}
-                      </>
-                    ))
-                  : model.comparison && <MonthComparison {...model.comparison} />}
+          <div id="chart-monthly-trend">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div>
+                <h2 className="text-body font-medium text-muted">
+                  {cash ? text.left(title) : explore.spentIn(title)}
+                </h2>
+                <Link
+                  to="/transactions"
+                  search={{ ...activity, direction: cash ? undefined : 'expense' }}
+                >
+                  <Amount
+                    value={cash ? left : item.spent}
+                    currency="ILS"
+                    size="hero"
+                    sign={cash ? 'always' : 'never'}
+                  />
+                </Link>
+                <div className="min-h-5 text-body text-muted">
+                  {cash
+                    ? change !== null &&
+                      (change === 0 ? (
+                        text.same
+                      ) : (
+                        <>
+                          <strong className={change > 0 ? 'text-positive' : 'text-ink'}>
+                            {format.amount(Math.abs(change), 'ILS')}{' '}
+                            {change > 0 ? text.better : text.worse}
+                          </strong>{' '}
+                          {samePoint ? text.point : text.than} {format.monthParts(prevMonth).month}
+                        </>
+                      ))
+                    : model.comparison && <MonthComparison {...model.comparison} />}
+                </div>
               </div>
+              {cash && (
+                <div className="flex gap-8">
+                  {(['income', 'expense'] as const).map((direction) => (
+                    <Link
+                      key={direction}
+                      to="/transactions"
+                      search={{ ...activity, direction }}
+                      className="grid text-body text-muted"
+                    >
+                      {direction === 'income' ? text.income : text.spent}
+                      <Amount
+                        size="sm"
+                        value={direction === 'income' ? item.income : item.spent}
+                        currency="ILS"
+                      />
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
-            {cash && (
-              <div className="flex gap-8">
-                {(['income', 'expense'] as const).map((direction) => (
-                  <Link
-                    key={direction}
-                    to="/transactions"
-                    search={{ ...activity, direction }}
-                    className="grid text-body text-muted"
-                  >
-                    {direction === 'income' ? text.income : text.spent}
-                    <Amount
-                      size="sm"
-                      value={direction === 'income' ? item.income : item.spent}
-                      currency="ILS"
-                    />
-                  </Link>
-                ))}
-              </div>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+              <Range
+                count={count}
+                onChange={(size) => {
+                  const next = monthsEnding(end, size).includes(month) ? month : end;
+                  update({
+                    range: size === 12 ? '12' : size === 3 ? '3' : '6',
+                    month: next,
+                    end: next === end ? undefined : end,
+                    diagram: next === month ? search.diagram : undefined,
+                  });
+                }}
+              />
+              {cash && (
+                <div
+                  className="flex flex-wrap gap-5 text-small text-muted"
+                  data-total={period.left}
+                  data-average={period.averageLeft}
+                  data-income={period.income}
+                  data-spent={period.spent}
+                >
+                  {(
+                    [
+                      ['left', text.net],
+                      ['averageLeft', text.average],
+                      ['income', text.income],
+                      ['spent', text.spent],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      {label} <Amount currency="ILS" value={period[key]} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {cash ? (
+              <FlowColumns
+                height={280}
+                label={explore.cashFlowView}
+                data={data.map((row) => ({
+                  ...row,
+                  spending: row.spent,
+                  ariaValueText: `${format.month(row.month)}, ${text.income} ${format.amount(row.income, 'ILS')}, ${text.spent} ${format.amount(row.spent, 'ILS')}`,
+                }))}
+                selectedIndex={selected}
+                onSelect={select}
+                onScrub={setPreview}
+              />
+            ) : (
+              <StackedColumns
+                height={320}
+                labels={data.map((row) => row.label)}
+                series={stacks(models, explore.refunded)}
+                label={explore.monthlyView}
+                selectedIndex={selected}
+                onSelect={select}
+                onScrub={setPreview}
+                highlightedSeriesId={highlight}
+                formatColumnValueText={(_index, total, label) =>
+                  `${label} ${format.amount(total, 'ILS')}`
+                }
+              />
             )}
           </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-            <Range
-              count={count}
-              onChange={(size) => {
-                const next = monthsEnding(end, size).includes(month) ? month : end;
-                update({
-                  range: size === 12 ? '12' : size === 3 ? '3' : '6',
-                  month: next,
-                  end: next === end ? undefined : end,
-                  diagram: next === month ? search.diagram : undefined,
-                });
-              }}
-            />
-            {cash && (
-              <div
-                className="flex flex-wrap gap-5 text-small text-muted"
-                data-total={period.left}
-                data-average={period.averageLeft}
-                data-income={period.income}
-                data-spent={period.spent}
-              >
-                {(
-                  [
-                    ['left', text.net],
-                    ['averageLeft', text.average],
-                    ['income', text.income],
-                    ['spent', text.spent],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key}>
-                    {label} <Amount currency="ILS" value={period[key]} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          {cash ? (
-            <FlowColumns
-              height={280}
-              label={explore.cashFlowView}
-              data={data.map((row) => ({
-                ...row,
-                spending: row.spent,
-                ariaValueText: `${format.month(row.month)}, ${text.income} ${format.amount(row.income, 'ILS')}, ${text.spent} ${format.amount(row.spent, 'ILS')}`,
-              }))}
-              selectedIndex={selected}
-              onSelect={select}
-              onScrub={setPreview}
-            />
-          ) : (
-            <StackedColumns
-              height={320}
-              labels={data.map((row) => row.label)}
-              series={stacks(models, explore.refunded)}
-              label={explore.monthlyView}
-              selectedIndex={selected}
-              onSelect={select}
-              onScrub={setPreview}
-              highlightedSeriesId={highlight}
-              formatColumnValueText={(_index, total, label) =>
-                `${label} ${format.amount(total, 'ILS')}`
-              }
-            />
-          )}
           <div className="sr-only">
             {data.map((row, index) => (
               <button

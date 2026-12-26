@@ -231,75 +231,76 @@ export function ExploreOverviewPage() {
           </div>
         ) : (
           <div data-overview={month} data-spent={model.spent}>
-            {/* Hero + Largest change chip */}
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <div className="min-w-0">
-                <div className="text-body font-medium text-muted">{text.spentIn(monthName)}</div>
-                <div className="-ms-[3px]">
-                  <RollingAmount
-                    value={model.spent}
-                    currency="ILS"
-                    size="hero"
-                    sign="never"
-                    instant={instantRoll}
-                  />
+            <div id="chart-spending-by-category">
+              {/* Hero + Largest change chip */}
+              <div className="flex flex-wrap items-end justify-between gap-6">
+                <div className="min-w-0">
+                  <div className="text-body font-medium text-muted">{text.spentIn(monthName)}</div>
+                  <div className="-ms-[3px]">
+                    <RollingAmount
+                      value={model.spent}
+                      currency="ILS"
+                      size="hero"
+                      sign="never"
+                      instant={instantRoll}
+                    />
+                  </div>
+                  <div className="mt-1 min-h-5 text-body text-muted">
+                    {model.comparison && <MonthComparison {...model.comparison} />}
+                  </div>
                 </div>
-                <div className="mt-1 min-h-5 text-body text-muted">
-                  {model.comparison && <MonthComparison {...model.comparison} />}
-                </div>
+
+                {model.largestChange && (
+                  <Link
+                    to="/explore/category/$name"
+                    params={{ name: model.largestChange.id }}
+                    search={{ month, owner }}
+                    data-explore-largest-change={model.largestChange.label}
+                    data-change={model.largestChange.change}
+                    className="press-scale focus-ring mb-1 inline-flex items-center gap-2.5 rounded-card bg-fill px-3 py-2 shadow-[inset_0_0_0_var(--hair)_var(--line)] hover:bg-press"
+                  >
+                    <CategoryMark
+                      category={model.largestChange.id}
+                      label={model.largestChange.label}
+                      color={model.largestChange.color}
+                      size={26}
+                    />
+                    <span className="text-body font-[550] text-ink">
+                      <bdi>{model.largestChange.label}</bdi>
+                    </span>
+                    <span
+                      className={cn(
+                        'text-small font-[550] tabular-nums',
+                        model.largestChange.change < 0 ? 'text-positive' : 'text-muted',
+                      )}
+                    >
+                      {model.largestChange.change < 0
+                        ? text.chipLess(largestChipAmount)
+                        : text.chipMore(largestChipAmount)}
+                    </span>
+                  </Link>
+                )}
               </div>
 
-              {model.largestChange && (
-                <Link
-                  to="/explore/category/$name"
-                  params={{ name: model.largestChange.id }}
-                  search={{ month, owner }}
-                  data-explore-largest-change={model.largestChange.label}
-                  data-change={model.largestChange.change}
-                  className="press-scale focus-ring mb-1 inline-flex items-center gap-2.5 rounded-card bg-fill px-3 py-2 shadow-[inset_0_0_0_var(--hair)_var(--line)] hover:bg-press"
+              {/* Full-width 300px Mosaic (up to 8 tiles, 9th+ folded into Other) */}
+              {mosaicItems.length > 0 && (
+                <div
+                  className="mt-6"
+                  onContextMenu={contextMenu((target) => {
+                    const id = target.closest<HTMLElement>('[data-tile-id]')?.dataset.tileId;
+                    const tile = spending.find((item) => item.id === id);
+                    return tile ? categoryMenu(tile.id, tile.label) : [];
+                  })}
                 >
-                  <CategoryMark
-                    category={model.largestChange.id}
-                    label={model.largestChange.label}
-                    color={model.largestChange.color}
-                    size={26}
+                  <Mosaic
+                    items={mosaicItems}
+                    maxVisible={8}
+                    className="h-[300px]"
+                    onSelectOther={showList}
                   />
-                  <span className="text-body font-[550] text-ink">
-                    <bdi>{model.largestChange.label}</bdi>
-                  </span>
-                  <span
-                    className={cn(
-                      'text-small font-[550] tabular-nums',
-                      model.largestChange.change < 0 ? 'text-positive' : 'text-muted',
-                    )}
-                  >
-                    {model.largestChange.change < 0
-                      ? text.chipLess(largestChipAmount)
-                      : text.chipMore(largestChipAmount)}
-                  </span>
-                </Link>
+                </div>
               )}
             </div>
-
-            {/* Full-width 300px Mosaic (up to 8 tiles, 9th+ folded into Other) */}
-            {mosaicItems.length > 0 && (
-              <div
-                className="mt-6"
-                onContextMenu={contextMenu((target) => {
-                  const id = target.closest<HTMLElement>('[data-tile-id]')?.dataset.tileId;
-                  const tile = spending.find((item) => item.id === id);
-                  return tile ? categoryMenu(tile.id, tile.label) : [];
-                })}
-              >
-                <Mosaic
-                  items={mosaicItems}
-                  maxVisible={8}
-                  className="h-[300px]"
-                  onSelectOther={showList}
-                />
-              </div>
-            )}
-
             {/* Two columns 2:1 below Mosaic */}
             <div className="mt-9 grid grid-cols-1 items-start gap-9 min-[960px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               {/* Left column: Every category of the month */}

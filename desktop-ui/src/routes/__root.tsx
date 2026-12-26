@@ -76,7 +76,7 @@ function RootLayout() {
 export const Route = createRootRoute({
   // A new install goes to setup from any address. If settings cannot be read, the app still opens.
   beforeLoad: async ({ location }) => {
-    if (location.pathname === '/setup') return;
+    if (location.pathname === '/setup' || sessionStorage.getItem('chart-capture')) return;
     const settings = await queryClient
       .query({ ...settingsQuery, staleTime: 'static' })
       .catch(() => null);

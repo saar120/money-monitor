@@ -367,7 +367,7 @@ export function HomeColumn({
                     }}
                     className={cn(
                       'row-hover focus-ring -mx-3 flex h-11 items-center gap-3 rounded-control px-3',
-                      tx.ignored && 'opacity-55',
+                      (tx.ignored || tx.status !== 'completed') && 'opacity-55',
                     )}
                   >
                     <MerchantMark
@@ -379,6 +379,9 @@ export function HomeColumn({
                     <Name className="grow text-body font-medium text-ink">
                       {merchantName(tx.description)}
                     </Name>
+                    {tx.status !== 'completed' && (
+                      <span className="shrink-0 text-small">{text.pending}</span>
+                    )}
                     <span className="ms-3 shrink-0">
                       <Amount
                         value={tx.chargedAmount}

@@ -33,7 +33,7 @@ import { Page } from '@/ui/Page';
 import { LoadFailed } from '@/ui/Section';
 import { categoryActivity } from './activity-link';
 import { Range, Loading } from './History';
-import { monthsEnding, netSpent } from './model';
+import { completedShekel, monthsEnding, netSpent } from './model';
 import { exploreTexts } from './overview/texts';
 import { detailQuery } from './queries';
 import { texts } from './texts';
@@ -92,6 +92,7 @@ function DetailPage({
   }, [hasNextPage, isFetching, isError, stalled, fetchNextPage]);
   const matching = records.filter(
     (row) =>
+      completedShekel(row) &&
       (!merchant || merchantName(row.description) === name) &&
       (row.chargedAmount < 0 ||
         (row.category && row.category !== 'income' && row.category !== uncategorized)),

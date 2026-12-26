@@ -206,6 +206,23 @@ describe('Home PaceLine equals Hero to the agora', () => {
     expect(lastPacePoint.value).toBe(state.budgetsLeft.left);
   });
 
+  it('keeps pending charges out of both the budget figure and the line', () => {
+    const completed = makeTx({ reportingDate: '2026-12-03', chargedAmount: -100 });
+    const pending = makeTx({ reportingDate: '2026-12-04', chargedAmount: -400, status: 'pending' });
+    const budgets = [makeBudget(1, 'Groceries', 1000, ['groceries'], [completed])];
+    const state = computeHomeState(baseInput({ transactions: [completed, pending], budgets }));
+    expect(state.budgetsLeft.left).toBe(900);
+    expect(state.paceSeries.at(-1)?.value).toBe(900);
+    expect(
+      buildDayFeed(
+        '2026-12',
+        [completed, { ...pending, reportingDate: completed.reportingDate }],
+        [],
+        3,
+        17,
+      )[0]?.totalIls,
+    ).toBe(-100);
+  });
   it('drops below zero base line when total monthly budgets are exceeded', () => {
     const transactions: Transaction[] = [
       makeTx({ reportingDate: '2026-12-03', chargedAmount: -600, category: 'dining' }),

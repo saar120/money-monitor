@@ -1,3 +1,4 @@
+import { DraftLeaveGuard } from '@/ui/LeaveGuard';
 import { invalidFields } from './validation';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Ellipsis } from 'lucide-react';
@@ -214,6 +215,7 @@ function Preferences({ settings }: { settings: AlertSettings }) {
           {(value.summary || invalid.day) && number('day', t.day, t.date, 1, 28)}
         </GroupedRows>
       </div>
+      <DraftLeaveGuard dirty={dirty} />
       <InkBar open={dirty} label={t.dirty}>
         <InkBarButton
           disabled={busy}

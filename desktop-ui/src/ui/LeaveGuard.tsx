@@ -1,3 +1,4 @@
+import { defineText, useText } from '@/i18n/text';
 import { useBlocker, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -30,4 +31,21 @@ export function LeaveGuard({ dirty, beforeUnload = false, ...labels }: Props) {
       onConfirm={() => blocker.proceed?.()}
     />
   );
+}
+
+const labels = defineText({
+  en: {
+    title: 'Discard unsaved changes?',
+    consequence: 'Your changes will be lost.',
+    confirmLabel: 'Discard',
+  },
+  he: {
+    title: 'למחוק את השינויים שלא נשמרו?',
+    consequence: 'השינויים יאבדו.',
+    confirmLabel: 'ביטול שינויים',
+  },
+});
+export function DraftLeaveGuard({ dirty }: { dirty: boolean }) {
+  const text = useText(labels);
+  return <LeaveGuard dirty={dirty} beforeUnload {...text} />;
 }

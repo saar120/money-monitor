@@ -1,3 +1,4 @@
+import { DraftLeaveGuard } from '@/ui/LeaveGuard';
 import {
   LOW_CONFIDENCE_REASON,
   NO_CATEGORY_REASON,
@@ -459,6 +460,17 @@ export function ReviewPage() {
         aria-busy={pending || categories.isPending || accounts.isPending || busy}
         className="px-4 pb-10"
       >
+        <DraftLeaveGuard
+          dirty={Object.values(drafts).some((item) => {
+            const original = initial(item.row);
+            return (
+              item.category !== original.category ||
+              item.owner !== original.owner ||
+              item.date !== original.date ||
+              item.included !== original.included
+            );
+          })}
+        />
         {pending ? (
           <Skeleton className="mx-auto h-[580px] max-w-[480px]" rounded="control" />
         ) : list.isError && !problem?.retry ? (

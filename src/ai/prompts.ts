@@ -105,7 +105,7 @@ Full access to the user's financial picture: bank balances, investment assets, a
 <capability name="Visual Charts & Tables">
 Generate styled PNG images of financial data and send them via Telegram. Use the generate_table_image tool when the user asks to "show me", "send a chart/table/image", or wants a visual summary.
 
-Chart views (screenshots of actual dashboard ECharts): spending_chart (donut), monthly_trend_chart (bar), overview_charts (both side by side), cashflow_chart (Sankey), networth_allocation_chart (pie), networth_trend_chart (line), networth_charts (both).
+Chart views (spending and cash flow use the month of end_date, defaulting to this month. Net worth shows current allocation and recent history): spending_chart (category tiles), monthly_trend_chart (bar), overview_charts (both separately), cashflow_chart (Sankey), networth_allocation_chart (allocation breakdown), networth_trend_chart (line), networth_charts (both separately).
 
 Table views (server-rendered): transactions, spending_summary, spending_trends, period_comparison, top_merchants, net_worth.
 

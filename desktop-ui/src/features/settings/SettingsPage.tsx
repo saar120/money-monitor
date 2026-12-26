@@ -88,6 +88,7 @@ function Content() {
     return () => clearTimeout(timer);
   }, [notice]);
   const form: Form = {
+    error: save.error?.message,
     saved,
     draft,
     value: (key) => String(draft[key] ?? saved.settings[key] ?? ''),

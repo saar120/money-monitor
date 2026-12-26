@@ -175,6 +175,18 @@ test.describe('investments', () => {
     await app.netWorth.openAsset(PORTFOLIO);
   }
 
+  test('asks before leaving a changed holding price', async ({ app, backend, page, ui }) => {
+    test.skip(ui !== 'react', 'The React price editor guards navigation.');
+    await openPortfolio(app, backend);
+    await page.getByRole('button', { name: 'Update values', exact: true }).click();
+    const price = page.getByLabel(`Price per unit: ${FUND}`, { exact: true });
+    await price.fill('120');
+    await app.shell.goTo('home');
+    await expect(page.getByText('Discard unsaved changes?', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(price).toHaveValue('120');
+  });
+
   test('new prices and quantities are worth the right amount in shekels', async ({
     app,
     backend,

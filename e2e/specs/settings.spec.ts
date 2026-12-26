@@ -27,6 +27,20 @@ test.describe('language and appearance', () => {
 });
 
 test.describe('saving', () => {
+  test('keeps a rejected custom schedule for correction', async ({ app, ui, page, guard }) => {
+    test.skip(ui !== 'react', 'The React form displays the schedule error inline.');
+    await app.settings.open();
+    await app.settings.change({ refreshSchedule: 'Every day at 18:00' });
+    await app.settings.change({ refreshSchedule: 'Custom schedule' });
+    const cron = page.locator('#SCRAPE_CRON');
+    await expect(cron).toHaveValue('0 18 * * *');
+    await app.settings.change({ customSchedule: 'wrong' });
+    guard.expectFailure(/\/api\/settings$/, 400);
+    await app.settings.save();
+    await expect(page.getByText('Invalid cron schedule', { exact: true })).toBeVisible();
+    await expect(cron).toHaveValue('wrong');
+  });
+
   test('keeps every kind of setting', async ({ app }) => {
     const changes = {
       refreshSchedule: 'Every day at 18:00',

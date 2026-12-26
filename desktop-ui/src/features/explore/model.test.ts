@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { netSpent, stacks, totals } from './model';
+import { completedShekel, netSpent, stacks, totals } from './model';
 import { computeExploreOverview } from './overview/model';
 
 it('reconciles a column and its category list with gross spending including the refunded part', () => {
@@ -41,4 +41,14 @@ it('balances monthly and period cash flow to the agora', () => {
   ];
   expect(totals(months.slice(0, 1)).left).toBe(13.02);
   expect(totals(months)).toMatchObject({ income: 100.3, spent: 102.33, left: -2.03 });
+});
+
+it('counts only completed shekel rows in category and merchant details', () => {
+  const rows = [
+    { status: 'completed', chargedCurrency: 'ILS', chargedAmount: -50 },
+    { status: 'completed', chargedCurrency: 'USD', chargedAmount: -100 },
+    { status: 'pending', chargedCurrency: 'ILS', chargedAmount: -200 },
+  ].filter(completedShekel);
+  expect(rows).toHaveLength(1);
+  expect(netSpent(rows)).toBe(50);
 });

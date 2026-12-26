@@ -18,3 +18,11 @@ export function initialDraft(account: Account) {
   };
 }
 export type Draft = ReturnType<typeof initialDraft>;
+
+export function accountChanged(draft: Draft | undefined) {
+  if (!draft) return false;
+  const original = initialDraft(draft.account);
+  return (
+    JSON.stringify(draft.fields) !== JSON.stringify(original.fields) || draft.days !== original.days
+  );
+}

@@ -10,6 +10,7 @@ export function categoryActivity(category: string, month: Month, owner: string |
     owner,
     category,
     search: '',
+    status: 'completed' as const,
     inclusion: 'included' as const,
     direction:
       category === uncategorized || category === 'income' ? ('expense' as const) : undefined,

@@ -7,6 +7,7 @@ import { Button } from '@/ui/Button';
 import { Switch } from '@/ui/Switch';
 import { texts } from './texts';
 export interface Form {
+  error?: string;
   saved: SettingsResponse;
   draft: SettingsUpdateInput;
   value: (key: string) => string;

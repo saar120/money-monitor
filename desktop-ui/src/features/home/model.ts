@@ -152,7 +152,7 @@ function buildCategoryLookup(categories: readonly Category[]): Map<string, Categ
 
 /**
  * Computes budget progress as of `day` from active monthly budgets and the month's transactions.
- * Mirrors `src/services/budgets.ts`: every non-ignored negative transaction whose category belongs
+ * Mirrors `src/services/budgets.ts`: every completed, non-ignored negative transaction whose category belongs
  * to a budget counts toward that budget, so overlapping budgets count the charge once per budget.
  */
 export function computeBudgetLeftByDay(
@@ -199,7 +199,13 @@ export function computeBudgetLeftByDay(
   );
 
   for (const tx of monthTransactions) {
-    if (tx.ignored || tx.chargedAmount >= 0 || !tx.category || !isShekel(tx.chargedCurrency))
+    if (
+      tx.status !== 'completed' ||
+      tx.ignored ||
+      tx.chargedAmount >= 0 ||
+      !tx.category ||
+      !isShekel(tx.chargedCurrency)
+    )
       continue;
     const txDay = dayOfIso(tx.reportingDate);
     if (txDay < 1 || txDay > daysCount) continue;
@@ -287,7 +293,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const dailyExpense = Array.from({ length: day + 1 }, () => 0);
   const counted = monthTransactions.filter((tx) => {
     const txDay = dayOfIso(tx.reportingDate);
-    return !tx.ignored && txDay >= 1 && txDay <= day;
+    return tx.status === 'completed' && !tx.ignored && txDay >= 1 && txDay <= day;
   });
   const expensesByDay = new Map<number, Transaction[]>();
 
@@ -528,7 +534,10 @@ export function buildDayFeed(
       .sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
 
   const sumIls = (txs: readonly Transaction[]): number | null => {
-    const ils = txs.filter((tx) => isShekel(tx.chargedCurrency) && !tx.ignored);
+    // Pending rows are listed, but count in no figure until they are charged.
+    const ils = txs.filter(
+      (tx) => tx.status === 'completed' && isShekel(tx.chargedCurrency) && !tx.ignored,
+    );
     if (ils.length === 0) return null;
     return round2(ils.reduce((sum, tx) => sum + tx.chargedAmount, 0));
   };
