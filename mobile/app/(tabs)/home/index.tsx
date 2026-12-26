@@ -1,4 +1,5 @@
-import { GlassButton, GlassChrome } from '@/design/GlassButton';
+import { GlassButton } from '@/design/GlassButton';
+import { useSavedViewRoom } from '@/SavedViewStrip';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -119,7 +120,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const money = useMoneyData();
   const selected = useOverviewMonth();
-  const { error, status, reload, source, credential, availability } = money;
+  const { error, status, reload, source, credential } = money;
+  const savedViewRoom = useSavedViewRoom();
   const home = selected.overview;
 
   const [refreshing, setRefreshing] = useState(false);
@@ -400,16 +402,6 @@ export default function HomeScreen() {
   const visibleUpcoming = model.upcomingCharges.slice(0, MAX_UPCOMING_ROWS);
   const hiddenUpcoming = Math.max(0, model.upcomingCharges.length - MAX_UPCOMING_ROWS);
 
-  const isSavedView = availability === 'saved-view' || availability === 'stale-saved-view';
-  const savedWhen = home.snapshot?.calculatedAt
-    ? new Intl.DateTimeFormat(currentLocale(), {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(home.snapshot.calculatedAt))
-    : '';
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.canvas }]}>
       <PageLight first={model.pageLight?.first} second={model.pageLight?.second} height={420} />
@@ -529,19 +521,7 @@ export default function HomeScreen() {
           ></GlassButton>
         </View>
 
-        {isSavedView && savedWhen ? (
-          <View style={styles.savedStripWrap}>
-            <GlassChrome style={styles.savedStrip}>
-              <Text
-                maxFontSizeMultiplier={1.25}
-                numberOfLines={1}
-                style={[styles.savedStripText, { color: colors.muted }]}
-              >
-                {t('fromYourMac', { when: savedWhen })}
-              </Text>
-            </GlassChrome>
-          </View>
-        ) : null}
+        <View style={{ height: savedViewRoom }} />
 
         {error ? (
           <Text style={[styles.errorLine, { color: colors.critical }]}>
@@ -1179,22 +1159,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 15,
     fontWeight: '600',
-  },
-  savedStripWrap: {
-    paddingHorizontal: 16,
-    marginTop: 8,
-    alignItems: 'center',
-  },
-  savedStrip: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    overflow: 'hidden',
-  },
-  savedStripText: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '500',
   },
   errorLine: {
     fontSize: 13,

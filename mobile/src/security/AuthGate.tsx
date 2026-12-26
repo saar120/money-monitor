@@ -4,9 +4,17 @@ import * as Device from 'expo-device';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Keyboard, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Image, Keyboard, Linking, StyleSheet, useColorScheme, View } from 'react-native';
 import { FullWindowOverlay } from 'react-native-screens';
+import { ScaleButton } from '@/design/GlassButton';
+import { PageLight } from '@/design/PageLight';
 import { useAppColors } from '@/theme';
+
+// Image assets have no module types here.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const ICON = require('../../assets/icon.png') as number;
+const DARK_ICON = require('../../assets/icon-dark.png') as number;
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 type GateState = 'checking' | 'authenticating' | 'locked' | 'setup-required' | 'unlocked';
 
@@ -18,6 +26,7 @@ export function AuthGate({
   previewLocked?: boolean;
 }) {
   const colors = useAppColors();
+  const scheme = useColorScheme();
   const [state, setState] = useState<GateState>(previewLocked ? 'locked' : 'checking');
   const [hasUnlocked, setHasUnlocked] = useState(false);
   const [message, setMessage] = useState(t('financialInformationStaysHiddenUntilYouUnlock'));
@@ -121,45 +130,47 @@ export function AuthGate({
       {/* Sheets and modals are presented above this React tree, so the lock is too. */}
       {state !== 'unlocked' ? (
         <FullWindowOverlay>
-          <View style={[styles.screen, { backgroundColor: colors.background }]} testID="auth-gate">
-            <View style={[styles.iconWell, { backgroundColor: colors.accentSoft }]}>
-              <SymbolView name="lock.shield.fill" size={34} tintColor={colors.accent} />
+          <View style={[styles.screen, { backgroundColor: colors.canvas }]} testID="auth-gate">
+            <PageLight first={colors.muted} />
+            <View
+              accessibilityElementsHidden
+              style={[styles.appMark, { backgroundColor: colors.raised }]}
+            >
+              <Image source={scheme === 'dark' ? DARK_ICON : ICON} style={styles.appIcon} />
             </View>
-            <Text style={[styles.title, { color: colors.text }]}>{t('moneyMonitorIsLocked')}</Text>
-            <Text style={[styles.message, { color: colors.secondary }]}>{message}</Text>
+            <Text
+              accessibilityLabel={t('moneyMonitorIsLocked')}
+              style={[styles.title, { color: colors.ink }]}
+            >
+              {t('appName')}
+            </Text>
+            {/* The message speaks up only when there is something to do about it. */}
+            {state === 'setup-required' ||
+            message === t('moneyMonitorIsStillLockedTryAgainWhenYouAreReady') ? (
+              <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
+            ) : null}
             {state === 'locked' && !previewLocked ? (
-              <Pressable
-                accessibilityRole="button"
+              <ScaleButton
                 accessibilityLabel={t('unlockMoneyMonitor')}
                 onPress={() => void authenticate()}
-                style={({ pressed }) => [
-                  styles.unlockButton,
-                  { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-                ]}
+                style={[styles.unlockButton, { backgroundColor: colors.ink }]}
               >
-                <SymbolView name="faceid" size={20} tintColor={colors.onAccent} />
-                <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>{t('unlock')}</Text>
-              </Pressable>
+                <SymbolView name="faceid" size={21} tintColor={colors.canvas} />
+                <Text style={[styles.unlockLabel, { color: colors.canvas }]}>{t('unlock')}</Text>
+              </ScaleButton>
             ) : null}
             {state === 'setup-required' ? (
-              <Pressable
-                accessibilityRole="button"
+              <ScaleButton
                 accessibilityLabel={t('openIPhoneSettings')}
                 onPress={() => void Linking.openSettings()}
-                style={({ pressed }) => [
-                  styles.unlockButton,
-                  { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-                ]}
+                style={[styles.unlockButton, { backgroundColor: colors.ink }]}
               >
-                <SymbolView name="gearshape.fill" size={19} tintColor={colors.onAccent} />
-                <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>
+                <SymbolView name="gearshape.fill" size={19} tintColor={colors.canvas} />
+                <Text style={[styles.unlockLabel, { color: colors.canvas }]}>
                   {t('openSettings')}
                 </Text>
-              </Pressable>
+              </ScaleButton>
             ) : null}
-            <Text style={[styles.privacyNote, { color: colors.tertiary }]}>
-              {t('protectedOnThisIPhone')}
-            </Text>
           </View>
         </FullWindowOverlay>
       ) : null}
@@ -181,14 +192,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 36,
   },
-  iconWell: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 28,
+  appMark: {
+    padding: 3,
+    borderRadius: 32,
+    borderCurve: 'continuous',
+    marginBottom: 24,
+    transform: [{ rotate: '-4deg' }],
+    shadowColor: '#0e0f12',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 9,
   },
+  appIcon: { width: 84, height: 84, borderRadius: 29, borderCurve: 'continuous' },
   title: {
     fontSize: 28,
     lineHeight: 34,
@@ -198,16 +213,15 @@ const styles = StyleSheet.create({
   },
   message: { marginTop: 12, fontSize: 17, lineHeight: 24, textAlign: 'center' },
   unlockButton: {
-    minWidth: 164,
-    minHeight: 50,
+    minWidth: 200,
+    minHeight: 56,
     marginTop: 30,
-    borderRadius: 13,
-    paddingHorizontal: 22,
+    borderRadius: 28,
+    paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
   },
-  unlockLabel: { fontSize: 17, fontWeight: '600' },
-  privacyNote: { position: 'absolute', bottom: 44, fontSize: 13 },
+  unlockLabel: { fontSize: 18, fontWeight: '600' },
 });

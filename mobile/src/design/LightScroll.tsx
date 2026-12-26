@@ -5,6 +5,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSavedViewRoom } from '@/SavedViewStrip';
 import { useAppColors } from '@/theme';
 
 /** From the screen's top to the first line under a `PageHeader`, without the status bar. */
@@ -13,7 +14,7 @@ const HEADER_ROOM = 62;
 const DISSOLVE = 30;
 
 export function useHeaderRoom() {
-  return useSafeAreaInsets().top + HEADER_ROOM;
+  return useSafeAreaInsets().top + HEADER_ROOM + useSavedViewRoom();
 }
 
 /** The page's scroll view under a `PageHeader`: rows dissolve before they reach the title. */

@@ -11,14 +11,13 @@ import {
 } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Settings, useColorScheme, View, Pressable } from 'react-native';
+import { Settings, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthGate } from '@/security/AuthGate';
 import { selectFixtureScenario } from '@/fixture-selection';
-import { Text } from '@/LocalizedText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SubscriptionsProvider } from '@/subscriptions/SubscriptionsProvider';
-import { MoneyDataProvider, useMoneyData } from '@/MoneyData';
+import { MoneyDataProvider } from '@/MoneyData';
+import { SavedViewStrip } from '@/SavedViewStrip';
 import { LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
 import { useAppColors } from '@/theme';
 import { LanguageProvider, t, useLanguage } from '@/localization';
@@ -47,6 +46,14 @@ function AppLayout() {
     sheetGrabberVisible: true,
     sheetCornerRadius: 40,
     contentStyle: { backgroundColor: colors.raised },
+  };
+
+  // Never `fullScreenModal`: iOS then takes the app below out of the window, and with it the
+  // privacy lock, so the page stays readable while locked.
+  const fullScreen = {
+    headerShown: false,
+    presentation: 'transparentModal' as const,
+    animation: 'slide_from_bottom' as const,
   };
 
   useEffect(() => {
@@ -82,7 +89,6 @@ function AppLayout() {
         <AuthGate previewLocked={previewLocked}>
           <MoneyDataProvider>
             <SubscriptionsProvider>
-              <SavedViewNotice />
               <NavigationPersistence />
               <Stack
                 screenOptions={{
@@ -97,15 +103,9 @@ function AppLayout() {
                 <Stack.Screen name="index" options={{ headerShown: false }} />
                 {/* The launch redirect replaces index with the tabs; without this they slide in sideways. */}
                 <Stack.Screen name="(tabs)" options={{ animation: 'none', headerShown: false }} />
-                <Stack.Screen
-                  name="scanner"
-                  options={{ headerShown: false, presentation: 'fullScreenModal' }}
-                />
+                <Stack.Screen name="scanner" options={fullScreen} />
                 <Stack.Screen name="foundation" options={{ headerShown: false }} />
-                <Stack.Screen
-                  name="review"
-                  options={{ headerShown: false, presentation: 'fullScreenModal' }}
-                />
+                <Stack.Screen name="review" options={fullScreen} />
                 <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
                 <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
                 <Stack.Screen
@@ -124,6 +124,8 @@ function AppLayout() {
                 <Stack.Screen name="settings" options={{ headerShown: false }} />
                 <Stack.Screen name="accounts-attention" options={{ headerShown: false }} />
               </Stack>
+              {/* After the stack: it floats over the pages without moving them. */}
+              <SavedViewStrip />
             </SubscriptionsProvider>
           </MoneyDataProvider>
         </AuthGate>
@@ -141,36 +143,4 @@ function NavigationPersistence() {
   }, [pathname]);
 
   return null;
-}
-
-function SavedViewNotice() {
-  const { availability, reload } = useMoneyData();
-  const colors = useAppColors();
-  const insets = useSafeAreaInsets();
-  if (availability !== 'saved-view' && availability !== 'stale-saved-view') return null;
-  return (
-    <View
-      accessibilityRole="alert"
-      style={{
-        paddingTop: insets.top,
-        backgroundColor: colors.surface,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <Text
-        style={{
-          color: availability === 'stale-saved-view' ? colors.warning : colors.secondary,
-          paddingVertical: 12,
-        }}
-      >
-        {t(availability === 'stale-saved-view' ? 'staleSavedView' : 'savedView')}
-      </Text>
-      <Pressable accessibilityRole="button" onPress={() => void reload()} style={{ padding: 12 }}>
-        <Text style={{ color: colors.ink }}>{t('tryAgain')}</Text>
-      </Pressable>
-    </View>
-  );
 }
