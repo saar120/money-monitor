@@ -4,6 +4,94 @@ import { expect, known, LAST_MONTH, test, THIS_MONTH } from '../support/test.ts'
 
 const { coffee, market, books, refund, bulk } = known;
 
+test.describe('Activity in React', () => {
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'react');
+  });
+
+  test('selects the transaction shown after stepping down', async ({ app }) => {
+    await app.activity.open();
+    await app.activity.openTransaction(coffee.description);
+    await app.shell.press('Escape');
+    await expect.poll(() => app.activity.rowFocused(coffee.description)).toBe(true);
+    await app.shell.press('Enter');
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(coffee.description);
+    await app.shell.press('ArrowDown');
+    const rows = await app.activity.rows();
+    const next = rows[rows.findIndex((row) => row.description === coffee.description) + 1];
+    expect(next).toBeDefined();
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(next?.description);
+    await app.shell.press('x');
+    await expect.poll(() => app.activity.selectedRows()).toEqual([next?.description]);
+  });
+
+  test('focuses the note only for the requested transaction', async ({ app }) => {
+    await app.activity.open();
+    await app.activity.openTransaction(coffee.description);
+    await app.shell.press('n');
+    await app.shell.type('Draft');
+    await expect.poll(async () => (await app.activity.details())?.note).toBe('Draft');
+    await app.shell.press('Escape');
+    await app.activity.openTransaction(market.description);
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(market.description);
+    await app.shell.press('x');
+    await expect.poll(() => app.activity.selectedRows()).toEqual([market.description]);
+  });
+
+  test('restores the note before closing the drawer on Escape', async ({ app, page }) => {
+    await page.setViewportSize({ width: 850, height: 800 });
+    await app.activity.open();
+    await app.activity.openTransaction(coffee.description);
+    await app.activity.draft({ note: 'Discard' });
+    await app.shell.press('Escape');
+    await expect.poll(async () => (await app.activity.details())?.note).toBe('');
+    await app.shell.press('Escape');
+    await expect.poll(() => app.activity.details()).toBeNull();
+  });
+
+  test('waits for a retry after the second page fails', async ({ app, page, guard }) => {
+    guard.expectFailure(/\/api\/transactions$/, 500);
+    await app.activity.open({ startDate: '2026-04-01', endDate: '2026-09-30' });
+    const first = (await app.activity.rows()).length;
+    let attempts = 0;
+    await page.route(
+      (url) => url.pathname === '/api/transactions',
+      (route) => {
+        attempts++;
+        return attempts === 1 ? route.fulfill({ status: 500 }) : route.fallback();
+      },
+    );
+    await app.activity.loadMore();
+    await expect.poll(() => app.activity.loadError()).not.toBeNull();
+    expect((await app.activity.rows()).length).toBe(first);
+    await app.activity.retryLoading();
+    await expect.poll(async () => (await app.activity.rows()).length).toBeGreaterThan(first);
+    expect(attempts).toBe(2);
+  });
+
+  test('opens the adjacent transaction after review', async ({ app }) => {
+    await app.activity.open({ review: 'needed' });
+    const rows = await app.activity.rows();
+    expect(rows.length).toBeGreaterThan(1);
+    await app.activity.openTransaction(known.review[0].description);
+    const index = rows.findIndex((row) => row.description === known.review[0].description);
+    const adjacent = rows[index + 1] ?? rows[index - 1];
+    await app.activity.confirmReview();
+    await expect
+      .poll(async () => (await app.activity.details())?.description)
+      .toBe(adjacent?.description);
+    await expect
+      .poll(async () => (await app.activity.rows()).map((row) => row.description))
+      .not.toContain(known.review[0].description);
+  });
+});
+
 test.describe('finding transactions', () => {
   test('opens on this month and agrees with the saved data', async ({ app, backend }) => {
     await app.activity.open();

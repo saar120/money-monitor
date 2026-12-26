@@ -35,10 +35,11 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { popupClass } from '@/ui/popup';
+import { LoadFailed } from '@/ui/Section';
 import { SelectMenu } from '@/ui/Select';
 import { toasts } from '@/ui/toast';
 import { FailedEdits } from './FailedEdits';
-import { groupTransactionsByDay } from './model';
+import { groupTransactionsByDay, merchantSearch } from './model';
 import { noFilters, type ActivitySearch } from './search';
 import { SelectionBar } from './SelectionBar';
 import { activityTexts } from './texts';
@@ -51,6 +52,7 @@ interface LedgerProps {
   onSelect: (selection: ReadonlySet<number>) => void;
   onFind: (changes: Partial<ActivitySearch>) => void;
   onOpen: (id: number, instant: boolean) => void;
+  onReviewed: (id: number) => void;
   onFocusNote: (id: number) => void;
 }
 
@@ -58,7 +60,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (
+    (tag === 'INPUT' && !target.matches('input[type="checkbox"]')) ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT'
+  )
+    return true;
   return Boolean(
     target.closest('[role="dialog"],[role="menu"],[role="listbox"],[role="combobox"]'),
   );
@@ -79,6 +86,7 @@ export function Ledger({
   onSelect,
   onFind,
   onOpen,
+  onReviewed,
   onFocusNote,
 }: LedgerProps) {
   const text = useText(activityTexts);
@@ -87,6 +95,7 @@ export function Ledger({
     data: listData,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     fetchNextPage,
   } = useSuspenseInfiniteQuery(transactionQueries.list(filters));
   const categoriesData = useSuspenseQuery(categoryQueries.all()).data;
@@ -129,7 +138,7 @@ export function Ledger({
   const activeMenuTx = rowMenu ? byId.get(rowMenu.id) : undefined;
 
   // Infinite scroll: fetch next page when scrolling near the bottom; Load more button stays as fallback.
-  const canAutoLoad = hasNextPage && !isFetchingNextPage;
+  const canAutoLoad = hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
     if (!sentinel || !canAutoLoad) return;
@@ -187,9 +196,18 @@ export function Ledger({
     if (trigger) openCategory(id, trigger);
   }
 
-  function copyValue(value: string) {
-    void navigator.clipboard.writeText(value);
-    toasts.add({ title: text.copied });
+  function review(transaction: Transaction) {
+    editTransaction(transaction, { reviewed: true });
+    onReviewed(transaction.id);
+  }
+
+  async function copyValue(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toasts.add({ title: text.copied });
+    } catch {
+      toasts.add({ title: text.copyFailed });
+    }
   }
 
   function buildMenuEntries(id: number | null): ContextMenuEntry[] {
@@ -205,7 +223,7 @@ export function Ledger({
       entries.push({
         label: text.markReviewed,
         disabled: !canReview,
-        run: () => editTransaction(tx, { reviewed: true }),
+        run: () => review(tx),
       });
     }
     entries.push(
@@ -217,15 +235,15 @@ export function Ledger({
       'separator',
       {
         label: text.showAllFrom(name),
-        run: () => onFind({ search: name }),
+        run: () => onFind({ search: merchantSearch(tx.description) }),
       },
       {
         label: text.copyAmount,
-        run: () => copyValue(format.signedAmount(tx.chargedAmount, tx.chargedCurrency)),
+        run: () => void copyValue(format.signedAmount(tx.chargedAmount, tx.chargedCurrency)),
       },
       {
         label: text.copyDescription,
-        run: () => copyValue(tx.description),
+        run: () => void copyValue(tx.description),
       },
     );
     return entries;
@@ -282,7 +300,7 @@ export function Ledger({
 
     if (event.shiftKey) return;
     const key = event.key.toLowerCase();
-    const targetId = focusedTransactionId() ?? search.transactionId ?? null;
+    const targetId = search.transactionId ?? focusedTransactionId();
     if (targetId === null) return;
     const targetTx = byId.get(targetId);
     if (!targetTx) return;
@@ -299,7 +317,7 @@ export function Ledger({
     } else if (key === 'r' || event.code === 'KeyR') {
       if (targetTx.needsReview && targetTx.category && targetTx.category !== uncategorized) {
         event.preventDefault();
-        editTransaction(targetTx, { reviewed: true });
+        review(targetTx);
       }
     }
   });
@@ -450,7 +468,7 @@ export function Ledger({
                     <MenuItem
                       icon={<CheckCircle2 size={14} />}
                       disabled={!activeMenuTx.category || activeMenuTx.category === uncategorized}
-                      onClick={() => editTransaction(activeMenuTx, { reviewed: true })}
+                      onClick={() => review(activeMenuTx)}
                     >
                       {text.markReviewed}
                     </MenuItem>
@@ -476,14 +494,14 @@ export function Ledger({
                   <MenuSeparator />
                   <MenuItem
                     icon={<Search size={14} />}
-                    onClick={() => onFind({ search: merchantName(activeMenuTx.description) })}
+                    onClick={() => onFind({ search: merchantSearch(activeMenuTx.description) })}
                   >
                     {text.showAllFrom(merchantName(activeMenuTx.description))}
                   </MenuItem>
                   <MenuItem
                     icon={<Copy size={14} />}
                     onClick={() =>
-                      copyValue(
+                      void copyValue(
                         format.signedAmount(
                           activeMenuTx.chargedAmount,
                           activeMenuTx.chargedCurrency,
@@ -495,7 +513,7 @@ export function Ledger({
                   </MenuItem>
                   <MenuItem
                     icon={<Copy size={14} />}
-                    onClick={() => copyValue(activeMenuTx.description)}
+                    onClick={() => void copyValue(activeMenuTx.description)}
                   >
                     {text.copyDescription}
                   </MenuItem>
@@ -510,14 +528,18 @@ export function Ledger({
 
       <footer className="mt-4 flex items-center gap-4 border-t border-line py-4 text-small text-muted">
         <span>{text.count(transactions.length, pagination.total)}</span>
-        {hasNextPage && (
-          <Button
-            variant="secondary"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {text.loadMore}
-          </Button>
+        {isFetchNextPageError ? (
+          <LoadFailed onRetry={() => void fetchNextPage()} />
+        ) : (
+          hasNextPage && (
+            <Button
+              variant="secondary"
+              disabled={isFetchingNextPage}
+              onClick={() => void fetchNextPage()}
+            >
+              {text.loadMore}
+            </Button>
+          )
         )}
       </footer>
 

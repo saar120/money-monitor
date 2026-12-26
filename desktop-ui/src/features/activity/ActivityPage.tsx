@@ -64,7 +64,7 @@ export function ActivityPage() {
   const [selection, setSelection] = useState(nothing);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsInstant, setDetailsInstant] = useState(false);
-  const [focusNoteToken, setFocusNoteToken] = useState(0);
+  const [noteTarget, setNoteTarget] = useState<number | null>(null);
   const lastOpenedIdRef = useRef<number | null>(null);
 
   const { month = thisMonth(), transactionId } = search;
@@ -95,6 +95,7 @@ export function ActivityPage() {
   }
 
   function openTransaction(id: number, instant: boolean) {
+    setNoteTarget(null);
     lastOpenedIdRef.current = id;
     setDetailsInstant(instant);
     // Names the month too, so a reload shows the same list around it.
@@ -102,6 +103,7 @@ export function ActivityPage() {
   }
 
   function closeTransaction(restoreFocus: boolean) {
+    setNoteTarget(null);
     const closedId = transactionId ?? lastOpenedIdRef.current;
     show({ transactionId: undefined });
     if (restoreFocus && closedId !== null) {
@@ -113,9 +115,16 @@ export function ActivityPage() {
     }
   }
 
+  function advanceReview(id: number) {
+    if (search.review !== 'needed' || id !== transactionId) return;
+    const adjacent = nextId ?? prevId;
+    if (adjacent === undefined) closeTransaction(false);
+    else openTransaction(adjacent, true);
+  }
+
   function focusNoteFor(id: number) {
     openTransaction(id, true);
-    setFocusNoteToken((count) => count + 1);
+    setNoteTarget(id);
   }
 
   useEscape(() => {
@@ -187,7 +196,8 @@ export function ActivityPage() {
                   if (nextId !== undefined) openTransaction(nextId, instant);
                 }}
                 onClose={() => closeTransaction(true)}
-                focusNoteToken={focusNoteToken}
+                onFocusNote={noteTarget === transactionId ? () => setNoteTarget(null) : undefined}
+                onReviewed={advanceReview}
               />
             </Section>
           ) : null,
@@ -244,6 +254,7 @@ export function ActivityPage() {
             onFind={find}
             onOpen={openTransaction}
             onFocusNote={focusNoteFor}
+            onReviewed={advanceReview}
           />
         </Section>
       </div>

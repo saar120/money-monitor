@@ -47,6 +47,13 @@ export interface RailMosaicCategory {
   color: string;
 }
 
+export function merchantSearch(description: string): string {
+  const name = merchantName(description);
+  if (description.includes(name)) return name;
+  const prefix = description.split(/\d{5,}/u)[0]?.trim();
+  return prefix && prefix !== description.trim() ? merchantName(prefix) : name;
+}
+
 /** Same merchant equivalence as recurring payments: cleaned name, NFKC, lowercase. */
 export function activityMerchantKey(description: string): string {
   return merchantName(description).normalize('NFKC').toLocaleLowerCase();
