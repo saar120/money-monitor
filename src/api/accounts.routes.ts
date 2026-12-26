@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
-import { accounts, members, transactions, scrapeLogs } from '../db/schema.js';
+import {
+  accountBalanceHistory,
+  accounts,
+  members,
+  scrapeLogs,
+  transactions,
+} from '../db/schema.js';
 import { setCredentials, deleteCredentials } from '../scraper/credential-store.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -174,24 +180,31 @@ export async function accountsRoutes(app: FastifyInstance) {
     const existing = db.select().from(accounts).where(eq(accounts.id, id)).get();
     if (!existing) return reply.status(404).send({ error: 'Account not found' });
 
-    // Only delete credentials if no other account shares them
-    const siblings = db
+    const deleteTransactions = request.query.deleteTransactions === 'true';
+    const hasTransactions = db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(eq(transactions.accountId, id))
+      .limit(1)
+      .get();
+    if (hasTransactions && !deleteTransactions) {
+      return reply.status(409).send({ error: 'Account still has transactions' });
+    }
+
+    // All or nothing: a failure must not leave the account without its data.
+    db.transaction((tx) => {
+      tx.delete(scrapeLogs).where(eq(scrapeLogs.accountId, id)).run();
+      tx.delete(accountBalanceHistory).where(eq(accountBalanceHistory.accountId, id)).run();
+      tx.delete(transactions).where(eq(transactions.accountId, id)).run();
+      tx.delete(accounts).where(eq(accounts.id, id)).run();
+    });
+
+    const shared = db
       .select({ id: accounts.id })
       .from(accounts)
       .where(eq(accounts.credentialsRef, existing.credentialsRef))
-      .all();
-
-    if (siblings.length <= 1) {
-      deleteCredentials(existing.credentialsRef);
-    }
-
-    db.delete(scrapeLogs).where(eq(scrapeLogs.accountId, id)).run();
-
-    if (request.query.deleteTransactions === 'true') {
-      db.delete(transactions).where(eq(transactions.accountId, id)).run();
-    }
-
-    db.delete(accounts).where(eq(accounts.id, id)).run();
+      .get();
+    if (!shared) deleteCredentials(existing.credentialsRef);
 
     return { deleted: true, id };
   });

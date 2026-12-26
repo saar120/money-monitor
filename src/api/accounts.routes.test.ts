@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { createTestServer, authHeaders, type TestServer } from '../__tests__/helpers/server.js';
-import { accountBalanceHistory } from '../db/schema.js';
+import { accountBalanceHistory, accounts, transactions } from '../db/schema.js';
 import { insertAccount, insertTransaction } from '../__tests__/helpers/fixtures.js';
 import { seedDemoData } from '../db/demo-seed.js';
 import type { AccountBalanceHistoryResponse, AccountsResponse } from '../shared/api/accounts.js';
@@ -322,6 +322,36 @@ describe('accounts routes', () => {
         headers: authHeaders(),
       });
       expect(badDate.statusCode).toBe(400);
+    });
+  });
+
+  describe('DELETE /api/accounts/:id', () => {
+    it('removes a synced bank with its history and leaves other accounts alone', async () => {
+      const bank = insertAccount(testDb.db, { displayName: 'Checking', accountType: 'bank' });
+      const other = insertAccount(testDb.db, { displayName: 'Other', accountType: 'bank' });
+      for (const account of [bank, other]) {
+        insertTransaction(testDb.db, account.id);
+        testDb.db
+          .insert(accountBalanceHistory)
+          .values({ accountId: account.id, date: '2026-02-01', balance: 1500 })
+          .run();
+      }
+      const remove = (query: string) =>
+        server.inject({
+          method: 'DELETE',
+          url: `/api/accounts/${bank.id}${query}`,
+          headers: authHeaders(),
+        });
+
+      expect((await remove('')).statusCode).toBe(409);
+      expect(testDb.db.select().from(transactions).all()).toHaveLength(2);
+
+      expect((await remove('?deleteTransactions=true')).statusCode).toBe(200);
+      expect(testDb.db.select().from(accounts).all()).toMatchObject([{ id: other.id }]);
+      expect(testDb.db.select().from(transactions).all()).toMatchObject([{ accountId: other.id }]);
+      expect(testDb.db.select().from(accountBalanceHistory).all()).toMatchObject([
+        { accountId: other.id },
+      ]);
     });
   });
 });
