@@ -9,7 +9,7 @@ import {
   assetSnapshots,
 } from '../db/schema.js';
 import { getExchangeRates, convertToIls } from './exchange-rates.js';
-import { computeHoldingValues } from './assets.js';
+import { computeHoldingValues, assetValueWithFallback } from './assets.js';
 import type {
   NetWorth,
   NetWorthChangeItem,
@@ -115,7 +115,7 @@ export async function getNetWorth(): Promise<NetWorth> {
       });
     }
 
-    assetValueIls = round2(assetValueIls);
+    assetValueIls = round2(assetValueWithFallback(asset.id, holdingRows, rates, assetValueIls));
     assetsResult.push({
       id: asset.id,
       name: asset.name,
@@ -278,6 +278,7 @@ export async function getNetWorthHistory(opts: {
     if (granularity === 'weekly' && datePoints.at(-1) !== today) datePoints.push(today);
   }
 
+  if (granularity === 'monthly' && datePoints.at(-1) !== endDate) datePoints.push(endDate);
   if (datePoints.length > 1000) {
     return { error: 'Date range too large for selected granularity (max 1000 points)' };
   }

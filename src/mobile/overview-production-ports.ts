@@ -1,5 +1,6 @@
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { completedAndIncluded } from '../services/transactions.js';
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, inArray, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../db/schema.js';
 import {
@@ -10,6 +11,7 @@ import {
 import type { MobileOverviewData, MobileOverviewQuery } from './overview-contract.js';
 import type { MobileTransactionReadContext } from './transaction-routes.js';
 
+const inShekels = inArray(schema.transactions.chargedCurrency, [...SHEKEL_CURRENCIES]);
 type Database = BetterSQLite3Database<typeof schema>;
 type NetWorthDetails = {
   total: number;
@@ -85,6 +87,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
           gte(schema.transactions.reportingDate, startDate),
           lte(schema.transactions.reportingDate, endDate),
           completedAndIncluded,
+          inShekels,
         ),
       )
       .all();
@@ -126,6 +129,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
             gte(schema.transactions.reportingDate, range.startDate),
             lte(schema.transactions.reportingDate, range.endDate),
             completedAndIncluded,
+            inShekels,
             sql`${schema.transactions.chargedAmount} > 0`,
           ),
         )
@@ -279,7 +283,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
       ? options.db
           .select({
             transactions: sql<number>`COUNT(*)`,
-            spent: sql<number>`COALESCE(SUM(CASE WHEN ${completedAndIncluded} AND ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
+            spent: sql<number>`COALESCE(SUM(CASE WHEN ${completedAndIncluded} AND ${inShekels} AND ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
           })
           .from(schema.transactions)
           .where(
@@ -294,7 +298,12 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
     const history = netWorthHistory
       .slice(-36)
       .map((point) => ({ date: point.date.slice(0, 10), total: money(point.total) }));
-    const prior = history.length > 1 ? Number(history.at(-2)?.total.value ?? netWorth.total) : null;
+    const past = requestedMonth < context.financialDate.slice(0, 7);
+    const last = netWorthHistory.at(-1);
+    const prior = past
+      ? netWorthHistory.find((point) => point.date === range.startDate)
+      : netWorthHistory.at(-2);
+    const end = past ? last?.total : netWorth.total;
     return {
       financialDate: context.financialDate,
       currencyCode: 'ILS',
@@ -340,9 +349,9 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         total: money(netWorth.total),
         // A newly recorded account, asset or loan is no gain or loss.
         change:
-          prior === null
+          !prior || end === undefined || (past && last?.date !== range.endDate)
             ? null
-            : money(netWorth.total - prior - (netWorthHistory.at(-1)?.added ?? 0)),
+            : money(end - prior.total - (last?.added ?? 0)),
         assets: money(netWorth.assetsTotal),
         liabilities: money(netWorth.liabilitiesTotal),
         history,

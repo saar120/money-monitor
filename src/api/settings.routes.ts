@@ -1,3 +1,5 @@
+import cron from 'node-cron';
+import { validTimeZone } from '../shared/schedule.js';
 import type { ErrorBody, SuccessResponse } from '../shared/api/common.js';
 import type {
   AiProvidersResponse,
@@ -125,6 +127,13 @@ export async function settingsRoutes(app: FastifyInstance) {
           return reply.status(400).send({ error: `Invalid ${key}` });
         }
       }
+      if ('SCRAPE_TIMEZONE' in body && !validTimeZone(body.SCRAPE_TIMEZONE))
+        return reply.status(400).send({ error: 'Invalid SCRAPE_TIMEZONE' });
+      if (
+        'SCRAPE_CRON' in body &&
+        (typeof body.SCRAPE_CRON !== 'string' || !cron.validate(body.SCRAPE_CRON))
+      )
+        return reply.status(400).send({ error: 'Invalid SCRAPE_CRON' });
       const updates: Record<string, string> = {};
 
       for (const key of SETTABLE_KEYS) {

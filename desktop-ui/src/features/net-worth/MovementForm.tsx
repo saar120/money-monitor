@@ -28,7 +28,7 @@ export function MovementForm({ asset, close }: { asset: Asset; close: () => void
   const currency = holding?.currency ?? code.trim().toUpperCase();
   const priced =
     holding &&
-    ['stock', 'etf', 'crypto'].includes(holding.type) &&
+    ['stock', 'etf', 'fund_units', 'crypto'].includes(holding.type) &&
     (type === 'buy' || type === 'sell');
   const outgoing = type === 'sell' || type === 'withdrawal';
   const cashFlow = type === 'deposit' || type === 'withdrawal';

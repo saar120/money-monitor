@@ -91,7 +91,7 @@ describe('exchange-rates service', () => {
       expect(result2.stale).toBe(false);
     });
 
-    it('returns ILS-only fallback when fiat API fails with no cache', async () => {
+    it('keeps BTC when fiat API fails with no cache', async () => {
       mockFetch.mockImplementation((url: string) => {
         if (url.includes('boi.org.il')) {
           return Promise.resolve({ ok: false, status: 500 });
@@ -106,11 +106,11 @@ describe('exchange-rates service', () => {
       });
 
       const result = await getExchangeRates();
-      expect(result.rates).toEqual({ ILS: 1 });
+      expect(result.rates).toEqual({ ILS: 1, BTC: 250000 });
       expect(result.stale).toBe(true);
     });
 
-    it('returns ILS-only fallback when BTC API returns unexpected format with no cache', async () => {
+    it('keeps fiat when BTC API returns unexpected format with no cache', async () => {
       mockFetch.mockImplementation((url: string) => {
         if (url.includes('boi.org.il')) {
           return Promise.resolve({
@@ -131,7 +131,7 @@ describe('exchange-rates service', () => {
       });
 
       const result = await getExchangeRates();
-      expect(result.rates).toEqual({ ILS: 1 });
+      expect(result.rates).toEqual({ ILS: 1, USD: 3.6 });
       expect(result.stale).toBe(true);
     });
   });

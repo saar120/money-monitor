@@ -49,6 +49,54 @@ describe('net-worth service', () => {
 
   // ── getNetWorthHistory date points ──
 
+  it('keeps the requested month end', async () => {
+    const result = await getNetWorthHistory({ startDate: '2025-08-01', endDate: '2025-09-30' });
+    expect('series' in result && result.series.at(-1)?.date).toBe('2025-09-30');
+  });
+  it('preserves the last known value of $10,000 offline without recording an unknown value', async () => {
+    const { getExchangeRates } = await import('./exchange-rates.js');
+    const { updateHolding } = await import('./assets.js');
+    const asset = insertAsset(testDb.db);
+    const holding = insertHolding(testDb.db, asset.id, {
+      currency: 'USD',
+      quantity: 100,
+      lastPrice: 100,
+    });
+    testDb.db
+      .insert(assetSnapshots)
+      .values({ assetId: asset.id, date: '2026-06-01', totalValueIls: 36000 })
+      .run();
+    const offline = { rates: { ILS: 1 }, stale: true, fetchedAt: '' };
+    vi.mocked(getExchangeRates)
+      .mockResolvedValueOnce(offline)
+      .mockResolvedValueOnce(offline)
+      .mockResolvedValueOnce(offline)
+      .mockResolvedValueOnce(offline);
+    await updateHolding(holding.id, { lastPrice: 100 });
+    expect.soft(testDb.db.select().from(assetSnapshots).all()).toHaveLength(1);
+    expect.soft((await getNetWorth()).total).toBe(36000);
+    const history = await getNetWorthHistory({ startDate: '2026-06-01', granularity: 'daily' });
+    expect('series' in history && history.series.at(-1)?.total).toBe(36000);
+  });
+  it('requires a price for another 100 fund units', async () => {
+    const { createMovement } = await import('./assets.js');
+    const asset = insertAsset(testDb.db);
+    const holding = insertHolding(testDb.db, asset.id, {
+      type: 'fund_units',
+      quantity: 100,
+      lastPrice: 50,
+      costBasis: 5000,
+    });
+    expect(
+      await createMovement(asset.id, {
+        holdingId: holding.id,
+        type: 'buy',
+        date: '2026-06-04',
+        quantity: 100,
+        currency: 'ILS',
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+  });
   describe('getNetWorthHistory', () => {
     it.each([
       [
