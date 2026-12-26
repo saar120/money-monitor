@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import type { PropsWithChildren } from 'react';
-import { Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   LinearTransition,
@@ -12,29 +12,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useLanguage } from './localization';
 import { adjacentMonth } from './motion-state';
-
-export function RollingAmount({
-  value,
-  style,
-  testID,
-}: {
-  value: string;
-  style: StyleProp<TextStyle>;
-  testID?: string;
-}) {
-  return (
-    <Text
-      style={style}
-      testID={testID}
-      accessibilityLabel={value}
-      maxFontSizeMultiplier={1.4}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-    >
-      {value}
-    </Text>
-  );
-}
 
 // Stable keys let surviving rows move into the spaces vacated by filtered rows.
 export function MotionRow({
