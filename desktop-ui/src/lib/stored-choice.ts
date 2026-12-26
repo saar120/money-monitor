@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react';
 export interface StoredChoice<T extends string> {
   get: () => T;
   set: (value: T) => void;
-  use: () => T;
+  /** Named like a hook, so React's compiler never skips the call. */
+  useValue: () => T;
 }
 
 /** One small preference that survives a restart and updates every component that reads it. */
@@ -30,6 +31,6 @@ export function storedChoice<const T extends string>(
       localStorage.setItem(key, value);
       if (changed) for (const listener of listeners) listener();
     },
-    use: () => useSyncExternalStore(subscribe, get),
+    useValue: () => useSyncExternalStore(subscribe, get),
   };
 }

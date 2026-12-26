@@ -10,5 +10,5 @@ export const homeBoardViewChoice = storedChoice<HomeBoardView>(
 );
 
 export function useHomeBoardView(): HomeBoardView {
-  return homeBoardViewChoice.use();
+  return homeBoardViewChoice.useValue();
 }

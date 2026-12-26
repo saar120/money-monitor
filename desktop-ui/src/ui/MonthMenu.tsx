@@ -68,7 +68,7 @@ export function MonthMenu({
       </BasePopover.Trigger>
 
       <BasePopover.Portal>
-        <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-30">
+        <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
           <BasePopover.Popup className={cn(popupClass, 'w-64 p-3')}>
             <BasePopover.Title className="sr-only">{label ?? text.chooseMonth}</BasePopover.Title>
             <MonthPicker month={month} min={min} max={max} onPick={pick} />

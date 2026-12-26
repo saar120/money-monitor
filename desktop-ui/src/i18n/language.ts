@@ -11,10 +11,10 @@ const choice = storedChoice<LanguageChoice>(
   bridge?.getAppearance().language,
 );
 
-export const useLanguageChoice = choice.use;
+export const useLanguageChoice = choice.useValue;
 
 export function useLanguage(): Language {
-  return resolve(choice.use());
+  return resolve(choice.useValue());
 }
 
 /** For code outside components. Components use the hook, or they would not update. */

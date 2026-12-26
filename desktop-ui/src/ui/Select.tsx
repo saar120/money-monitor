@@ -251,7 +251,7 @@ function SelectPopup<T extends string>({
         anchor={anchor}
         sideOffset={4}
         alignItemWithTrigger={false}
-        className="z-30"
+        className="z-50"
       >
         <BaseSelect.Popup
           finalFocus={finalFocus}

@@ -10,7 +10,7 @@ const choice = storedChoice<ThemeChoice>(
 );
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
-export const useThemeChoice = choice.use;
+export const useThemeChoice = choice.useValue;
 
 export function setThemeChoice(theme: ThemeChoice): void {
   choice.set(theme);

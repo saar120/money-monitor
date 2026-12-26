@@ -154,7 +154,7 @@ export function MonthTitle({ month, min, max, onChange }: MonthTitleProps) {
         </BasePopover.Trigger>
 
         <BasePopover.Portal>
-          <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-30">
+          <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
             <BasePopover.Popup
               initialFocus={typed ? jumpRef : true}
               className={cn(popupClass, 'w-64 p-3')}
