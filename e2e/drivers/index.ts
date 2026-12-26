@@ -12,7 +12,11 @@ interface Ui {
 
 export const uis = {
   vue: { dir: build('../../dashboard/dist'), create: createVueApp },
-  react: { dir: build('../../desktop-ui/dist'), create: createReactApp },
+  // Several people working in one checkout can each test a build of their own.
+  react: {
+    dir: process.env.E2E_REACT_DIR ?? build('../../desktop-ui/dist'),
+    create: createReactApp,
+  },
 } satisfies Record<string, Ui>;
 
 export type UiName = keyof typeof uis;
