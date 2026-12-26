@@ -144,7 +144,7 @@ export function Details({ drawer, onMove, item, categories, instant, onEdit, onC
         })}
       </div>
       <Section shows={budget.id} loading={<SkeletonRow />}>
-        <Purchases key={budget.id} item={item} />
+        <Purchases key={budget.id} item={item} categories={categories} />
       </Section>
       <ConfirmDialog
         open={!!confirm}
