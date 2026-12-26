@@ -66,3 +66,22 @@ name: Subscriptions calendar and decisions
 - tapOn:
     id: subscription-Netflix
 - assertVisible: '.*Netflix.*'
+- assertVisible:
+    id: subscription-detail
+- assertVisible: 'A year.*'
+- tapOn:
+    id: subscription-charge-0
+- assertVisible:
+    id: transaction-detail
+- tapOn:
+    id: transaction-close
+- assertVisible:
+    id: subscription-detail
+- tapOn:
+    id: subscription-exclude
+- assertVisible:
+    id: subscription-undo
+- tapOn:
+    id: subscription-undo
+- assertVisible:
+    id: subscription-exclude

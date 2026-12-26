@@ -39,6 +39,15 @@ function AppLayout() {
   const previewLocked =
     (__DEV__ && params.auth === 'preview') || Settings.get('MM_AUTH_PREVIEW') === 'locked';
   selectFixtureScenario(__DEV__ ? params.fixture : undefined);
+  const sheet = {
+    headerShown: false,
+    presentation: 'formSheet' as const,
+    sheetAllowedDetents: [0.5, 1],
+    sheetInitialDetentIndex: 1,
+    sheetGrabberVisible: true,
+    sheetCornerRadius: 40,
+    contentStyle: { backgroundColor: colors.raised },
+  };
 
   useEffect(() => {
     void ScreenCapture.enableAppSwitcherProtectionAsync(1);
@@ -110,18 +119,8 @@ function AppLayout() {
                     headerTintColor: colors.ink,
                   }}
                 />
-                <Stack.Screen
-                  name="transaction/[id]"
-                  options={{
-                    headerShown: false,
-                    presentation: 'formSheet',
-                    sheetAllowedDetents: [0.5, 1],
-                    sheetInitialDetentIndex: 1,
-                    sheetGrabberVisible: true,
-                    sheetCornerRadius: 40,
-                    contentStyle: { backgroundColor: colors.raised },
-                  }}
-                />
+                <Stack.Screen name="transaction/[id]" options={sheet} />
+                <Stack.Screen name="subscription" options={sheet} />
                 <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
                 <Stack.Screen name="budgets" options={{ headerShown: false }} />
                 <Stack.Screen name="settings" options={{ title: t('settings') }} />

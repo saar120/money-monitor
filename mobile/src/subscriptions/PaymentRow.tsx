@@ -24,7 +24,7 @@ export function dateLabel(date: string, short = false) {
 }
 export function openPayment({ accountId, currencyCode, merchantKey }: RecurringPayment) {
   router.push({
-    pathname: '/(tabs)/explore/recurring-payment-detail',
+    pathname: '/subscription',
     params: { accountId, currencyCode, merchantKey },
   });
 }

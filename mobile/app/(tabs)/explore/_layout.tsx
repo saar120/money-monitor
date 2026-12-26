@@ -28,7 +28,6 @@ export default function ExploreLayout() {
       <Stack.Screen name="budgets" options={{ headerShown: false }} />
       <Stack.Screen name="cash-flow" options={{ title: t('cashFlow') }} />
       <Stack.Screen name="recurring-payments" options={{ headerShown: false }} />
-      <Stack.Screen name="recurring-payment-detail" options={{ title: t('subscriptionDetails') }} />
       <Stack.Screen name="category/[name]" options={{ title: '' }} />
       <Stack.Screen
         name="merchant/[name]"
