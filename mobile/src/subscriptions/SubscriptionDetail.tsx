@@ -87,7 +87,7 @@ function Loaded({ detail }: { detail: RecurringPaymentDetail }) {
   const color = useCategoryColor();
   const large = useWindowDimensions().fontScale >= LARGE_TEXT;
   const currentDate = useMoneyData().home?.currentDate;
-  const { result, decide, canDecide, savingKey, saveError } = useSubscriptions();
+  const { result, decide, canDecide, savingKey, saveError, retrySave } = useSubscriptions();
   const [showOthers, setShowOthers] = useState(false);
   const [footHeight, setFootHeight] = useState(0);
 
@@ -238,9 +238,11 @@ function Loaded({ detail }: { detail: RecurringPaymentDetail }) {
         ]}
       >
         {saveError ? (
-          <Text accessibilityRole="alert" style={[styles.error, { color: colors.critical }]}>
-            {t('recurringSaveError')}
-          </Text>
+          <Pressable accessibilityRole="button" onPress={retrySave}>
+            <Text accessibilityRole="alert" style={[styles.error, { color: colors.critical }]}>
+              {t('recurringSaveError')}
+            </Text>
+          </Pressable>
         ) : null}
         {payment.source === 'suggestion' ? (
           <>

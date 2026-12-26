@@ -3,7 +3,15 @@ import { Text } from '../LocalizedText';
 import * as Device from 'expo-device';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AppState, Image, Keyboard, Linking, StyleSheet, useColorScheme, View } from 'react-native';
 import { FullWindowOverlay } from 'react-native-screens';
 import { ScaleButton } from '@/design/GlassButton';
@@ -15,6 +23,11 @@ import { useAppColors } from '@/theme';
 const ICON = require('../../assets/icon.png') as number;
 const DARK_ICON = require('../../assets/icon-dark.png') as number;
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+const Unlocked = createContext(false);
+export function useAppUnlocked() {
+  return useContext(Unlocked);
+}
 
 type GateState = 'checking' | 'authenticating' | 'locked' | 'setup-required' | 'unlocked';
 
@@ -124,7 +137,7 @@ export function AuthGate({
           pointerEvents={state === 'unlocked' ? 'auto' : 'none'}
           style={[styles.content, state !== 'unlocked' && styles.hiddenContent]}
         >
-          {children}
+          <Unlocked.Provider value={state === 'unlocked'}>{children}</Unlocked.Provider>
         </View>
       ) : null}
       {/* Sheets and modals are presented above this React tree, so the lock is too. */}

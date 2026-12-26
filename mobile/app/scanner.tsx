@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
   ActivityIndicator,
   Linking,
   ScrollView,
@@ -18,6 +19,7 @@ import { QuietButton, StateBody } from '@/connect/StateBody';
 import { StickerCluster } from '@/connect/StickerCluster';
 import { GlassButton } from '@/design/GlassButton';
 import { PillButton } from '@/design/PillButton';
+import { useAppUnlocked } from '@/security/AuthGate';
 import { useMoneyData } from '@/MoneyData';
 import { completePairing, type PairingProgress } from '@/mobile-api';
 import { checkMobileHealth, type MobileHealthResult } from '@/pairing/check-mobile-health';
@@ -42,6 +44,7 @@ type ScanState =
 export default function ScannerScreen() {
   const colors = useAppColors();
   const insets = useSafeAreaInsets();
+  const unlocked = useAppUnlocked();
   const [permission, requestPermission] = useCameraPermissions();
   const [state, setState] = useState<ScanState>({ kind: 'scanning' });
   const pairingController = useRef<AbortController | null>(null);
@@ -68,6 +71,7 @@ export default function ScannerScreen() {
   }, [state]);
 
   async function onScanned(result: BarcodeScanningResult) {
+    if (!unlocked || AppState.currentState !== 'active') return;
     if (state.kind !== 'scanning' || pairingController.current) return;
     const controller = new AbortController();
     pairingController.current = controller;
@@ -186,12 +190,14 @@ export default function ScannerScreen() {
 
   return (
     <View style={styles.scanner} testID="qr-scanner">
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-        onBarcodeScanned={state.kind === 'scanning' ? onScanned : undefined}
-      />
+      {unlocked && state.kind === 'scanning' && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          onBarcodeScanned={onScanned}
+        />
+      )}
       {state.kind === 'scanning' ? (
         <View style={styles.targetArea}>
           <View style={styles.target} />

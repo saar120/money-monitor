@@ -27,8 +27,7 @@ import { SuggestionCards } from './SuggestionCards';
 export function SubscriptionsPage() {
   const c = useAppColors(),
     insets = useSafeAreaInsets();
-  const { result, canDecide, loading, error, saveError, reload, dismissSaveError } =
-    useSubscriptions();
+  const { result, canDecide, loading, error, saveError, reload, retrySave } = useSubscriptions();
   return (
     <View style={[s.page, { backgroundColor: c.canvas }]}>
       {!canDecide ? (
@@ -52,7 +51,11 @@ export function SubscriptionsPage() {
             </Pressable>
           )}
           {saveError && (
-            <Pressable onPress={dismissSaveError} style={[s.notice, { backgroundColor: c.fill }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={retrySave}
+              style={[s.notice, { backgroundColor: c.fill }]}
+            >
               <Text accessibilityRole="alert" style={[s.center, { color: c.warning }]}>
                 {t('recurringSaveError')}
               </Text>

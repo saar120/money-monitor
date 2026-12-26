@@ -69,6 +69,8 @@ export function useAdvisorChat() {
     readingHistory.current = false;
     setShowLatest(false);
   };
+  // MoneyData remounts us on a pairing change. Foreground refreshes keep this chat.
+  const initialized = useRef(false);
   const selectionVersion = useRef(0);
   useEffect(
     () => () => {
@@ -140,7 +142,7 @@ export function useAdvisorChat() {
   }, [hebrewPreview, home, source]);
 
   useEffect(() => {
-    if (!credential || status !== 'ready') return;
+    if (!credential || status !== 'ready' || initialized.current) return;
     let live = true;
     const version = selectionVersion.current;
     setOperation({ kind: 'opening' });
@@ -168,12 +170,14 @@ export function useAdvisorChat() {
         if (live) setError(caught instanceof Error ? caught.message : 'Chats could not load.');
       })
       .finally(() => {
-        if (live && selectionVersion.current === version)
+        if (live && selectionVersion.current === version) {
+          initialized.current = true;
           setOperation(
             pendingReply.current
               ? { ...pendingReply.current, kind: 'outcome-unknown' }
               : { kind: 'ready' },
           );
+        }
       });
     return () => {
       live = false;
@@ -188,6 +192,7 @@ export function useAdvisorChat() {
       return;
     }
     if (!credential || busy) return;
+    initialized.current = true;
     const version = ++selectionVersion.current;
     observation.current?.abort();
     pendingReply.current = null;
@@ -247,6 +252,7 @@ export function useAdvisorChat() {
   async function send() {
     const text = input.trim();
     if (!text || busy || !credential || pendingReply.current) return;
+    initialized.current = true;
     const version = ++selectionVersion.current;
     const id = activeId ?? randomUUID();
     const replyId = randomUUID();
@@ -323,6 +329,7 @@ export function useAdvisorChat() {
     if (pending) void reconcile(pending, selectionVersion.current);
   }
   function newChat() {
+    initialized.current = true;
     ++selectionVersion.current;
     followLatest();
     setActiveId(null);

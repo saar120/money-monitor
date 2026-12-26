@@ -30,7 +30,7 @@ type Subscriptions = {
   savingKey: string | null;
   decide(payment: RecurringPayment, decision: Decision): void;
   reload(): void;
-  dismissSaveError(): void;
+  retrySave(): void;
 };
 const Context = createContext<(Subscriptions & { request(): void }) | null>(null);
 export function useSubscriptions(): Subscriptions {
@@ -178,7 +178,11 @@ export function SubscriptionsProvider({ children }: { children: ReactNode }) {
         savingKey,
         decide,
         reload,
-        dismissSaveError: () => setSaveError(false),
+        retrySave() {
+          const previous = pending.current;
+          if (previous) void decide(previous.payment, previous.decision);
+          else setSaveError(false);
+        },
         request,
       }}
     >
