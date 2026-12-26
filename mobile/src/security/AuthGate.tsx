@@ -4,7 +4,8 @@ import * as Device from 'expo-device';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Keyboard, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import { useAppColors } from '@/theme';
 
 type GateState = 'checking' | 'authenticating' | 'locked' | 'setup-required' | 'unlocked';
@@ -85,6 +86,8 @@ export function AuthGate({
         generation.current++;
         needsAuthenticationAfterBackground.current = true;
         setState('locked');
+        // The keyboard has its own window above the lock and would type into the hidden screen.
+        Keyboard.dismiss();
       }
       if (nextState === 'active' && needsAuthenticationAfterBackground.current) {
         needsAuthenticationAfterBackground.current = false;
@@ -115,47 +118,50 @@ export function AuthGate({
           {children}
         </View>
       ) : null}
+      {/* Sheets and modals are presented above this React tree, so the lock is too. */}
       {state !== 'unlocked' ? (
-        <View style={[styles.screen, { backgroundColor: colors.background }]} testID="auth-gate">
-          <View style={[styles.iconWell, { backgroundColor: colors.accentSoft }]}>
-            <SymbolView name="lock.shield.fill" size={34} tintColor={colors.accent} />
+        <FullWindowOverlay>
+          <View style={[styles.screen, { backgroundColor: colors.background }]} testID="auth-gate">
+            <View style={[styles.iconWell, { backgroundColor: colors.accentSoft }]}>
+              <SymbolView name="lock.shield.fill" size={34} tintColor={colors.accent} />
+            </View>
+            <Text style={[styles.title, { color: colors.text }]}>{t('moneyMonitorIsLocked')}</Text>
+            <Text style={[styles.message, { color: colors.secondary }]}>{message}</Text>
+            {state === 'locked' && !previewLocked ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('unlockMoneyMonitor')}
+                onPress={() => void authenticate()}
+                style={({ pressed }) => [
+                  styles.unlockButton,
+                  { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <SymbolView name="faceid" size={20} tintColor={colors.onAccent} />
+                <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>{t('unlock')}</Text>
+              </Pressable>
+            ) : null}
+            {state === 'setup-required' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('openIPhoneSettings')}
+                onPress={() => void Linking.openSettings()}
+                style={({ pressed }) => [
+                  styles.unlockButton,
+                  { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <SymbolView name="gearshape.fill" size={19} tintColor={colors.onAccent} />
+                <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>
+                  {t('openSettings')}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Text style={[styles.privacyNote, { color: colors.tertiary }]}>
+              {t('protectedOnThisIPhone')}
+            </Text>
           </View>
-          <Text style={[styles.title, { color: colors.text }]}>{t('moneyMonitorIsLocked')}</Text>
-          <Text style={[styles.message, { color: colors.secondary }]}>{message}</Text>
-          {state === 'locked' && !previewLocked ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('unlockMoneyMonitor')}
-              onPress={() => void authenticate()}
-              style={({ pressed }) => [
-                styles.unlockButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <SymbolView name="faceid" size={20} tintColor={colors.onAccent} />
-              <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>{t('unlock')}</Text>
-            </Pressable>
-          ) : null}
-          {state === 'setup-required' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('openIPhoneSettings')}
-              onPress={() => void Linking.openSettings()}
-              style={({ pressed }) => [
-                styles.unlockButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <SymbolView name="gearshape.fill" size={19} tintColor={colors.onAccent} />
-              <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>
-                {t('openSettings')}
-              </Text>
-            </Pressable>
-          ) : null}
-          <Text style={[styles.privacyNote, { color: colors.tertiary }]}>
-            {t('protectedOnThisIPhone')}
-          </Text>
-        </View>
+        </FullWindowOverlay>
       ) : null}
     </View>
   );
