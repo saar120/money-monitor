@@ -491,3 +491,31 @@ test('command palette restores focus and opens a destination by keyboard', async
   await input.press('Enter');
   await expect.poll(() => app.shell.location().pathname).toBe('/budgets');
 });
+
+test('palette finds and opens a merchant beyond the first page', async ({
+  app,
+  page,
+  ui,
+  backend,
+}) => {
+  test.skip(ui === 'vue', 'React command palette');
+  await app.shell.visit('/');
+  const { transactions } = await backend.get<{ transactions: { description: string }[] }>(
+    '/transactions?search=Paper%20Moon&limit=1',
+  );
+  const target =
+    transactions[0]?.description === books.description
+      ? known.refund.description
+      : books.description;
+  await page.route('**/api/transactions?*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('search') === 'Paper Moon') url.searchParams.set('limit', '1');
+    await route.continue({ url: url.href });
+  });
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('dialog').getByRole('combobox').fill('Paper Moon');
+  await page.getByRole('option', { name: target, exact: true }).click();
+  await expect
+    .poll(() => decodeURIComponent(app.shell.location().pathname))
+    .toBe(`/explore/merchant/${target}`);
+});

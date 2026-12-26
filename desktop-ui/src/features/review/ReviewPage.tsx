@@ -576,7 +576,7 @@ export function ReviewPage() {
 }
 
 function Fields({
-  draft,
+  draft: pendingDraft,
   change,
   ready,
   locked,
@@ -597,7 +597,12 @@ function Fields({
   const text = useText(texts);
   const format = useFormat();
   const categories = useCategoryOptions();
-  const owners = useOwnerOptions(draft.owner);
+  const originalOwner = initial(pendingDraft.row).owner;
+  const owners = useOwnerOptions(originalOwner);
+  const draft = owners.some(({ value }) => value === pendingDraft.owner)
+    ? pendingDraft
+    : { ...pendingDraft, owner: originalOwner };
+
   const records = useQuery(categoryQueries.all()).data ?? [];
   function choose(name: string) {
     return categorize(draft, name, records.find((item) => item.name === name)?.ignoredFromStats);

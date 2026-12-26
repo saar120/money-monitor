@@ -26,6 +26,7 @@ export const transactionQuerySchema = z.object({
   ignored: queryFlagSchema.optional(),
   minAmount: z.coerce.number().optional(),
   maxAmount: z.coerce.number().optional(),
+  includeMerchants: queryFlagSchema.optional(),
   search: z.string().max(200).optional(),
   ownerType: z.enum(['all', ...ownerTypeSchema.options]).optional(),
   ownerMemberId: z.coerce.number().int().positive().optional(),
@@ -45,6 +46,8 @@ export interface LedgerTotal {
 }
 
 export interface TransactionsResponse {
+  /** All-date description matches, independent of ledger filters and pagination. */
+  merchants?: string[];
   transactions: Transaction[];
   totals: LedgerTotal[];
   pagination: Pagination;

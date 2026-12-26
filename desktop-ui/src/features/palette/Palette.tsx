@@ -21,6 +21,7 @@ import { transactionQueries } from '@/api/transactions';
 import { formatAmountParts } from '@/i18n/format';
 import { setLanguageChoice, useLanguage } from '@/i18n/language';
 import { useText } from '@/i18n/text';
+import { merchantName } from '@/lib/merchant';
 import { shortcutLabel } from '@/platform/shortcuts';
 import { setThemeChoice } from '@/platform/theme';
 import { LoadFailed } from '@/ui/Section';
@@ -121,7 +122,7 @@ function Results({
   const ready = !shortcuts && query !== '' && query === debounced;
   const categories = useQuery({ ...categoryQueries.all(), retryOnMount: false });
   const server = useInfiniteQuery({
-    ...transactionQueries.list({ search: query }),
+    ...transactionQueries.list({ search: query, includeMerchants: true }),
     enabled: ready,
   });
   const sync = useMutation(startSyncAll);
@@ -194,7 +195,9 @@ function Results({
       ),
     );
     const transactions = ready ? (server.data?.pages[0]?.transactions ?? []) : [];
-    const merchants = [...new Set(transactions.map((row) => row.description))];
+    const merchants = ready
+      ? [...new Set(server.data?.pages[0]?.merchants?.map(merchantName))]
+      : [];
     group(
       text.merchants,
       match(
