@@ -60,13 +60,18 @@ export function GlassChrome({
 
 export function ScaleButton({
   children,
+  containerStyle,
   ...props
-}: Omit<PressableProps, 'onPressIn' | 'onPressOut' | 'children'> & { children: React.ReactNode }) {
+}: Omit<PressableProps, 'onPressIn' | 'onPressOut' | 'children'> & {
+  children: React.ReactNode;
+  /** Its place in the parent, such as flex; `style` is the look of the button. */
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
   const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
-    <Animated.View style={[motion, props.disabled && styles.dim]}>
+    <Animated.View style={[containerStyle, motion, props.disabled && styles.dim]}>
       <Pressable
         accessibilityRole="button"
         {...props}

@@ -99,7 +99,15 @@ function AppLayout() {
                   title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
                 })}
               />
-              <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
+              <Stack.Screen
+                name="monthly-activity"
+                options={{
+                  title: t('transactions'),
+                  headerTransparent: false,
+                  headerStyle: { backgroundColor: colors.canvas },
+                  headerTintColor: colors.ink,
+                }}
+              />
               <Stack.Screen
                 name="transaction/[id]"
                 options={{
