@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { transactionQueries } from '@/api/transactions';
+import { isCategorizing, transactionQueries } from '@/api/transactions';
 import { useMonthCommands, usePageCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
@@ -133,7 +133,7 @@ export function ActivityPage() {
   useEscape(() => {
     if (transactionId) {
       closeTransaction(true);
-    } else if (selection.size > 0) {
+    } else if (selection.size > 0 && !isCategorizing()) {
       setSelection(nothing);
     }
   });

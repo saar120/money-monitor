@@ -439,7 +439,11 @@ function DetailsFields({
               min="2000-01-01"
               aria-label={text.effectiveDate}
               value={transaction.effectiveDate ?? ''}
-              onCommit={(effectiveDate) => onEdit({ effectiveDate: effectiveDate || null })}
+              onCommit={(effectiveDate) => {
+                // A year before 2000 is one still being typed.
+                if (effectiveDate && effectiveDate < '2000-01-01') return;
+                onEdit({ effectiveDate: effectiveDate || null });
+              }}
               className={cn(
                 'h-7 w-[132px] bg-transparent px-1.5 text-end text-body font-[550] text-ink tabular-nums hover:bg-transparent focus:bg-canvas',
                 !transaction.effectiveDate && 'not-focus:text-transparent',

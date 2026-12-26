@@ -18,6 +18,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { categoryQueries } from '@/api/categories';
 import {
   editTransaction,
+  isCategorizing,
   transactionQueries,
   useTransactionEdits,
   withEdit,
@@ -160,7 +161,16 @@ export function Ledger({
     return () => observer.disconnect();
   }, [canAutoLoad, fetchNextPage]);
 
+  // Another database (sample data) has other rows behind the same ids.
+  const selectionContext = useRef(contextToken);
+  useEffect(() => {
+    if (selectionContext.current === contextToken) return;
+    selectionContext.current = contextToken;
+    onSelect(new Set());
+  }, [contextToken, onSelect]);
+
   function toggle(id: number, range: boolean) {
+    if (isCategorizing()) return;
     const next = new Set(selection);
     const shouldCheck = !next.has(id);
     if (range && anchor !== null) {

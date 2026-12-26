@@ -159,8 +159,14 @@ export function replaceTransactions(saved: readonly Transaction[]): void {
     });
 }
 
+const categorizeKey = ['categorize-with-ai'];
+
+/** While AI works on the selection, the selection does not change. */
+export const isCategorizing = () => queryClient.isMutating({ mutationKey: categorizeKey }) > 0;
+
 /** Lets AI choose categories. `contextToken` comes from the list the ids were picked in. */
 export const categorizeWithAi = mutationOptions({
+  mutationKey: categorizeKey,
   mutationFn: (body: { ids: number[]; contextToken: string }) =>
     http.post<RecategorizeByIdsResponse>('/ai/recategorize', body),
   onSuccess: ({ transactions }) => replaceTransactions(transactions),

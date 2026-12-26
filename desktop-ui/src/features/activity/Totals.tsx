@@ -65,6 +65,12 @@ export function HeaderTotals({ filters, inRail }: HeaderTotalsProps) {
               <Amount value={expense} currency={currency} size="small" sign="never" />
             </dd>
           </div>
+          <div className="flex items-baseline gap-1.5 max-[960px]:hidden">
+            <dt className="text-muted">{text.netCashFlow}</dt>
+            <dd data-total={`net ${currency}`}>
+              <Amount value={income - expense} currency={currency} size="small" sign="always" />
+            </dd>
+          </div>
         </dl>
       ))}
     </section>

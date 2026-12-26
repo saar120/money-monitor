@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
+import { ApiError } from '@/api/errors';
 import { categorizeWithAi, editTransaction, type Transaction } from '@/api/transactions';
 import { useCategoryOptions } from '@/domain/categories';
 import { useFormat } from '@/i18n/format';
@@ -51,10 +52,14 @@ export function SelectionBar({
         onSelect(new Set(waiting));
       }
       toasts.add({ title: text.categorized(done) });
-    } catch {
+    } catch (error) {
+      const reasons = [
+        done > 0 ? text.categorized(done) : '',
+        error instanceof ApiError ? error.message : '',
+      ].filter(Boolean);
       toasts.add({
         title: text.categorizeFailed,
-        ...(done > 0 && { description: text.categorized(done) }),
+        ...(reasons.length > 0 && { description: reasons.join('. ') }),
         priority: 'high',
       });
     }

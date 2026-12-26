@@ -562,6 +562,29 @@ test.describe('categorizing several transactions', () => {
     expect(await app.activity.selectedCount()).toBe(2);
     expect(await categoryOf(app, bakery.description)).toBe('Uncategorized');
   });
+
+  test('holds the selection still while AI works', async ({ app, network, ui }) => {
+    test.skip(ui === 'vue', 'React keeps the rows clickable and ignores them');
+    await app.activity.open();
+    await app.activity.select(bakery.description);
+    const answer = await network.holdResponse('POST', /\/api\/ai\/recategorize$/);
+    await app.activity.categorizeSelectedWithAi();
+    await answer.arrived;
+
+    await app.activity.select(cinema.description);
+    await app.shell.press('Escape');
+    expect(await app.activity.selectedCount()).toBe(2);
+
+    await answer.release();
+    await expect.poll(() => app.activity.selectedCount()).toBe(0);
+  });
+
+  test('keeps net cash flow on screen in a narrow window', async ({ app, page, ui }) => {
+    test.skip(ui === 'vue', 'React shows it in the header when the rail is gone');
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await app.activity.open();
+    await expect(page.locator('[data-total="net ILS"]').filter({ visible: true })).toBeVisible();
+  });
 });
 
 for (const { platform, modifier } of [
