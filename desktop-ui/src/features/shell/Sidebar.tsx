@@ -220,7 +220,12 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
         aria-keyshortcuts={item.shortcut && bridge ? ariaShortcut(item.shortcut) : undefined}
         draggable={false}
         onClick={(event: React.MouseEvent) => {
-          if (event.detail !== 0) onPointerNav();
+          if (event.detail !== 0) {
+            onPointerNav();
+            // Rewind listens for Space when the page has focus.
+            if (item.to === '/' && event.currentTarget instanceof HTMLElement)
+              event.currentTarget.blur();
+          }
         }}
         className={cn(
           'relative z-10 flex h-(--shell-nav-h) shrink-0 items-center rounded-item text-body focus-ring-inset',

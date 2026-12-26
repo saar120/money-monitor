@@ -422,6 +422,9 @@ test.describe('Rewind', () => {
     page,
   }) => {
     await app.home.open();
+    await app.shell.goTo('activity');
+    await app.shell.goTo('home');
+    await app.home.pointAtDay(15, false);
     await page.keyboard.down('Space');
     await expect.poll(() => app.home.rewindDay()).toBe(15);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));

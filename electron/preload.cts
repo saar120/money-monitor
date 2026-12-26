@@ -83,7 +83,10 @@ ipcRenderer.on('shell:focus', (_event, focused: boolean) => {
   if (!root) return;
   root.classList.toggle('window-blurred', !focused);
   if (focused) delete root.dataset.window;
-  else root.dataset.window = 'inactive';
+  else {
+    root.dataset.window = 'inactive';
+    window.dispatchEvent(new Event('shell-window-blur'));
+  }
 });
 
 ipcRenderer.on('shell:fullscreen', (_event, fullscreen: boolean) => {

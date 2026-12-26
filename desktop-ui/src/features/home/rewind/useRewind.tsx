@@ -132,6 +132,8 @@ export function useRewind(
     window.addEventListener('keyup', release);
     window.addEventListener('pointermove', track);
     window.addEventListener('blur', leave);
+    // Electron can lose native focus while the renderer still reports focus.
+    window.addEventListener('shell-window-blur', leave);
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('click', click);
     return () => {
@@ -140,6 +142,7 @@ export function useRewind(
       window.removeEventListener('keyup', release);
       window.removeEventListener('pointermove', track);
       window.removeEventListener('blur', leave);
+      window.removeEventListener('shell-window-blur', leave);
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('click', click);
     };
