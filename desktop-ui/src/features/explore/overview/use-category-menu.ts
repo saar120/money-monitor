@@ -31,12 +31,10 @@ export function useCategoryMenu(month: Month, owner: string | undefined) {
     ];
     // "Uncategorized" is not a category of its own: nothing to pin or edit.
     if (id === uncategorized) return entries;
-    entries.push(
-      pinEntry({ kind: 'category', id, label }),
-      'separator',
-      // The address of Categories cannot name one category.
-      { label: text.editCategory, run: () => void navigate({ to: '/categories' }) },
-    );
+    entries.push(pinEntry({ kind: 'category', id, label }), 'separator', {
+      label: text.editCategory,
+      run: () => void navigate({ to: '/categories', search: { category: id } }),
+    });
     return entries;
   };
 }

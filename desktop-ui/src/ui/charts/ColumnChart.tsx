@@ -24,6 +24,7 @@ export interface ColumnChartProps {
   color?: string;
   /** Show compact totals above each column (default true). */
   showValues?: boolean;
+  showAxisLabels?: boolean;
   formatValue?: (value: number, item: ColumnItem) => string;
   height?: number;
   barMaxWidth?: number;
@@ -98,6 +99,7 @@ export function ColumnChart(props: ColumnChartProps) {
             axisLine: { show: false },
             axisTick: { show: false },
             axisLabel: {
+              show: props.showAxisLabels ?? true,
               fontFamily: theme.fontText,
               fontSize: 11,
               margin: 10,

@@ -5,7 +5,7 @@ import { clean, optionalText, parseAmount, textOf } from '../text.ts';
 import { choose } from './controls.ts';
 
 export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
-  const main = page.getByRole('main');
+  const main = page.getByRole('main', { includeHidden: true });
   const hero = main.locator('[data-home-hero-link], [data-home-hero-missing]');
   const figure = (name: string) => main.locator(`[data-home-figure="${name}"]`);
   const attention = (kind: string) => main.locator(`[data-home-attention^="${kind}"]`);

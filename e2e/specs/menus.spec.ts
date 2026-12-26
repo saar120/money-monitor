@@ -61,7 +61,11 @@ test('a category has the same menu on its tile and its row', async ({ app, page 
   const row = page.locator('a[data-series="groceries"]');
   expect(await menu(page, row, 'Pin to sidebar')).toEqual(entries);
   await expect(pinned(page).locator('a[href*="/explore/category/groceries"]')).toBeVisible();
-  expect(await menu(page, row)).toContain('Unpin');
+  expect(await menu(page, row, 'Edit category')).toContain('Unpin');
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Groceries');
+  await app.categories.select('Cafe & Bar');
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Cafe & Bar');
+  await expect(page).not.toHaveURL(/category=groceries/);
 });
 
 test('a merchant of a category has its menu', async ({ app, page }) => {

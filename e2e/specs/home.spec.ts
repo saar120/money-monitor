@@ -283,6 +283,22 @@ test.describe('what needs attention', () => {
     await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
   });
 
+  test('reports a failed review list even when the count loads', async ({
+    app,
+    network,
+    page,
+    ui,
+  }) => {
+    test.skip(ui === 'vue', 'Only React loads the review list on Home');
+    await network.failNextRequest('GET', /\/api\/transactions$/, 500);
+    await page.route(
+      (url) => url.pathname === '/api/transactions' && !url.searchParams.has('needsReview'),
+      (route) => route.continue(),
+    );
+    await app.home.open();
+    await expect(page.getByText('Could not check reviews')).toBeVisible();
+  });
+
   test('does not say all is well when it could not check', async ({ app, network }) => {
     // The navigation asks for the same count, so both requests fail.
     for (let request = 0; request < 2; request++)

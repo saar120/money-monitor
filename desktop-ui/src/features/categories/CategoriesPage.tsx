@@ -1,6 +1,6 @@
 import { categoryPalette } from '@shared/design/tokens';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
+import { useRouter, useSearch } from '@tanstack/react-router';
 import { Check, ChevronLeft, Ellipsis, Plus, X } from 'lucide-react';
 import { useState, useRef } from 'react';
 import { categoryQueries, createCategory, updateCategory, deleteCategory } from '@/api/categories';
@@ -55,11 +55,11 @@ export function CategoriesPage() {
     ...deleteCategory,
     meta: { ...deleteCategory.meta, showsOwnError: true },
   });
-  const first = categories.data?.[0];
-  const current =
-    selection === undefined && first && window.matchMedia('(min-width: 1120px)').matches
-      ? draft(first)
-      : selection;
+  const { category: requested } = useSearch({ from: '/categories/' });
+  const first =
+    categories.data?.find((item) => item.name === requested) ??
+    (window.matchMedia('(min-width: 1120px)').matches ? categories.data?.[0] : undefined);
+  const current = selection === undefined && first ? draft(first) : selection;
   const value = current?.value;
   const category = current?.category;
   const dirty = current && JSON.stringify(value) !== JSON.stringify(fields(category));
@@ -86,6 +86,8 @@ export function CategoriesPage() {
     }
     if (target === failed) setFailed(undefined);
     setSelection(target);
+    if (requested)
+      void router.navigate({ to: '/categories', search: {}, replace: true, resetScroll: false });
   }
   function request(target: Draft | null | 'back') {
     if (busy) return;
@@ -115,7 +117,7 @@ export function CategoriesPage() {
       if (erase && category) {
         await remove.mutateAsync(category.id);
         const remaining = categories.data?.find((item) => item.id !== category.id);
-        setSelection(
+        choose(
           remaining && window.matchMedia('(min-width: 1120px)').matches ? draft(remaining) : null,
         );
       } else {

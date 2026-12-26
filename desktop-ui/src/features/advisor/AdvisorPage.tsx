@@ -298,7 +298,7 @@ export function AdvisorPage() {
                   title={item.title}
                   onClick={() => open(item.id)}
                 >
-                  <bdi>{item.title}</bdi>
+                  <bdi className="block truncate rtl:text-right">{item.title}</bdi>
                 </button>
                 <button
                   aria-label={`${text.remove} ${item.title}`}
