@@ -10,6 +10,7 @@ import { PageLight } from '@/design/PageLight';
 import { t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
+import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 import { useAppColors } from '@/theme';
 import { Doors } from './Doors';
 import { ExploreMosaic } from './ExploreMosaic';
@@ -19,6 +20,7 @@ import { categoryName, useMonthSpending } from './useMonthSpending';
 
 export function ExplorePage() {
   const colors = useAppColors();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
   const insets = useSafeAreaInsets();
   const { status } = useMoneyData();
   const { selected, today, data } = useMonthSpending();
@@ -37,7 +39,7 @@ export function ExplorePage() {
   const lit = data?.rows.filter((row) => row.kind === 'category') ?? [];
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.canvas }]}>
+    <View onLayout={onFirstScreenLayout} style={[styles.page, { backgroundColor: colors.canvas }]}>
       <PageLight first={lit[0]?.color} second={lit[1]?.color} />
       <LightScroll
         contentContainerStyle={{ paddingBottom: insets.bottom + 36 }}

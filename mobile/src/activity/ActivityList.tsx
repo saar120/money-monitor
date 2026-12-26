@@ -38,11 +38,13 @@ import { useActivityTransactions, useMoneyData, type ActivityCriteria } from '@/
 import { formatMoney } from '@/money';
 import type { Transaction } from '@/fixtures';
 import { useAppColors } from '@/theme';
+import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 
 type Section = ReturnType<typeof groupTransactions>[number];
 const AnimatedList = Animated.createAnimatedComponent(SectionList<Transaction, Section>);
 export function ActivityList({ initial }: { initial?: ActivityCriteria }) {
   const colors = useAppColors();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
 
   const [query, setQuery] = useState('');
   const [criteria, setCriteria] = useState<ActivityCriteria>(initial ?? { inclusion: 'all' });
@@ -125,7 +127,7 @@ export function ActivityList({ initial }: { initial?: ActivityCriteria }) {
   if (money.status !== 'ready' || !money.home) return <ConnectionState />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <View onLayout={onFirstScreenLayout} style={{ flex: 1, backgroundColor: colors.canvas }}>
       <AnimatedList
         CellRendererComponent={ActivityCell}
         contentContainerStyle={{ paddingBottom: bottom + 36 + (selecting ? barHeight : 0) }}

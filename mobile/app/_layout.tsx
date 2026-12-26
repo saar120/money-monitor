@@ -14,16 +14,16 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Settings, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AuthGate } from '@/security/AuthGate';
+import { AuthGate, useMarkFirstScreenReady } from '@/security/AuthGate';
 import { selectFixtureScenario } from '@/fixture-selection';
 import { SubscriptionsProvider } from '@/subscriptions/SubscriptionsProvider';
 import { MoneyDataProvider } from '@/MoneyData';
 import { SavedViewStrip } from '@/SavedViewStrip';
-import { LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
+import { isRootTabIndexPath, LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
 import { useAppColors } from '@/theme';
 import { LanguageProvider, t, useLanguage } from '@/localization';
 
-// Keep the launch canvas up while LanguageProvider reads the saved language.
+// Keep the launch canvas up until AuthGate either shows the lock card or the first screen lays out.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -69,7 +69,6 @@ function AppLayout() {
 
   return (
     <GestureHandlerRootView
-      onLayout={SplashScreen.hide}
       style={{
         flex: 1,
         backgroundColor: colors.background,
@@ -133,11 +132,19 @@ function AppLayout() {
 
 function NavigationPersistence() {
   const pathname = usePathname();
+  const markFirstScreenReady = useMarkFirstScreenReady();
 
   useEffect(() => {
     const tab = rootTabFromPath(pathname);
     if (tab) void SecureStore.setItemAsync(LAST_ROOT_TAB_KEY, tab).catch(() => undefined);
   }, [pathname]);
+
+  // Deep-linked or unmatched routes never pass through a root tab screen; release the cover once painted.
+  useEffect(() => {
+    if (!pathname || pathname === '/' || isRootTabIndexPath(pathname)) return;
+    const frame = requestAnimationFrame(markFirstScreenReady);
+    return () => cancelAnimationFrame(frame);
+  }, [markFirstScreenReady, pathname]);
 
   return null;
 }

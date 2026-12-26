@@ -2,12 +2,14 @@ import { t } from '../localization';
 import { Text } from '../LocalizedText';
 import * as Device from 'expo-device';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { SplashScreen, useIsFocused } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
   createContext,
   useContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -17,6 +19,12 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { ScaleButton } from '@/design/GlassButton';
 import { PageLight } from '@/design/PageLight';
 import { useAppColors } from '@/theme';
+import {
+  initialAuthGateState,
+  nextLaunchCover,
+  type AuthGateState,
+  type LaunchCover,
+} from './launch-cover';
 
 // Image assets have no module types here.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -24,12 +32,41 @@ const ICON = require('../../assets/icon.png') as number;
 const DARK_ICON = require('../../assets/icon-dark.png') as number;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+// Process-level flag so language remounts know the native launch splash is already gone.
+let nativeSplashVisible = true;
+function hideNativeSplash() {
+  if (!nativeSplashVisible) return;
+  nativeSplashVisible = false;
+  SplashScreen.hide();
+}
+
 const Unlocked = createContext(false);
 export function useAppUnlocked() {
   return useContext(Unlocked);
 }
 
-type GateState = 'checking' | 'authenticating' | 'locked' | 'setup-required' | 'unlocked';
+const FirstScreenReady = createContext<() => void>(() => {});
+export function useMarkFirstScreenReady() {
+  return useContext(FirstScreenReady);
+}
+
+/** Returns an `onLayout` handler that releases the launch cover once this focused screen lays out. */
+export function useFirstScreenReadyLayout() {
+  const isFocused = useIsFocused();
+  const markReady = useMarkFirstScreenReady();
+  const laidOut = useRef(false);
+
+  useEffect(() => {
+    if (!isFocused || !laidOut.current) return;
+    const frame = requestAnimationFrame(markReady);
+    return () => cancelAnimationFrame(frame);
+  }, [isFocused, markReady]);
+
+  return useCallback(() => {
+    laidOut.current = true;
+    if (isFocused) markReady();
+  }, [isFocused, markReady]);
+}
 
 export function AuthGate({
   children,
@@ -40,19 +77,51 @@ export function AuthGate({
 }) {
   const colors = useAppColors();
   const scheme = useColorScheme();
-  const [state, setState] = useState<GateState>(previewLocked ? 'locked' : 'checking');
-  const [hasUnlocked, setHasUnlocked] = useState(false);
+  const [initialState] = useState<AuthGateState>(() =>
+    initialAuthGateState({
+      isDevice: Device.isDevice,
+      previewLocked,
+      inBackground: AppState.currentState === 'background',
+    }),
+  );
+  const [state, setState] = useState<AuthGateState>(initialState);
+  const [hasUnlocked, setHasUnlocked] = useState(initialState === 'unlocked');
+  const [firstScreenReady, setFirstScreenReady] = useState(false);
+  const [cover, setCover] = useState<LaunchCover>(() =>
+    nextLaunchCover({
+      current: nativeSplashVisible ? 'splash' : 'none',
+      state: initialState,
+      firstScreenReady: false,
+    }),
+  );
   const [message, setMessage] = useState(t('financialInformationStaysHiddenUntilYouUnlock'));
-  const needsAuthenticationAfterBackground = useRef(false);
+  const needsAuthenticationAfterBackground = useRef(AppState.currentState === 'background');
   const generation = useRef(0);
   const mounted = useRef(true);
   const activeAttempt = useRef<Promise<void> | null>(null);
 
+  const effectiveCover = nextLaunchCover({ current: cover, state, firstScreenReady });
+  const markFirstScreenReady = useCallback(() => setFirstScreenReady(true), []);
+
+  useLayoutEffect(() => {
+    if (effectiveCover !== cover) setCover(effectiveCover);
+  }, [cover, effectiveCover]);
+
+  useEffect(() => {
+    if (effectiveCover !== 'splash') hideNativeSplash();
+  }, [effectiveCover]);
+
   const authenticate = useCallback((): Promise<void> => {
     if (previewLocked || !mounted.current) return Promise.resolve();
     if (activeAttempt.current) return activeAttempt.current;
+    if (!Device.isDevice) {
+      if (AppState.currentState !== 'background') {
+        setHasUnlocked(true);
+        setState('unlocked');
+      }
+      return Promise.resolve();
+    }
     const attempt = ++generation.current;
-    setState('authenticating');
     const current = () =>
       mounted.current && generation.current === attempt && AppState.currentState !== 'background';
     const promise = (async () => {
@@ -62,16 +131,13 @@ export function AuthGate({
           LocalAuthentication.isEnrolledAsync(),
         ]);
         if (!current()) return;
-        if (!Device.isDevice) {
-          setHasUnlocked(true);
-          setState('unlocked');
-          return;
-        }
         if (!hardware || !enrolled) {
           setState('setup-required');
           setMessage(t('setUpFaceIDOrDeviceAuthenticationInIPhoneSettingsToUnlockMoneyMonitor'));
           return;
         }
+        // Reveal the lock card behind the system prompt only once biometrics are actually requested.
+        setState('authenticating');
         const result = await LocalAuthentication.authenticateAsync({
           promptMessage: t('unlockMoneyMonitor'),
           cancelLabel: t('keepLocked'),
@@ -102,7 +168,7 @@ export function AuthGate({
 
   useEffect(() => {
     mounted.current = true;
-    void authenticate();
+    if (initialState !== 'unlocked') void authenticate();
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background') {
         generation.current++;
@@ -126,22 +192,27 @@ export function AuthGate({
       generation.current++;
       subscription.remove();
     };
-  }, [authenticate]);
+  }, [authenticate, initialState]);
+
+  const locked = state !== 'unlocked';
+  const interactive = effectiveCover === 'none' && !locked;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {hasUnlocked ? (
         <View
-          accessibilityElementsHidden={state !== 'unlocked'}
-          importantForAccessibility={state === 'unlocked' ? 'auto' : 'no-hide-descendants'}
-          pointerEvents={state === 'unlocked' ? 'auto' : 'none'}
-          style={[styles.content, state !== 'unlocked' && styles.hiddenContent]}
+          accessibilityElementsHidden={!interactive}
+          importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+          pointerEvents={interactive ? 'auto' : 'none'}
+          style={[styles.content, locked && styles.hiddenContent]}
         >
-          <Unlocked.Provider value={state === 'unlocked'}>{children}</Unlocked.Provider>
+          <FirstScreenReady.Provider value={markFirstScreenReady}>
+            <Unlocked.Provider value={!locked}>{children}</Unlocked.Provider>
+          </FirstScreenReady.Provider>
         </View>
       ) : null}
       {/* Sheets and modals are presented above this React tree, so the lock is too. */}
-      {state !== 'unlocked' ? (
+      {effectiveCover === 'lock' ? (
         <FullWindowOverlay>
           <View style={[styles.screen, { backgroundColor: colors.canvas }]} testID="auth-gate">
             <PageLight first={colors.muted} />

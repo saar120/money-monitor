@@ -8,6 +8,7 @@ import { useHeaderRoom } from './design/LightScroll';
 import { PillButton } from './design/PillButton';
 import { t } from './localization';
 import { useMoneyData } from './MoneyData';
+import { useFirstScreenReadyLayout } from './security/AuthGate';
 
 export function ConnectionState({
   error: overrideError,
@@ -19,9 +20,21 @@ export function ConnectionState({
   const unpaired = status === 'unpaired';
   const saved = availability === 'saved-view' || availability === 'stale-saved-view';
   const { ref, padding, place } = useClearOfBars();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
+
+  // Wait for the local pairing / Saved View check before painting or releasing the launch cover.
+  if (availability === 'booting') return null;
 
   return (
-    <View ref={ref} onLayout={place} style={[styles.screen, padding]} testID="live-data-state">
+    <View
+      ref={ref}
+      onLayout={() => {
+        place();
+        onFirstScreenLayout();
+      }}
+      style={[styles.screen, padding]}
+      testID="live-data-state"
+    >
       <ScrollView
         alwaysBounceVertical={false}
         contentContainerStyle={styles.content}

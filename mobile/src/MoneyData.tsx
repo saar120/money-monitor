@@ -349,7 +349,9 @@ export function MoneyDataProvider({ children }: { children: ReactNode }) {
       const message =
         caught instanceof Error ? caught.message : t('moneyMonitorCouldNotLoadYourData');
       const saved = stored
-        ? await savedViewStore.load(await savedViewIdentity(stored)).catch(() => null)
+        ? await savedViewIdentity(stored)
+            .then((id) => savedViewStore.load(id))
+            .catch(() => null)
         : null;
       if (attempt !== generation.current) return;
       setAvailability(

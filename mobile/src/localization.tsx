@@ -27,12 +27,24 @@ type LanguageContextValue = {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+function readInitialChoice(deviceLanguage: Language): LanguageChoice {
+  const fallback = choiceFromNativeDirection(deviceLanguage, I18nManager.isRTL);
+  try {
+    const saved = SecureStore.getItem(STORAGE_KEY);
+    return saved === 'en' || saved === 'he' ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const locales = useLocales();
   const deviceLanguage: Language = locales[0]?.languageCode === 'he' ? 'he' : 'en';
-  const [choice, setChoiceState] = useState<LanguageChoice | null>(null);
-  const language = !choice || choice === 'system' ? deviceLanguage : choice;
-  if (choice) setActiveLanguage(language);
+  const [choice, setChoiceState] = useState<LanguageChoice>(() =>
+    readInitialChoice(deviceLanguage),
+  );
+  const language = choice === 'system' ? deviceLanguage : choice;
+  setActiveLanguage(language);
   const pathname = usePathname();
   const settingsHandoff = useRef<{ id: number; language: Language } | null>(null);
   const choiceGeneration = useRef(0);
@@ -53,29 +65,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [pathname, language]);
 
   useEffect(() => {
-    if (choice !== null) return;
-    const generation = choiceGeneration.current;
-    let current = true;
-    const fallback = choiceFromNativeDirection(deviceLanguage, I18nManager.isRTL);
-    void SecureStore.getItemAsync(STORAGE_KEY)
-      .then((saved) => {
-        if (!current || generation !== choiceGeneration.current) return;
-        const next = saved === 'en' || saved === 'he' ? saved : fallback;
-        setActiveLanguage(next === 'system' ? deviceLanguage : next);
-        setChoiceState(next);
-      })
-      .catch(() => {
-        if (!current || generation !== choiceGeneration.current) return;
-        setActiveLanguage(fallback === 'system' ? deviceLanguage : fallback);
-        setChoiceState(fallback);
-      });
-    return () => {
-      current = false;
-    };
-  }, [deviceLanguage]);
-
-  useEffect(() => {
-    if (!choice) return;
     I18nManager.allowRTL(choice === 'system' || language === 'he');
     I18nManager.swapLeftAndRightInRTL(true);
     I18nManager.forceRTL(choice === 'he');
@@ -93,8 +82,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       .then(() => SecureStore.setItemAsync(STORAGE_KEY, next));
     void preferenceWrites.current.catch(() => {});
   }
-
-  if (!choice) return null;
 
   return (
     <LanguageContext.Provider value={{ choice, language, setChoice }}>

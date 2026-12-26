@@ -51,6 +51,7 @@ import {
 import { useAppColors, type AppColors } from '@/theme';
 import { categoryLabel, fixtureCategoryName, ownerLabel } from '@/translations';
 import { MonthBoard, type BoardView } from '@/design/MonthBoard';
+import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 
 const MAX_DAY_ROWS = 4;
 const MAX_UPCOMING_ROWS = 3;
@@ -116,6 +117,7 @@ function resolveHomeMonthTransactions(
 
 export default function HomeScreen() {
   const colors = useAppColors();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
   const largeText = useWindowDimensions().fontScale >= LARGE_TEXT;
   const insets = useSafeAreaInsets();
   const money = useMoneyData();
@@ -299,6 +301,7 @@ export default function HomeScreen() {
   if (!home || !model) {
     return (
       <ScrollView
+        onLayout={onFirstScreenLayout}
         style={{ backgroundColor: colors.canvas }}
         contentContainerStyle={[styles.loadingWrap, { paddingTop: insets.top + 24 }]}
       >
@@ -403,7 +406,10 @@ export default function HomeScreen() {
   const hiddenUpcoming = Math.max(0, model.upcomingCharges.length - MAX_UPCOMING_ROWS);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.canvas }]}>
+    <View
+      onLayout={onFirstScreenLayout}
+      style={[styles.screen, { backgroundColor: colors.canvas }]}
+    >
       <PageLight first={model.pageLight?.first} second={model.pageLight?.second} height={420} />
 
       <ScrollView

@@ -26,6 +26,7 @@ import { GlassButton, GlassChrome, ScaleButton } from '@/design/GlassButton';
 import { useHeaderRoom } from '@/design/LightScroll';
 import { Text } from '@/LocalizedText';
 import { t } from '@/localization';
+import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 import { useAppColors } from '@/theme';
 
 const STARTERS: { key: 'askSpending' | 'askRecurring' | 'askSavings'; icon: SFSymbol }[] = [
@@ -39,6 +40,7 @@ const GAP = 8;
 
 export default function AdvisorScreen() {
   const colors = useAppColors();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
   const insets = useSafeAreaInsets();
   const headerRoom = useHeaderRoom();
   const { height } = useWindowDimensions();
@@ -62,7 +64,11 @@ export default function AdvisorScreen() {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.canvas }]} testID="advisor-screen">
+    <View
+      onLayout={onFirstScreenLayout}
+      style={[styles.page, { backgroundColor: colors.canvas }]}
+      testID="advisor-screen"
+    >
       <Animated.View style={[styles.page, aboveKeyboard]}>
         <ScrollView
           ref={chat.messageScroll}
