@@ -93,7 +93,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         const pick = (label: string, value: string | undefined) =>
           value === undefined
             ? undefined
-            : choose(page, popover.getByRole('combobox', { name: label }), value);
+            : choose(page, popover.getByRole('combobox', { name: label, exact: true }), value);
         await pick('Category', filters.category);
         await pick('Account', filters.account);
         await pick('Owner', filters.owner);

@@ -56,7 +56,7 @@ export function Button({
       )}
       {...props}
     >
-      <span className={cn('inline-flex items-center justify-center gap-1.5', busy && 'invisible')}>
+      <span className={cn('inline-flex items-center justify-center gap-1.5', busy && 'opacity-0')}>
         {children}
         {keys && (
           <Kbd

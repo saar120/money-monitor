@@ -96,6 +96,9 @@ test.describe('first-run setup', () => {
 });
 
 test.describe('sample data after setup', () => {
+  test.beforeEach(({ ui }) => {
+    test.skip(ui !== 'vue', 'Settings are not built in React yet.');
+  });
   test('shows sample data and the banner on every page, then restores empty real data', async ({
     app,
     backend,

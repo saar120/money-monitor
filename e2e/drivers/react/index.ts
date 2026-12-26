@@ -3,6 +3,9 @@ import type { App } from '../app.ts';
 import { reactActivity } from './activity.ts';
 import { reactBudgets } from './budgets.ts';
 import { reactNetWorth } from './net-worth.ts';
+import { reactAccounts } from './accounts.ts';
+import { reactSync } from './sync.ts';
+import { reactSetup } from './setup.ts';
 import { reactShell } from './shell.ts';
 import { reactSubscriptions } from './subscriptions.ts';
 
@@ -30,10 +33,10 @@ export function createReactApp(page: Page, origin: string): App {
     categories: unimplemented('categories'),
     alerts: unimplemented('alerts'),
     netWorth: reactNetWorth(page, shell),
-    accounts: unimplemented('accounts'),
-    sync: unimplemented('sync'),
+    accounts: reactAccounts(page, shell),
+    sync: reactSync(page, shell),
     advisor: unimplemented('advisor'),
     settings: unimplemented('settings'),
-    setup: unimplemented('setup'),
+    setup: reactSetup(page),
   };
 }

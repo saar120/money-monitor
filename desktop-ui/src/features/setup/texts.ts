@@ -1,0 +1,38 @@
+import { defineText } from '@/i18n/text';
+export const setupTexts = defineText({
+  en: {
+    language: 'App language',
+    theme: 'Appearance',
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
+    saving: 'Saving your setup…',
+    next: 'Continue',
+    back: 'Back',
+    add: 'Connect an account',
+    later: 'Later',
+    sample: 'Try with sample data',
+    failed: 'Setup could not be completed. Please try again.',
+    step: (n: number) => `Step ${n} of 2`,
+    privacy:
+      'Accounts and spending stay on this computer. Bank sign-in details are encrypted on this computer.',
+    options: 'AI Advisor and iPhone access are optional in Settings.',
+  },
+  he: {
+    language: 'שפת היישום',
+    theme: 'מראה',
+    system: 'מערכת',
+    light: 'בהיר',
+    dark: 'כהה',
+    saving: 'שומר את ההגדרות…',
+    next: 'המשך',
+    back: 'חזרה',
+    add: 'חיבור חשבון',
+    later: 'אחר כך',
+    sample: 'התנסות עם נתונים לדוגמה',
+    failed: 'לא ניתן להשלים את ההגדרה. נסו שוב.',
+    step: (n: number) => `שלב ${n} מתוך 2`,
+    privacy: 'החשבונות וההוצאות נשמרים במחשב הזה. פרטי ההתחברות לבנק מוצפנים במחשב הזה.',
+    options: 'אפשר להפעיל את היועץ החכם וגישה מהאייפון בהגדרות.',
+  },
+});

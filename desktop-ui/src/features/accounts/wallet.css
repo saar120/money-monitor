@@ -1,0 +1,92 @@
+[data-wallet] {
+  --slide: transform 320ms var(--settle);
+  --fade: opacity 140ms var(--curve-out);
+}
+.wallet-card {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 58px;
+  text-align: start;
+  color: white;
+  border-radius: 16px;
+  transition: var(--slide);
+  isolation: isolate;
+}
+.wallet-card[aria-current] {
+  height: 204px;
+}
+.wallet-surface {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 204px;
+  overflow: hidden;
+  border-radius: 16px;
+  pointer-events: none;
+}
+.wallet-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: linear-gradient(
+    170deg,
+    oklch(from var(--k) 0.6 min(c, 0.17) h),
+    oklch(from var(--k) 0.46 min(c, 0.15) h)
+  );
+  box-shadow:
+    inset 0 -1px color-mix(in srgb, white 28%, transparent),
+    inset 0 1px color-mix(in srgb, white 35%, transparent);
+  transform: translateY(-146px);
+  transition: var(--slide);
+}
+.wallet-card[aria-current] .wallet-surface::before {
+  transform: none;
+}
+.wallet-card:not(:last-child) .wallet-surface::before {
+  height: 224px;
+}
+.wallet-card:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 50px;
+  border-radius: 16px;
+  box-shadow: 0 -8px 20px -10px color-mix(in srgb, black 38%, transparent);
+}
+.wallet-foot {
+  opacity: 0;
+  transition: var(--fade);
+  pointer-events: none;
+}
+.wallet-card[aria-current] .wallet-foot {
+  opacity: 0.94;
+}
+.wallet-card:focus-visible .wallet-surface {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+  height: 100%;
+}
+[data-wallet][data-instant] {
+  --slide: none;
+  --fade: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-wallet] {
+    --slide: none;
+    --fade: none;
+  }
+}
+.wallet-card:not([aria-current]) .wallet-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 58px;
+  border-radius: 16px;
+  background: linear-gradient(
+    170deg,
+    oklch(from var(--k) 0.6 min(c, 0.17) h),
+    oklch(from var(--k) 0.56 min(c, 0.17) h)
+  );
+  box-shadow: inset 0 1px color-mix(in srgb, white 35%, transparent);
+}
