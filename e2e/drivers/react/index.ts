@@ -12,6 +12,7 @@ import { reactReview } from './review.ts';
 import { reactNetWorth } from './net-worth.ts';
 import { reactAccounts } from './accounts.ts';
 import { reactSync } from './sync.ts';
+import { reactSettings } from './settings.ts';
 import { reactSetup } from './setup.ts';
 import { reactShell } from './shell.ts';
 import { reactSubscriptions } from './subscriptions.ts';
@@ -43,7 +44,7 @@ export function createReactApp(page: Page, origin: string): App {
     accounts: reactAccounts(page, shell),
     sync: reactSync(page, shell),
     advisor: reactAdvisor(page, shell),
-    settings: unimplemented('settings'),
+    settings: reactSettings(page, shell),
     setup: reactSetup(page),
   };
 }

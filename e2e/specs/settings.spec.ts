@@ -119,10 +119,14 @@ test.describe('saving', () => {
     expect(await savedSettings(backend)).toMatchObject({ SCRAPE_START_DATE_MONTHS_BACK: 9 });
   });
 
-  test('is not offered when the settings did not load', async ({ app, network }) => {
+  test('is not offered when the settings did not load', async ({ app, network, ui }) => {
     await app.accounts.open();
     await network.failNextRequest('GET', /\/api\/settings$/, 500);
-    await app.shell.goTo('settings');
+    if (ui === 'react') {
+      // The window already holds the settings here. A new one reads them twice while it starts.
+      await network.failNextRequest('GET', /\/api\/settings$/, 500);
+      await app.settings.open();
+    } else await app.shell.goTo('settings');
     await expect.poll(() => app.settings.loadError()).not.toBeNull();
     await app.settings.retryLoading();
     await expect.poll(() => app.settings.loadError()).toBeNull();
@@ -243,7 +247,7 @@ test.describe('sample data', () => {
     await expect.poll(() => app.settings.members()).toContainEqual({ name: 'Guest', active: true });
 
     await app.activity.open();
-    expect(await app.settings.showsSampleData()).toBe(true);
+    await expect.poll(() => app.settings.showsSampleData()).toBe(true);
     await expect.poll(() => app.activity.count()).toBeGreaterThan(0);
     await app.activity.search(known.coffee.description);
     await expect.poll(() => app.activity.count()).toBe(0);
@@ -415,3 +419,20 @@ async function savedRules(backend: Backend) {
   const { rules } = await backend.get<{ rules: { name: string }[] }>('/ownership/rules');
   return rules.map(({ name }) => name);
 }
+
+test('refreshes the key hint and preserves it when typing is undone', async ({
+  app,
+  ui,
+  backend,
+}) => {
+  test.skip(ui !== 'react', 'Immediate key hints are part of the React settings page.');
+  await app.settings.open();
+  await app.settings.enterSecret('Anthropic key', 'synthetic-secret-7744');
+  await saveSettings(app);
+  await expect.poll(() => app.settings.secretHint('Anthropic key')).toBe('****7744');
+  await app.settings.enterSecret('Anthropic key', 'temporary');
+  await app.settings.enterSecret('Anthropic key', '');
+  await app.settings.change({ advisorSteps: 11 });
+  await saveSettings(app);
+  expect(await savedSettings(backend)).toMatchObject({ ANTHROPIC_API_KEY: '****7744' });
+});
