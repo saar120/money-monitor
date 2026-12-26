@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { I18nManager, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInRight, useReducedMotion, useSharedValue } from 'react-native-reanimated';
-import { SymbolView } from 'expo-symbols';
+import { DirectionalChevron } from '@/DirectionalChevron';
 import { CalendarCard } from '@/design/CalendarCard';
 import { calendarLayout } from '@/design/calendar-layout';
 import { PHONE_CARD as card } from '@/design/tokens';
@@ -49,9 +49,9 @@ export function MonthCard(props: MonthProps) {
             onPress={() => turn(step)}
             style={({ pressed }) => [s.button, { backgroundColor: pressed ? c.press : c.fill }]}
           >
-            <SymbolView
+            <DirectionalChevron
+              direction={next ? 'forward' : 'back'}
               size={15}
-              name={next ? 'chevron.forward' : 'chevron.backward'}
               tintColor={disabled ? c.faint : c.ink}
             />
           </Pressable>

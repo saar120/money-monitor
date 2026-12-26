@@ -104,9 +104,9 @@ test('monthly chart totals keep all spending categories and ignore net-received 
 test('Hebrew signed amounts keep their sign beside the number', () => {
   setActiveLanguage('he');
   try {
-    assert.match(formatMoney(3430), /\+3,430/);
-    assert.match(formatMoney(-310), /-310/);
-    assert.doesNotMatch(formatMoney(0), /[+-]\d/);
+    assert.match(formatMoney(3430), /\+₪3,430/);
+    assert.match(formatMoney(-310), /−₪310/);
+    assert.doesNotMatch(formatMoney(0), /[+−]/);
   } finally {
     setActiveLanguage('en');
   }

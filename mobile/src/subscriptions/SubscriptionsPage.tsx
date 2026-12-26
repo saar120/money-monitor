@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { calendarRange, shiftMonth } from '../../../src/shared/subscription-calendar.ts';
-import { CLEAR_HEADER } from '@/design/clear-header';
+import { LightScroll } from '@/design/LightScroll';
+import { PageHeader } from '@/design/PageHeader';
 import { PageLight } from '@/design/PageLight';
 import { BottomFade } from '@/design/BottomFade';
 import { RollingFigure } from '@/design/RollingFigure';
 import { useCategoryColor } from '@/activity/category-colors';
+import { DirectionalChevron } from '@/DirectionalChevron';
 import { ConnectionState } from '@/ConnectionState';
 import { useAppColors } from '@/theme';
 import { Text } from '@/LocalizedText';
@@ -30,24 +31,12 @@ export function SubscriptionsPage() {
     useSubscriptions();
   return (
     <View style={[s.page, { backgroundColor: c.canvas }]}>
-      <Stack.Screen
-        options={{
-          title: t('subscriptions'),
-          ...CLEAR_HEADER,
-          headerTintColor: c.ink,
-        }}
-      />
       {!canDecide ? (
         <ConnectionState />
       ) : (
-        <ScrollView
+        <LightScroll
           testID="recurring-payments-screen"
-          contentInsetAdjustmentBehavior="never"
-          contentContainerStyle={{
-            flexGrow: 1,
-            paddingTop: insets.top + 52,
-            paddingBottom: insets.bottom + 36,
-          }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 36 }}
         >
           {loading && <ActivityIndicator color={c.ink} style={s.page} />}
           {(error || result?.classificationStatus === 'unavailable') && (
@@ -70,9 +59,10 @@ export function SubscriptionsPage() {
             </Pressable>
           )}
           {result && <Content result={result} />}
-        </ScrollView>
+        </LightScroll>
       )}
       <BottomFade />
+      <PageHeader title={t('subscriptions')} />
     </View>
   );
 }
@@ -235,11 +225,11 @@ function Content({ result }: { result: RecurringPayments }) {
                 <Text style={{ fontSize: 17, color: c.muted }}>
                   {t('excludedCount', { count: excluded.length })}
                 </Text>
-                <SymbolView
-                  name={expanded ? 'chevron.down' : 'chevron.forward'}
-                  tintColor={c.muted}
-                  size={14}
-                />
+                {expanded ? (
+                  <SymbolView name="chevron.down" tintColor={c.muted} size={14} />
+                ) : (
+                  <DirectionalChevron direction="forward" tintColor={c.muted} size={14} />
+                )}
               </Pressable>
               {expanded &&
                 excluded.map((p) => (

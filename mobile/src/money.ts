@@ -1,18 +1,17 @@
+import { currencySymbol } from './design/tokens.ts';
 import { currentLanguage, currentLocale } from './locale-state.ts';
 import { t } from './translations.ts';
 
+/** The same form as `formatFigureParts`: the sign, the currency and the digits without spaces. */
 function hebrewCurrency(value: number, currencyCode: string, precise: boolean, signed: boolean) {
-  const amount = new Intl.NumberFormat('he-IL', {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
+  const digits = new Intl.NumberFormat('en-IL', {
     minimumFractionDigits: precise ? 2 : 0,
     maximumFractionDigits: precise ? 2 : 0,
   }).format(Math.abs(value));
-  // Hermes on iOS ignores signDisplay, so format the magnitude and place the sign ourselves.
+  const amount = currencySymbol(currencyCode) + digits;
   if (!signed || value === 0) return amount;
   // The left-to-right mark keeps the sign on the number's left inside right-to-left text.
-  return amount.replace(/\d/, (digit) => `\u200e${value > 0 ? '+' : '-'}${digit}`);
+  return `\u200e${value > 0 ? '+' : '−'}${amount}`;
 }
 
 function shekelAmount(value: number, precise: boolean) {

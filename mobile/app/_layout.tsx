@@ -123,7 +123,7 @@ function AppLayout() {
                   }}
                 />
                 <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
-                <Stack.Screen name="budgets" options={{ title: t('budgets') }} />
+                <Stack.Screen name="budgets" options={{ headerShown: false }} />
                 <Stack.Screen name="settings" options={{ title: t('settings') }} />
                 <Stack.Screen
                   name="accounts-attention"

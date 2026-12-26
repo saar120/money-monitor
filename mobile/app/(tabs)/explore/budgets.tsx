@@ -14,16 +14,17 @@ export default function BudgetsScreen() {
   const { home, status } = useMoneyData();
   const { months, loading, error, retry } = useExploreHistory(params.month);
   const [picked, setPicked] = useState(params.month);
-  if (status !== 'ready' || !home) return <ConnectionState />;
-  if (error) return <ConnectionState error={error} onRetry={retry} />;
+  const ready = status === 'ready' && home;
+  if (!ready || error)
+    return (
+      <>
+        <ConnectionState {...(ready ? { error, onRetry: retry } : {})} />
+        <BudgetsHeader />
+      </>
+    );
   const selected = months.find((item) => item.month === picked) ?? months.at(-1);
   return (
     <>
-      <BudgetsHeader
-        month={selected?.month}
-        months={months.map((item) => item.month)}
-        onSelect={setPicked}
-      />
       {selected ? (
         <BudgetsPage key={selected.month} month={selected} today={home.currentDate} />
       ) : (
@@ -34,6 +35,11 @@ export default function BudgetsScreen() {
           </Text>
         </View>
       )}
+      <BudgetsHeader
+        month={selected?.month}
+        months={months.map((item) => item.month)}
+        onSelect={setPicked}
+      />
     </>
   );
 }

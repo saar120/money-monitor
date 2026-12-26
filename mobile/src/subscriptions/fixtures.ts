@@ -1,6 +1,7 @@
 import { shiftMonth, type RecurringCharge } from '../../../src/shared/subscription-calendar.ts';
 import type { FixtureScenario, Transaction } from '../fixtures.ts';
 import type { RecurringPayment, RecurringPaymentDetail, RecurringPayments } from '../mobile-api.ts';
+import { fixtureCategoryName } from '../translations.ts';
 import { paymentTotals } from './model.ts';
 
 const amex = 'Amex · 1004',
@@ -50,7 +51,7 @@ export function fixtureRecurringPayments(scenario: FixtureScenario): RecurringPa
         merchantKey: name,
         name,
         accountName,
-        category,
+        category: fixtureCategoryName(category),
         currencyCode: name === 'OpenAI' ? 'USD' : 'ILS',
         usualAmount: amount,
         monthlyCost: amount / interval,

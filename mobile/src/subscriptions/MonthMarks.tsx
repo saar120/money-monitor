@@ -158,7 +158,7 @@ export function MonthMarks({
                       {i === 1 && entries.length > 2 && (
                         <View style={[s.more, { backgroundColor: c.fill }]}>
                           <Text allowFontScaling={false} style={[s.small, { color: c.ink }]}>
-                            +{entries.length - 1}
+                            {'\u200e'}+{entries.length - 1}
                           </Text>
                         </View>
                       )}

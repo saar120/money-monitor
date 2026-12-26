@@ -80,7 +80,7 @@ test('language switching applies plural forms and financial formatting', () => {
   assert.match(formatSpendingComparison(120, 'ILS'), /לעומת החודש הקודם/);
   assert.match(formatMoney(1234, 'ILS'), /1,234/);
   assert.match(formatMoney(1234, 'ILS'), /₪/);
-  assert.match(formatMoney(-379.9, 'ILS', true), /-379\.90/);
+  assert.match(formatMoney(-379.9, 'ILS', true), /−₪379\.90/);
   assert.doesNotMatch(formatUnsignedMoney(379.9, 'ILS'), /\+/);
 
   setActiveLanguage('en');

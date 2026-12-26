@@ -1,12 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActionSheetIOS,
   I18nManager,
   Pressable,
-  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -21,7 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCategoryColor } from '@/activity/category-colors';
 import { budgetHeadline } from '@/design/home-model';
 import { categorySymbolName } from '@/design/Mark';
-import { CLEAR_HEADER } from '@/design/clear-header';
+import { LightScroll, useHeaderRoom } from '@/design/LightScroll';
+import { PageHeader } from '@/design/PageHeader';
 import { PageLight } from '@/design/PageLight';
 import { RollingFigure } from '@/design/RollingFigure';
 import { NEUTRAL_MARK_BG, spring } from '@/design/tokens';
@@ -45,8 +44,6 @@ import {
 import { Purchases } from './Purchases';
 
 type Budget = ExploreMonth['budgets'][number];
-/** Room for the transparent header under the status bar. */
-const HEADER = 52;
 /** The open figure is 52 points of the hero's 68. */
 const OPEN_SCALE = 52 / 68;
 
@@ -79,30 +76,23 @@ export function BudgetsHeader({
     );
   };
   return (
-    <Stack.Screen
-      options={{
-        title: '',
-        ...CLEAR_HEADER,
-        headerTintColor: colors.ink,
-        headerTitle: month
-          ? () => (
-              <Pressable
-                accessibilityLabel={formatMonth(month)}
-                accessibilityRole="button"
-                hitSlop={12}
-                onPress={openMenu}
-                style={({ pressed }) => [styles.month, { opacity: pressed ? 0.6 : 1 }]}
-                testID="budgets-month-picker"
-              >
-                <Text maxFontSizeMultiplier={1.3} style={[styles.monthText, { color: colors.ink }]}>
-                  {formatMonth(month)}
-                </Text>
-                <SymbolView name="chevron.down" size={11} tintColor={colors.muted} />
-              </Pressable>
-            )
-          : undefined,
-      }}
-    />
+    <PageHeader>
+      {month ? (
+        <Pressable
+          accessibilityLabel={formatMonth(month)}
+          accessibilityRole="button"
+          hitSlop={12}
+          onPress={openMenu}
+          style={({ pressed }) => [styles.month, { opacity: pressed ? 0.6 : 1 }]}
+          testID="budgets-month-picker"
+        >
+          <Text maxFontSizeMultiplier={1.3} style={[styles.monthText, { color: colors.ink }]}>
+            {formatMonth(month)}
+          </Text>
+          <SymbolView name="chevron.down" size={11} tintColor={colors.muted} />
+        </Pressable>
+      ) : null}
+    </PageHeader>
   );
 }
 
@@ -136,7 +126,7 @@ export function BudgetsPage({ month, today }: { month: ExploreMonth; today: stri
     );
   };
 
-  const top = insets.top + HEADER;
+  const top = useHeaderRoom();
   const textScale = large ? Math.min(fontScale, 1.8) : 1;
   const closed = closedHeights(
     budgets.map((budget) => budget.spent),
@@ -192,10 +182,8 @@ export function BudgetsPage({ month, today }: { month: ExploreMonth; today: stri
       onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
     >
       <PageLight first={lit[0] ? colorOf(lit[0]) : null} second={lit[1] ? colorOf(lit[1]) : null} />
-      <ScrollView
+      <LightScroll
         alwaysBounceVertical={false}
-        contentContainerStyle={{ paddingTop: top }}
-        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         testID="budgets-screen"
       >
@@ -268,7 +256,7 @@ export function BudgetsPage({ month, today }: { month: ExploreMonth; today: stri
         ) : (
           <NoBudgets height={viewport - top} />
         )}
-      </ScrollView>
+      </LightScroll>
     </View>
   );
 }
