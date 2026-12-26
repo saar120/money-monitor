@@ -81,6 +81,7 @@
         }
       ],
       "files": [
+        "package.json",
         "!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node"
       ]
     },
@@ -102,6 +103,7 @@
         }
       ],
       "files": [
+        "package.json",
         "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
       ]
     },
@@ -109,6 +111,7 @@
       "target": "AppImage",
       "icon": "electron/icons/icon-256.png",
       "files": [
+        "package.json",
         "!node_modules/better-sqlite3/prebuilds/{darwin,linuxmusl,win32}-*.node"
       ]
     },

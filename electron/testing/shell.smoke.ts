@@ -142,6 +142,16 @@ test('reopens maximised', async () => {
   await expect.poll(isMaximized).toBe(true);
 });
 
+test('packs only the built app', async () => {
+  test.skip(!process.env.MM_SHELL_EXECUTABLE, 'Needs a packaged app');
+  const { app } = await open();
+  const packed = await app.evaluate(({ app: electron }) =>
+    process.getBuiltinModule('node:fs').readdirSync(electron.getAppPath()),
+  );
+  // A platform `files` list with only exclusions makes electron-builder pack the whole folder, `data/` included.
+  expect(packed.sort()).toEqual(['desktop-ui', 'dist', 'electron', 'node_modules', 'package.json']);
+});
+
 test('blocks remote content', async () => {
   const { page } = await open();
   const blocked = await page.evaluate(async () => {
