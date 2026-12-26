@@ -1,0 +1,68 @@
+.budget-fill {
+  background: linear-gradient(
+    180deg,
+    oklch(from var(--k) var(--tile-to-l) min(c, var(--tile-to-c)) h),
+    oklch(from var(--k) var(--tile-from-l) min(c, var(--tile-from-c)) h)
+  );
+  transform: scaleY(var(--level));
+}
+[data-theme='dark'] .budget-fill {
+  background: linear-gradient(
+    180deg,
+    oklch(from var(--k) 0.46 min(c, 0.13) h),
+    oklch(from var(--k) 0.3 min(c, 0.09) h)
+  );
+}
+.budget-surface {
+  border-top: 3px solid var(--k);
+  transform: translateY(calc((1 - var(--level)) * 100%));
+}
+.budget-over {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--critical) 70%, transparent) 0 5px,
+    transparent 5px 10px
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.budget-fill, .budget-surface):not([data-instant]) {
+    transition: transform var(--duration-roll)
+      linear(
+        0,
+        0.062,
+        0.194,
+        0.347,
+        0.491,
+        0.617,
+        0.72,
+        0.8,
+        0.86,
+        0.905,
+        0.937,
+        0.959,
+        0.974,
+        0.984,
+        0.991,
+        0.995,
+        1
+      )
+      var(--delay);
+  }
+  @starting-style {
+    .budget-fill {
+      transform: scaleY(0);
+    }
+    .budget-surface {
+      transform: translateY(100%);
+    }
+  }
+}
+
+.budget-alert::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--raised);
+}

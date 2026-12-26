@@ -482,3 +482,18 @@ async function savedAsset(backend: Backend, name: string): Promise<SavedAsset> {
 function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
+
+test('a selected stretch explains the change to the agora', async ({ ui, app, page }) => {
+  test.skip(ui !== 'react', 'Stretch selection is available on the new desktop chart.');
+  const { selectStretch } = await import('../drivers/react/net-worth.ts');
+  await app.netWorth.open();
+  const read = await selectStretch(page);
+  await expect
+    .poll(async () => {
+      const { change, rows } = await read();
+      return rows.length && change !== 0
+        ? Math.round(change * 100) - sum(rows.map((value) => Math.round(value * 100)))
+        : null;
+    })
+    .toBe(0);
+});

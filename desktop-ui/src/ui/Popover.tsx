@@ -31,7 +31,7 @@ export function Popover({
     <BasePopover.Root open={open} onOpenChange={onOpenChange}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
-        <BasePopover.Positioner side={side} align={align} sideOffset={sideOffset} className="z-30">
+        <BasePopover.Positioner side={side} align={align} sideOffset={sideOffset} className="z-50">
           <BasePopover.Popup className={cn(popupClass, 'p-4', className)}>
             <BasePopover.Title className="sr-only">{title}</BasePopover.Title>
             {children}

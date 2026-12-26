@@ -203,8 +203,8 @@ export async function getNetWorthHistory(opts: {
     .where(eq(assets.isActive, true))
     .all();
 
-  const lockedAssetIds = new Set(
-    activeAssets.filter((a) => a.liquidity === 'locked').map((a) => a.id),
+  const liquidAssetIds = new Set(
+    activeAssets.filter((a) => a.liquidity === 'liquid').map((a) => a.id),
   );
   const liabilityRows = db.select().from(liabilities).where(eq(liabilities.isActive, true)).all();
   const { rates } = await getExchangeRates();
@@ -277,7 +277,7 @@ export async function getNetWorthHistory(opts: {
       const entry = snapshotByAsset.get(asset.id)?.findLast((e) => e.date <= date);
       if (!entry) continue;
       assetsValue += entry.totalValueIls;
-      if (!lockedAssetIds.has(asset.id)) liquidAssetsValue += entry.totalValueIls;
+      if (liquidAssetIds.has(asset.id)) liquidAssetsValue += entry.totalValueIls;
     }
 
     let liabilitiesValue = 0;

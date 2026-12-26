@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import type { App } from '../app.ts';
 import { reactActivity } from './activity.ts';
+import { reactBudgets } from './budgets.ts';
+import { reactNetWorth } from './net-worth.ts';
 import { reactShell } from './shell.ts';
 import { reactSubscriptions } from './subscriptions.ts';
 
@@ -23,11 +25,11 @@ export function createReactApp(page: Page, origin: string): App {
     explore: unimplemented('explore'),
     comparison: unimplemented('comparison'),
     cashFlow: unimplemented('cashFlow'),
-    budgets: unimplemented('budgets'),
+    budgets: reactBudgets(page, shell),
     subscriptions: reactSubscriptions(page, shell),
     categories: unimplemented('categories'),
     alerts: unimplemented('alerts'),
-    netWorth: unimplemented('netWorth'),
+    netWorth: reactNetWorth(page, shell),
     accounts: unimplemented('accounts'),
     sync: unimplemented('sync'),
     advisor: unimplemented('advisor'),

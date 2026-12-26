@@ -27,7 +27,7 @@ export function Menu({
     <BaseMenu.Root open={open} onOpenChange={onOpenChange}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={4} className="z-30">
+        <BaseMenu.Positioner side={side} align={align} sideOffset={4} className="z-50">
           <BaseMenu.Popup className={cn(popupClass, 'min-w-44 p-1.5', className)}>
             {children}
           </BaseMenu.Popup>

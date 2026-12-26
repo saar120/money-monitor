@@ -12,7 +12,7 @@ import {
 import { outEasing, prefersReducedMotion } from '@/lib/motion';
 
 /** Damped spring `settle` (stiffness 380, damping 36) expressed as a CSS `linear()` easing. */
-const settleEasing =
+export const settleEasing =
   'linear(0, 0.0174, 0.0616, 0.1229, 0.1942, 0.27, 0.3465, 0.421, 0.4916, 0.5572, 0.6172, 0.6713, 0.7197, 0.7624, 0.7998, 0.8323, 0.8603, 0.8843, 0.9048, 0.9221, 0.9366, 0.9488, 0.9589, 0.9673, 0.9742, 0.9798, 0.9843, 0.988, 0.9909, 0.9933, 0.9951, 0.9966, 1)';
 
 const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;

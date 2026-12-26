@@ -195,7 +195,7 @@ export function DateField({
       </div>
 
       <BasePopover.Portal>
-        <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-30">
+        <BasePopover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
           <BasePopover.Popup className={cn(popupClass, 'w-[272px] p-3')}>
             <BasePopover.Title className="sr-only">{text.openCalendar}</BasePopover.Title>
             <div className="mb-2 flex items-center justify-between gap-1">
