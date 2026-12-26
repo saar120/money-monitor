@@ -78,8 +78,8 @@ test('monthly chart categories stay stable when a different month is selected', 
     },
   ];
 
-  assert.deepEqual(monthlyCategoryNames(months), ['Housing', 'Dining', 'Groceries']);
-  assert.deepEqual(monthlyCategoryNames([...months].reverse()), ['Housing', 'Dining', 'Groceries']);
+  assert.deepEqual(monthlyCategoryNames(months), ['Housing', 'Groceries', 'Dining']);
+  assert.deepEqual(monthlyCategoryNames([...months].reverse()), ['Housing', 'Groceries', 'Dining']);
 });
 
 test('monthly chart totals keep all spending categories and ignore net-received credits', () => {

@@ -1,6 +1,6 @@
+import * as Haptics from 'expo-haptics';
 import type { PropsWithChildren } from 'react';
-import { useEffect } from 'react';
-import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   LinearTransition,
@@ -11,7 +11,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useLanguage } from './localization';
-import { chartIndexAtPosition, adjacentMonth } from './motion-state';
+import { adjacentMonth } from './motion-state';
 
 export function RollingAmount({
   value,
@@ -53,66 +53,6 @@ export function MotionRow({
   );
 }
 
-export function ChartScrubber({
-  count,
-  selectedIndex,
-  onSelect,
-  children,
-  style,
-  label,
-  testID,
-}: PropsWithChildren<{
-  count: number;
-  selectedIndex: number;
-  onSelect: (index: number) => void;
-  style?: StyleProp<ViewStyle>;
-  label: string;
-  testID?: string;
-}>) {
-  const width = useSharedValue(1);
-  const lastIndex = useSharedValue(selectedIndex);
-  useEffect(() => {
-    lastIndex.value = selectedIndex;
-  }, [lastIndex, selectedIndex]);
-  const pan = Gesture.Pan()
-    .activeOffsetX([-8, 8])
-    .failOffsetY([-10, 10])
-    .onStart((event) => {
-      const index = chartIndexAtPosition(event.x, width.value, count);
-      if (index >= 0) {
-        lastIndex.value = index;
-        runOnJS(onSelect)(index);
-      }
-    })
-    .onUpdate((event) => {
-      const index = chartIndexAtPosition(event.x, width.value, count);
-      if (index >= 0 && index !== lastIndex.value) {
-        lastIndex.value = index;
-        runOnJS(onSelect)(index);
-      }
-    });
-  return (
-    <GestureDetector gesture={pan}>
-      <View
-        style={style}
-        testID={testID}
-        onLayout={(event) => {
-          width.value = event.nativeEvent.layout.width;
-        }}
-        accessibilityLabel={label}
-        accessibilityRole="adjustable"
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => {
-          const next = selectedIndex + (event.nativeEvent.actionName === 'increment' ? 1 : -1);
-          if (next >= 0 && next < count) onSelect(next);
-        }}
-      >
-        {children}
-      </View>
-    </GestureDetector>
-  );
-}
-
 // Only the summary owns month swipes; chart drags and native edge-back stay independent.
 export function MonthSwipe({
   month,
@@ -134,7 +74,9 @@ export function MonthSwipe({
   const drag = useSharedValue(0);
   const select = (translation: number) => {
     const next = adjacentMonth(month, months, translation, language === 'he');
-    if (next) onSelect(next);
+    if (!next) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onSelect(next);
   };
   const pan = Gesture.Pan()
     .activeOffsetX([-24, 24])

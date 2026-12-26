@@ -97,16 +97,17 @@ export function cashFlowSummary(months: ReadonlyArray<{ income: number; spending
   return { average, income, spending, total };
 }
 
+/** Categories by their largest month, so that one big month is enough to be named in the chart. */
 export function monthlyCategoryNames(
   months: ReadonlyArray<{ categories: ReadonlyArray<{ name: string; spent: number }> }>,
 ): string[] {
-  const totals = new Map<string, number>();
+  const peaks = new Map<string, number>();
   for (const month of months) {
     for (const category of month.categories) {
-      totals.set(category.name, (totals.get(category.name) ?? 0) + Math.max(0, category.spent));
+      peaks.set(category.name, Math.max(peaks.get(category.name) ?? 0, category.spent));
     }
   }
-  return [...totals]
+  return [...peaks]
     .sort(
       ([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName),
     )

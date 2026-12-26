@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { computePhoneHomeModel } from '@/design/home-model';
+import { computePhoneHomeModel, type HomeComparison } from '@/design/home-model';
 import { formatFigureParts, NEUTRAL_MARK_BG } from '@/design/tokens';
 import { monthName } from '@/design/MonthPill';
 import { t } from '@/localization';
@@ -8,6 +8,26 @@ import { categoryLabel, fixtureCategoryName } from '@/translations';
 import { spendingRows } from './model.ts';
 
 export const categoryName = (name: string) => fixtureCategoryName(categoryLabel(name));
+
+/** The words of Home's line under its figure. */
+export function comparisonWords(comparison: HomeComparison | null, currencyCode: string) {
+  if (!comparison) return null;
+  const month = monthName(comparison.prevMonth);
+  if (comparison.kind === 'same') return t('sameAsMonth', { month });
+  return t(
+    comparison.samePoint
+      ? comparison.kind === 'less'
+        ? 'lessThanSamePoint'
+        : 'moreThanSamePoint'
+      : comparison.kind === 'less'
+        ? 'lessThanMonth'
+        : 'moreThanMonth',
+    {
+      amount: formatFigureParts(comparison.delta, currencyCode, { decimals: 0 }).text,
+      month,
+    },
+  );
+}
 
 /**
  * The chosen month with the figure, comparison and categories that Home shows. The last month
@@ -30,25 +50,6 @@ export function useMonthSpending(initialMonth?: string) {
     recurring: [],
   });
   const { comparison } = model;
-  // The words of Home's line under its figure.
-  const comparisonText = !comparison
-    ? null
-    : comparison.kind === 'same'
-      ? t('sameAsMonth', { month: monthName(comparison.prevMonth) })
-      : t(
-          comparison.samePoint
-            ? comparison.kind === 'less'
-              ? 'lessThanSamePoint'
-              : 'moreThanSamePoint'
-            : comparison.kind === 'less'
-              ? 'lessThanMonth'
-              : 'moreThanMonth',
-          {
-            amount: formatFigureParts(comparison.delta, overview.currencyCode, { decimals: 0 })
-              .text,
-            month: monthName(comparison.prevMonth),
-          },
-        );
   return {
     selected,
     today,
@@ -56,7 +57,7 @@ export function useMonthSpending(initialMonth?: string) {
       overview,
       spent: model.spent,
       less: comparison?.kind === 'less',
-      comparisonText,
+      comparisonText: comparisonWords(comparison, overview.currencyCode),
       rows: spendingRows(overview.categories, model.refunded, NEUTRAL_MARK_BG),
     },
   };

@@ -24,17 +24,12 @@ export default function ExploreLayout() {
         }}
       />
       <Stack.Screen name="categories" options={{ headerShown: false }} />
-      <Stack.Screen name="monthly-comparison" options={{ title: t('monthlySpending') }} />
+      <Stack.Screen name="monthly-comparison" options={{ headerShown: false }} />
       <Stack.Screen name="budgets" options={{ headerShown: false }} />
-      <Stack.Screen name="cash-flow" options={{ title: t('cashFlow') }} />
+      <Stack.Screen name="cash-flow" options={{ headerShown: false }} />
       <Stack.Screen name="recurring-payments" options={{ headerShown: false }} />
-      <Stack.Screen name="category/[name]" options={{ title: '' }} />
-      <Stack.Screen
-        name="merchant/[name]"
-        options={({ route }) => ({
-          title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
-        })}
-      />
+      <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
+      <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
       <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
     </Stack>
   );
