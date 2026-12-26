@@ -122,7 +122,14 @@ export function HomeHero({
         </div>
 
         {/* Subtitle under hero: per-day allowance in Left mode, or month comparison in Spent mode */}
-        <div className="mt-1 min-h-5 text-body">
+        <div
+          className="mt-1 min-h-5 text-body"
+          data-home-comparison={
+            comparison
+              ? { more: comparison.delta, less: -comparison.delta, same: 0 }[comparison.kind]
+              : undefined
+          }
+        >
           {isLeftMode
             ? !isOver &&
               !budgetsFailed &&
@@ -227,7 +234,11 @@ export function HomeHero({
             <div className="text-small font-medium text-muted transition-colors group-hover:text-ink">
               {text.stillComing}
             </div>
-            <Amount value={state.stillComing} currency="ILS" size="sm" sign="never" />
+            {state.stillComing === null ? (
+              <span className="font-display text-figure-sm text-faint">{text.missingFigure}</span>
+            ) : (
+              <Amount value={state.stillComing} currency="ILS" size="sm" sign="never" />
+            )}
             <div className="h-4" />
           </Link>
         )}

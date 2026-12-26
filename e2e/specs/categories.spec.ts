@@ -229,7 +229,12 @@ test('rejects an invalid category identifier before saving', async ({ app }, inf
   expect(await app.categories.canSave()).toBe(false);
 });
 
-test('staying keeps a category draft and leaving discards it', async ({ app, page, ui }) => {
+test('staying keeps a category draft and leaving discards it', async ({
+  app,
+  page,
+  ui,
+  network,
+}) => {
   test.skip(ui === 'vue', 'React navigation guard');
   await app.categories.open();
   await app.categories.startNew();
@@ -239,10 +244,13 @@ test('staying keeps a category draft and leaving discards it', async ({ app, pag
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   const name = page.getByLabel('Display name', { exact: true });
   await expect(name).toHaveValue(hobbies.name);
-  await app.shell.goTo('home');
+  // Back works even while the next page is still loading.
+  const slow = await network.holdResponse('GET', /\/api\/net-worth/);
+  await app.shell.goTo('net-worth');
   await dialog.getByRole('button', { name: 'Discard' }).click();
-  await expect.poll(() => app.shell.currentDestination()).toBe('home');
+  await slow.arrived;
   await page.goBack();
-  await app.categories.startNew();
-  await expect(name).toHaveValue('');
+  await slow.release();
+  await expect(page.getByRole('button', { name: 'New category', exact: true })).toBeVisible();
+  await expect(dialog).toBeHidden();
 });

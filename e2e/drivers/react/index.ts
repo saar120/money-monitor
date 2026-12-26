@@ -1,4 +1,5 @@
 import { reactCashFlow } from './cash-flow.ts';
+import { reactHome } from './home.ts';
 import { reactComparison } from './comparison.ts';
 import { reactExplore } from './explore.ts';
 import { reactAdvisor } from './advisor.ts';
@@ -17,21 +18,12 @@ import { reactSetup } from './setup.ts';
 import { reactShell } from './shell.ts';
 import { reactSubscriptions } from './subscriptions.ts';
 
-function unimplemented<T extends object>(area: string): T {
-  return new Proxy({} as T, {
-    get(_target, property) {
-      if (property === 'then' || typeof property === 'symbol') return undefined;
-      throw new Error(`${area} has no React driver yet`);
-    },
-  });
-}
-
 export function createReactApp(page: Page, origin: string): App {
   const shell = reactShell(page, origin);
   return {
     shell,
     activity: reactActivity(page, shell),
-    home: unimplemented('home'),
+    home: reactHome(page, shell),
     review: reactReview(page, shell),
     explore: reactExplore(page, shell),
     comparison: reactComparison(page, shell),

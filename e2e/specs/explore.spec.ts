@@ -279,3 +279,22 @@ test('keeps the selected month when switching from monthly spending to cash flow
   await app.explore.openCashFlow();
   await expect.poll(async () => (await app.cashFlow.selected())?.month).toBe(LAST_MONTH);
 });
+
+test('moves on from the month asked for while it still loads', async ({
+  app,
+  network,
+  page,
+  ui,
+}) => {
+  test.skip(ui === 'vue', 'The React pages wait for the figures before they change.');
+  await app.explore.open('2026-09');
+  await expect.poll(async () => (await app.explore.overview())?.month).toBe('2026-09');
+
+  const slow = await network.holdResponse('GET', /\/api\/transactions\/summary$/);
+  await page.keyboard.press('ArrowLeft');
+  await slow.arrived;
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await app.explore.overview())?.month).toBe('2026-07');
+  await slow.release();
+  expect((await app.explore.overview())?.month).toBe('2026-07');
+});

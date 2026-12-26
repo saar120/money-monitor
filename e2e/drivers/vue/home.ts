@@ -126,6 +126,11 @@ export function vueHome(page: Page, shell: ShellDriver): HomeDriver {
         remaining: parseAmount(remaining!),
       };
     },
+    async leftInBudgets() {
+      return (await this.budgetPace())?.remaining ?? null;
+    },
+    // The Vue Home has no such figure.
+    stillComing: async () => null,
     openBudgets: () => home.locator('.home-budget-section a[href^="/budgets"]').click(),
 
     openFigure: (figure) => home.locator(links[figure]).click(),

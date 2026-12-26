@@ -174,6 +174,7 @@ export function HomeColumn({
           {visibleFailed.map((failure) => (
             <div
               key={failure.id}
+              data-home-failed-check=""
               role="alert"
               className="-mx-3 flex h-11 items-center gap-2.5 rounded-control px-3"
             >
@@ -191,6 +192,8 @@ export function HomeColumn({
           {visibleAttention.map((item) => (
             <Link
               key={item.id}
+              data-home-attention={item.kind}
+              data-name={item.name}
               {...(item.target === 'budgets'
                 ? linkOptions({ to: '/budgets', search: { month: state.month } })
                 : linkOptions({ to: '/accounts' }))}
@@ -248,8 +251,8 @@ export function HomeColumn({
             )}
             {newSinceVisit !== null && newSinceVisit > 0 && (
               <Link
+                // What was added can carry any date.
                 to="/transactions"
-                search={{ startDate: range.startDate, endDate: range.endDate }}
                 data-home-new-since=""
                 className="focus-ring rounded-small text-small font-medium text-muted hover:text-ink"
               >
@@ -355,6 +358,8 @@ export function HomeColumn({
                 return (
                   <Link
                     key={tx.id}
+                    data-home-recent={tx.description}
+                    data-amount={tx.chargedAmount}
                     to="/transactions"
                     search={{
                       month: tx.reportingDate.slice(0, 7),
@@ -457,7 +462,7 @@ export function HomeColumn({
             >
               {text.comingUp}
             </Link>
-            {state.stillComing > 0 && (
+            {state.stillComing !== null && state.stillComing > 0 && (
               <Amount value={-state.stillComing} currency="ILS" size="small" tone="muted" />
             )}
           </div>

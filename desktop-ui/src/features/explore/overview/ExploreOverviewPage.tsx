@@ -2,7 +2,7 @@ import { ExplorePage } from '../ExplorePage';
 import { CategoryList } from './CategoryList';
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi, Link, useRouterState } from '@tanstack/react-router';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { categoryQueries } from '@/api/categories';
@@ -14,6 +14,7 @@ import { formatAmountParts, useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { monthPeriods, shiftMonth, thisMonth, type Month } from '@/lib/month';
+import { prefersReducedMotion } from '@/lib/motion';
 import { ownerFilters } from '@/lib/owner';
 import type { MonthAndOwner } from '@/lib/search-params';
 import { contextMenu } from '@/platform/context-menu';
@@ -80,6 +81,14 @@ export function ExploreOverviewPage() {
   const month: Month = search.month ?? thisMonth();
   const { owner } = search;
   const [instantRoll, setInstantRoll] = useState(false);
+  // The month last asked for. It runs ahead of `month` while that one's figures load, so a
+  // second press moves on from it.
+  const asked = useRouterState({
+    select: ({ location }) =>
+      location.pathname === '/explore'
+        ? ((location.search as MonthAndOwner).month ?? thisMonth())
+        : month,
+  });
 
   const { current, previous } = monthPeriods(month, today);
   const whose = ownerFilters(owner);
@@ -119,14 +128,14 @@ export function ExploreOverviewPage() {
   }
 
   function changeMonth(next: Month, instant: boolean) {
-    if (next === month) return;
+    if (next === asked) return;
     setInstantRoll(instant);
     updateSearch({ month: next === thisMonth() ? undefined : next });
   }
 
   const categoryMenu = useCategoryMenu(month, owner);
 
-  const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
+  const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(asked, delta), false));
 
   const isLoading =
     flowQuery.isPending ||
@@ -152,7 +161,7 @@ export function ExploreOverviewPage() {
   function showList() {
     document
       .getElementById('explore-categories-list')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
 
   const mosaicItems: MosaicItem[] = spending.map((cat) => ({
@@ -204,7 +213,7 @@ export function ExploreOverviewPage() {
   return (
     <ExplorePage
       tab="categories"
-      month={month}
+      month={asked}
       owner={owner}
       changeMonth={changeMonth}
       changeOwner={(next) => {

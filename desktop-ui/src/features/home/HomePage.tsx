@@ -1,6 +1,6 @@
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, useRouterState } from '@tanstack/react-router';
 import { Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountQueries } from '@/api/accounts';
@@ -40,6 +40,9 @@ import { homeTexts } from './texts';
 
 const route = getRouteApi('/');
 
+// The loader already asked. Asking again on mount would hide its failure behind empty figures.
+const once = { retryOnMount: false } as const;
+
 /** While the first data is still on its way. */
 export function HomePending() {
   return (
@@ -59,6 +62,12 @@ export function HomePage() {
   const month: Month = search.month ?? thisMonth();
   const scope: OwnerKey | null = search.owner ?? null;
   const view = useHomeBoardView();
+  // The month last asked for. It runs ahead of `month` while that one's figures load, so a
+  // second press moves on from it.
+  const asked = useRouterState({
+    select: ({ location }) =>
+      location.pathname === '/' ? ((location.search as MonthAndOwner).month ?? thisMonth()) : month,
+  });
 
   const boardRef = useRef<MonthBoardHandle>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -96,38 +105,44 @@ export function HomePage() {
   const whose = ownerFilters(scope);
 
   // Core queries: each degrades independently so one failure never blanks the rest.
-  const accountsQuery = useQuery(accountQueries.all());
-  const categoriesQuery = useQuery(categoryQueries.all());
-  const budgetsQuery = useQuery(budgetQueries.progress({ referenceDate: range.endDate }));
-  const flowQuery = useQuery(
-    summaryQueries.cashflowDetail({
+  const accountsQuery = useQuery({ ...accountQueries.all(), ...once });
+  const categoriesQuery = useQuery({ ...categoryQueries.all(), ...once });
+  const budgetsQuery = useQuery({
+    ...budgetQueries.progress({ referenceDate: range.endDate }),
+    ...once,
+  });
+  const flowQuery = useQuery({
+    ...summaryQueries.cashflowDetail({
       startDate: range.startDate,
       endDate: range.endDate,
       ...whose,
     }),
-  );
-  const prevDailyQuery = useQuery(
-    summaryQueries.byGroup('day', {
+    ...once,
+  });
+  const prevDailyQuery = useQuery({
+    ...summaryQueries.byGroup('day', {
       ...monthRange(prevMonth),
       expensesOnly: true,
       ...whose,
     }),
-  );
-  const monthTxQuery = useQuery(
-    monthTransactionsQuery({
+    ...once,
+  });
+  const monthTxQuery = useQuery({
+    ...monthTransactionsQuery({
       startDate: range.startDate,
       endDate: range.endDate,
       ...whose,
     }),
-  );
+    ...once,
+  });
   const prevMonthTxQuery = useQuery({
     ...monthTransactionsQuery(monthRange(prevMonth)),
     // Only the budget line of a running month is drawn against them.
     enabled: scope === null && month >= thisMonth(),
   });
-  const recurringQuery = useQuery(recurringQueries.list());
+  const recurringQuery = useQuery({ ...recurringQueries.list(), ...once });
   const reviewCountQuery = useQuery(transactionQueries.reviewCount());
-  const reviewQueueQuery = useQuery(homeReviewQueueQuery());
+  const reviewQueueQuery = useQuery({ ...homeReviewQueueQuery(), ...once });
   const sinceQuery = useQuery({
     ...transactionQueries.since(previousVisit ?? today),
     enabled: previousVisit !== null,
@@ -156,7 +171,7 @@ export function HomePage() {
   }
 
   function changeMonth(next: Month, instant: boolean) {
-    if (next === month) return;
+    if (next === asked) return;
     boardRef.current?.prepareMonthTurn(instant);
     setScrubDay(null);
     setInstantRoll(instant);
@@ -167,10 +182,10 @@ export function HomePage() {
     void queryClient.invalidateQueries();
   }
 
-  const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(month, delta), false));
+  const swipe = useMonthSwipe((delta) => changeMonth(shiftMonth(asked, delta), false));
 
   const isNoAccounts = accountsQuery.isSuccess && accountsQuery.data.length === 0;
-  useMonthCommands(month, (next) => changeMonth(next, true), { shown: !isNoAccounts });
+  useMonthCommands(asked, (next) => changeMonth(next, true), { shown: !isNoAccounts });
   const isInitialLoading =
     accountsQuery.isPending &&
     monthTxQuery.isPending &&
@@ -184,9 +199,9 @@ export function HomePage() {
     transactions: monthTxQuery.data ?? [],
     prevTransactions: prevMonthTxQuery.data,
     budgets: budgetsQuery.data ?? [],
-    prevMonthDaily: prevDailyQuery.data ?? [],
+    prevMonthDaily: prevDailyQuery.data,
     categories: categoriesQuery.data ?? [],
-    recurring: recurringQuery.data?.payments ?? [],
+    recurring: recurringQuery.data?.payments,
     flow: flowQuery.data,
   });
 
@@ -254,14 +269,19 @@ export function HomePage() {
   const summaryFailed = flowQuery.isError;
   const budgetsFailed = budgetsQuery.isError;
   const boardFailed = monthTxQuery.isError;
-  const figuresFailed = summaryFailed || budgetsFailed;
+  const figuresFailed =
+    summaryFailed ||
+    budgetsFailed ||
+    prevDailyQuery.isError ||
+    recurringQuery.isError ||
+    categoriesQuery.isError;
 
   const pageLight = isNoAccounts || isInitialLoading ? undefined : state.pageLight;
 
   return (
     <Page
       title={text.title}
-      heading={isNoAccounts ? undefined : <MonthTitle month={month} onChange={changeMonth} />}
+      heading={isNoAccounts ? undefined : <MonthTitle month={asked} onChange={changeMonth} />}
       toolbar={
         isNoAccounts ? undefined : (
           <ScopeSelect
@@ -297,8 +317,14 @@ export function HomePage() {
             />
 
             {/* Category strip */}
-            <div className="mt-5 mb-[22px] h-[38px]">
-              {stripItems.length > 0 ? (
+            {/* Journeys read exact amounts here: the strip itself shows whole shekels. */}
+            <div
+              className="mt-5 mb-[22px] h-[38px]"
+              data-home-categories={JSON.stringify(
+                summaryFailed ? [] : state.categories.map(({ label, value }) => [label, value]),
+              )}
+            >
+              {stripItems.length > 0 && !summaryFailed ? (
                 <CategoryStrip
                   items={stripItems}
                   onSelectOther={() => {
@@ -367,7 +393,7 @@ export function HomePage() {
                 categories={categoriesQuery.data ?? []}
                 attentionItems={attentionItems}
                 accountsFailed={accountsQuery.isError}
-                reviewFailed={reviewCountQuery.isError}
+                reviewFailed={reviewCountQuery.isError || reviewQueueQuery.isError}
                 activityFailed={boardFailed}
                 onRetryAccounts={() => void accountsQuery.refetch()}
                 onRetryReview={() => {

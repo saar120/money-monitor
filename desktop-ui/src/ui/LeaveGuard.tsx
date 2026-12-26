@@ -1,4 +1,5 @@
-import { useBlocker } from '@tanstack/react-router';
+import { useBlocker, useRouter } from '@tanstack/react-router';
+import { useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
 
 type Props = {
@@ -10,8 +11,12 @@ type Props = {
 };
 
 export function LeaveGuard({ dirty, beforeUnload = false, ...labels }: Props) {
+  const router = useRouter();
+  const [own] = useState(() => router.latestLocation.pathname);
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => dirty && current.pathname !== next.pathname,
+    // Once left, the page stays mounted until the next one is ready: it must not block Back then.
+    shouldBlockFn: ({ current, next }) =>
+      dirty && current.pathname === own && next.pathname !== own,
     enableBeforeUnload: dirty && beforeUnload,
     withResolver: true,
   });
