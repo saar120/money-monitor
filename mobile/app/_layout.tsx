@@ -102,7 +102,10 @@ function AppLayout() {
                   options={{ headerShown: false, presentation: 'fullScreenModal' }}
                 />
                 <Stack.Screen name="foundation" options={{ title: t('foundationChecks') }} />
-                <Stack.Screen name="review" options={{ title: t('review') }} />
+                <Stack.Screen
+                  name="review"
+                  options={{ headerShown: false, presentation: 'fullScreenModal' }}
+                />
                 <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
                 <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
                 <Stack.Screen

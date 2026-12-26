@@ -177,6 +177,7 @@ const normalTransactions: Transaction[] = [
     category: 'Health',
     account: 'Isracard · 3098',
     needsReview: true,
+    categorySuggestions: ['Health', 'Shopping', 'Groceries'],
     owner: 'Household',
     included: true,
     effectiveDate: '2026-09-06',

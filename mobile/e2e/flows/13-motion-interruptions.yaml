@@ -17,13 +17,13 @@ name: Chart range resets and sheet gesture interruptions
 - assertVisible:
     id: category-picker-sheet
 - swipe:
-    start: 50%, 46%
-    end: 50%, 49%
+    start: 50%, 11%
+    end: 50%, 14%
     duration: 800
 - assertVisible:
     id: category-picker-sheet
 - swipe:
-    start: 50%, 46%
+    start: 50%, 11%
     end: 50%, 75%
     duration: 600
 - assertNotVisible:

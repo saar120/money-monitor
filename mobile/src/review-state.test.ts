@@ -65,37 +65,58 @@ test('a retried confirmation still sends the category picked before the failed s
   assert.deepEqual(reviewConfirmation(undefined, false), { reviewed: true });
 });
 
-test('review persistence and card motion advance once while Later remains unreviewed', async () => {
-  const { createReviewSession, reviewSessionReducer } = await import('./review-state.ts');
+async function session(count: number) {
+  const { createReviewSession, reviewSessionReducer: reduce } = await import('./review-state.ts');
   const { fixtureScenarios } = await import('./fixtures.ts');
-  const card = fixtureScenarios.normal.transactions[0];
-  let state = reviewSessionReducer(createReviewSession(), { type: 'sync', transactions: [card] });
-  state = reviewSessionReducer(state, {
-    type: 'draft',
-    cardId: card.id,
-    patch: { category: 'Travel' },
-  });
-  state = reviewSessionReducer(state, { type: 'save', cardId: card.id, actionId: 1 });
-  state = reviewSessionReducer(state, {
-    type: 'failed',
-    actionId: 1,
-    message: 'Synthetic failure',
-  });
-  assert.equal(state.card?.id, card.id);
-  assert.equal(state.draft.category, 'Travel');
-  state = reviewSessionReducer(state, { type: 'later', cardId: card.id, actionId: 2 });
-  state = reviewSessionReducer(state, { type: 'motion-finished', actionId: 2 });
-  assert.equal(state.reviewedIds.length, 0);
-  assert.equal(state.card?.id, card.id);
-  state = reviewSessionReducer(state, { type: 'save', cardId: card.id, actionId: 3 });
-  state = reviewSessionReducer(state, {
-    type: 'accepted',
-    actionId: 3,
-    transaction: { ...card, needsReview: false },
-  });
-  assert.equal(state.phase, 'departing');
-  state = reviewSessionReducer(state, { type: 'motion-finished', actionId: 3 });
-  assert.equal(state.phase, 'complete');
-  assert.deepEqual(state.reviewedIds, [card.id]);
-  assert.equal(reviewSessionReducer(state, { type: 'motion-finished', actionId: 3 }), state);
+  const cards = fixtureScenarios['review-heavy'].transactions
+    .filter((row) => row.needsReview)
+    .slice(0, count);
+  return {
+    cards,
+    reduce,
+    state: reduce(createReviewSession(), { type: 'sync', transactions: cards }),
+  };
+}
+
+test('a refused save keeps the card and its draft, and Later leaves it unreviewed', async () => {
+  const { cards, reduce, state: start } = await session(1);
+  const cardId = cards[0].id;
+  let state = reduce(start, { type: 'draft', cardId, patch: { category: 'Travel' } });
+  state = reduce(state, { type: 'save', kind: 'confirm', cardId, actionId: 1 });
+  assert.equal(state.cardId, null);
+  state = reduce(state, { type: 'failed', cardId, actionId: 1, message: 'Synthetic failure' });
+  assert.equal(state.cardId, cardId);
+  assert.equal(state.drafts[cardId].category, 'Travel');
+  state = reduce(state, { type: 'later', cardId });
+  assert.equal(state.reviewed.length, 0);
+  assert.equal(state.cardId, cardId);
+  state = reduce(state, { type: 'save', kind: 'confirm', cardId, actionId: 2 });
+  const accepted = { type: 'accepted' as const, cardId, actionId: 2, transaction: cards[0] };
+  state = reduce(state, accepted);
+  assert.equal(state.cardId, null);
+  assert.equal(state.reviewed.length, 1);
+  assert.equal(reduce(state, accepted), state);
+});
+
+test('cards thrown before the Mac answers are each saved once, and a refused one returns', async () => {
+  const { reviewQueue } = await import('./review-state.ts');
+  const { cards, reduce, state: start } = await session(3);
+  const [a, b, c] = cards.map((card) => card.id);
+  let state = reduce(start, { type: 'save', kind: 'confirm', cardId: a, actionId: 1 });
+  assert.equal(state.cardId, b);
+  // A second save of a card already on its way is ignored.
+  assert.equal(reduce(state, { type: 'save', kind: 'confirm', cardId: a, actionId: 9 }), state);
+  state = reduce(state, { type: 'save', kind: 'confirm', cardId: b, actionId: 2 });
+  // A refresh that no longer lists a card must not lose it: the Mac may have refused it.
+  state = reduce(state, { type: 'sync', transactions: [cards[1], cards[2]] });
+  assert.equal(state.cardId, c);
+  state = reduce(state, { type: 'failed', cardId: a, actionId: 1, message: 'Synthetic failure' });
+  assert.equal(state.cardId, a);
+  state = reduce(state, { type: 'accepted', cardId: b, actionId: 2, transaction: cards[1] });
+  assert.deepEqual(
+    reviewQueue(state)
+      .map((row) => row.id)
+      .sort(),
+    [a, c].sort(),
+  );
 });

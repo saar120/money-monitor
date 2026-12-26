@@ -42,8 +42,11 @@ name: Review reaches financial inbox zero
 - tapOn:
     id: looks-right
 - assertVisible: '5 transactions to review'
-- tapOn:
-    id: looks-right
+# A throw to the end side confirms.
+- swipe:
+    start: 30%, 40%
+    end: 95%, 40%
+    duration: 300
 - assertVisible: '4 transactions to review'
 - tapOn:
     id: looks-right
