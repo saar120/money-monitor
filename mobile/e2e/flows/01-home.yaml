@@ -14,7 +14,7 @@ name: Home shows the month as a calendar and as a pace, and leads to what is beh
     id: home-view-pace
 - tapOn:
     id: home-view-calendar
-- tapOn: 'Friday, September 4.*'
+- tapOn: 'Friday, 4 September.*'
 - scrollUntilVisible:
     element: 'Zara.*'
     direction: DOWN

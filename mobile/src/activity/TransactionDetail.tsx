@@ -96,7 +96,7 @@ function Editor({ source }: { source: Transaction }) {
   const color = useCategoryColor()(tx.category);
   const bank = tx.occurredAt.slice(0, 10);
   const date = parseFinancialDate(tx.effectiveDate || bank);
-  const locale = language === 'he' ? currentLocale() : 'en-GB';
+  const locale = currentLocale();
   const month = new Intl.DateTimeFormat(locale, {
     month: 'long',
     year:
