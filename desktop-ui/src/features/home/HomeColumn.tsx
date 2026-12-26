@@ -26,6 +26,7 @@ import { buildDayFeed, fitFeed, type AttentionItem, type HomeModelState } from '
 import { homeTexts } from './texts';
 
 export interface HomeColumnProps {
+  rewinding: boolean;
   state: HomeModelState;
   today: string;
   scope: OwnerKey | null;
@@ -45,6 +46,7 @@ export interface HomeColumnProps {
 }
 
 export function HomeColumn({
+  rewinding,
   state,
   today,
   scope,
@@ -112,9 +114,9 @@ export function HomeColumn({
   const feedGroups = buildDayFeed(
     state.month,
     transactions,
-    state.upcomingCharges,
+    rewinding ? [] : state.upcomingCharges,
     selectedDay,
-    state.liveDay,
+    rewinding ? 0 : state.liveDay,
   );
   const showFeed = !activityFailed && feedGroups.length > 0;
   const upcomingPreview = state.upcomingCharges.slice(0, showFeed ? 3 : 6);
@@ -170,7 +172,7 @@ export function HomeColumn({
     <div className="min-w-0 flex flex-col">
       {/* 1. Attention (only when there is something) */}
       {totalAttention > 0 && (
-        <section aria-label={text.attention} className="mb-3">
+        <section data-home-live="" inert={rewinding} aria-label={text.attention} className="mb-3">
           {visibleFailed.map((failure) => (
             <div
               key={failure.id}
@@ -236,7 +238,12 @@ export function HomeColumn({
 
       {/* 2. "N to review" + "N new" */}
       {showReview && (
-        <section aria-label={text.toReview(visibleReviewCount)} className="mb-3">
+        <section
+          data-home-live=""
+          inert={rewinding}
+          aria-label={text.toReview(visibleReviewCount)}
+          className="mb-3"
+        >
           <div className="flex h-8 items-center justify-between gap-2">
             {visibleReviewCount > 0 ? (
               <Link
@@ -456,7 +463,7 @@ export function HomeColumn({
 
       {/* 4. Coming up (next 3 expected charges in this month) */}
       {upcomingPreview.length > 0 && (
-        <section aria-label={text.comingUp} className="mt-2">
+        <section data-home-live="" inert={rewinding} aria-label={text.comingUp} className="mt-2">
           <div className="flex h-8 items-center justify-between gap-2">
             <Link
               to="/recurring-payments"

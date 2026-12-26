@@ -165,3 +165,56 @@
     transition: none !important;
   }
 }
+
+.home-rewind {
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(560px, calc(100% - 24px));
+  bottom: 20px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms var(--curve-out);
+  pointer-events: none;
+}
+.home-rewind[data-mode] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 220ms;
+}
+.home-rewind[data-mode='slider'] {
+  pointer-events: auto;
+}
+[data-rewinding] .shell-chrome nav [dir='ltr'].tabular-nums,
+[data-rewinding] [data-home-live] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.home-mark-btn[data-away] .home-mark-inner {
+  scale: 0.72;
+  opacity: 0.16;
+}
+.home-day-chip[data-away],
+button[data-away]:not(.home-mark-btn) {
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-board .home-mark-inner {
+    transition-property: transform, opacity, scale;
+    transition-duration: 460ms, 180ms, 180ms;
+    transition-timing-function: var(--home-spring), var(--curve-out), var(--curve-out);
+    transition-delay: calc(var(--i, 0) * 7ms), 0ms, 0ms;
+  }
+  [data-rewinding] .home-board .home-mark-inner {
+    transition-delay: 0ms;
+    transition-duration: 180ms;
+    transition-timing-function: var(--curve-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-rewind,
+  .home-rewind[data-mode] {
+    transition: none;
+  }
+}

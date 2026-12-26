@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { insertAsset } from '../__tests__/helpers/fixtures.js';
-import { assetSnapshots, holdings } from '../db/schema.js';
+import { assetMovements, assetSnapshots, holdings } from '../db/schema.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 let testDb: TestDb;
@@ -19,7 +19,8 @@ vi.mock('./exchange-rates.js', async (importOriginal) => ({
   getExchangeRates: async () => ({ rates: { ILS: 1 } }),
 }));
 
-const { computeHoldingValues, createHolding, getSnapshots } = await import('./assets.js');
+const { computeHoldingValues, createHolding, createMovement, deleteMovement, getSnapshots } =
+  await import('./assets.js');
 import type { HoldingRow } from './assets.js';
 
 const coin: HoldingRow = {
@@ -81,4 +82,62 @@ it('stores a manual coin price and replaces today’s snapshot with its live val
   } finally {
     testDb.close();
   }
+});
+
+describe('undoing a sale', () => {
+  async function buyThenSell(sold: number) {
+    const asset = insertAsset(testDb.db, { name: 'Shares', type: 'brokerage' });
+    const holding = testDb.db
+      .insert(holdings)
+      .values({
+        assetId: asset.id,
+        name: 'Sample share',
+        type: 'stock',
+        currency: 'ILS',
+        quantity: 0,
+        costBasis: 0,
+      })
+      .returning()
+      .get();
+    const trade = { holdingId: holding.id, currency: 'ILS' };
+    await createMovement(asset.id, {
+      ...trade,
+      type: 'buy',
+      date: '2026-09-01',
+      quantity: 10,
+      pricePerUnit: 80,
+    });
+    const sale = await createMovement(asset.id, {
+      ...trade,
+      type: 'sell',
+      date: '2026-09-02',
+      quantity: -sold,
+      pricePerUnit: 100,
+    });
+    if (!sale.ok) throw new Error(sale.error);
+    expect(sale.movement).not.toHaveProperty('removedCostBasis');
+    expect(testDb.db.select().from(holdings).get()).toMatchObject({
+      quantity: 10 - sold,
+      costBasis: 800 - 80 * sold,
+    });
+    return sale.movement.id;
+  }
+
+  it.each([
+    { sold: 10, kept: true, costBasis: 800 },
+    { sold: 4, kept: true, costBasis: 800 },
+    // Sales from before the cost was kept: a partial one is worked out, a whole one is unknown.
+    { sold: 4, kept: false, costBasis: 800 },
+    { sold: 10, kept: false, costBasis: 0 },
+  ])('of $sold out of 10, cost kept: $kept', async ({ sold, kept, costBasis }) => {
+    testDb = createTestDb();
+    try {
+      const saleId = await buyThenSell(sold);
+      if (!kept) testDb.db.update(assetMovements).set({ removedCostBasis: null }).run();
+      expect(await deleteMovement(saleId)).toEqual({ ok: true });
+      expect(testDb.db.select().from(holdings).get()).toMatchObject({ quantity: 10, costBasis });
+    } finally {
+      testDb.close();
+    }
+  });
 });

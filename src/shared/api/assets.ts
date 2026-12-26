@@ -178,7 +178,7 @@ export interface AssetSnapshotsResponse {
   snapshots: AssetSnapshot[];
 }
 
-export type MovementRow = InferSelectModel<typeof assetMovements>;
+export type MovementRow = Omit<InferSelectModel<typeof assetMovements>, 'removedCostBasis'>;
 
 export interface Movement extends MovementRow {
   holdingName: string | null;

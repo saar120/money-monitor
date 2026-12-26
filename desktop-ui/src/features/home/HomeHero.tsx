@@ -10,6 +10,7 @@ import type { HomeModelState } from './model';
 import { homeTexts } from './texts';
 
 export interface HomeHeroProps {
+  rewinding: boolean;
   state: HomeModelState;
   today: string;
   scope: OwnerKey | null;
@@ -24,6 +25,7 @@ export interface HomeHeroProps {
 }
 
 export function HomeHero({
+  rewinding,
   state,
   today,
   scope,
@@ -110,6 +112,7 @@ export function HomeHero({
               className="focus-ring inline-block rounded-control transition-opacity duration-120 hover:opacity-85"
             >
               <RollingAmount
+                key={String(rewinding)}
                 value={displayHeroValue}
                 currency="ILS"
                 size="hero"
@@ -228,6 +231,8 @@ export function HomeHero({
           <Link
             to="/recurring-payments"
             search={{ month: state.month }}
+            inert={rewinding}
+            data-home-live=""
             data-home-figure="stillComing"
             className="focus-ring group block rounded-small"
           >

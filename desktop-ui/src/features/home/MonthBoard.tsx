@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { MerchantMark } from '@/domain/MerchantMark';
@@ -27,10 +28,13 @@ import type { HomeBoardView } from './board-view';
 import { homeTexts } from './texts';
 
 export interface MonthBoardHandle {
+  dayAt(x: number, y: number): number | undefined;
   prepareMonthTurn(instant: boolean): void;
 }
 
 export interface MonthBoardProps {
+  clock: ReactNode;
+  rewindDay?: number;
   ref?: Ref<MonthBoardHandle>;
   state: HomeModelState;
   today: string;
@@ -54,6 +58,8 @@ export interface MonthBoardProps {
  * with zero per-frame React state.
  */
 export function MonthBoard({
+  clock,
+  rewindDay,
   ref,
   state,
   today,
@@ -127,6 +133,26 @@ export function MonthBoard({
   const todayInMonth = today.slice(0, 7) === state.month ? Number(today.slice(8, 10)) : null;
 
   useImperativeHandle(ref, () => ({
+    dayAt(clientX, clientY) {
+      const rect = cardRef.current?.getBoundingClientRect();
+      if (
+        !rect ||
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      )
+        return;
+      const x = clientX - rect.left,
+        y = clientY - rect.top;
+      if (view === 'pace') return paceGeometry.dayForX(x);
+      return calLayout.cells.find(
+        (cell) =>
+          cell.inMonth &&
+          Math.abs(cell.x - x) <= calLayout.cellWidth / 2 &&
+          Math.abs(cell.y - y) <= calLayout.cellHeight / 2,
+      )?.day;
+    },
     prepareMonthTurn(instant: boolean) {
       pendingTurnRef.current = beginMonthTurn(cardRef.current, instant);
     },
@@ -235,7 +261,7 @@ export function MonthBoard({
   const maxScrubDay = state.monthKind === 'future' ? 0 : Math.max(0, state.liveDay);
 
   function handlePacePointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (view !== 'pace' || maxScrubDay <= 0) return;
+    if (rewindDay !== undefined || view !== 'pace' || maxScrubDay <= 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const day = Math.min(maxScrubDay, Math.max(1, paceGeometry.dayForX(x)));
@@ -243,7 +269,7 @@ export function MonthBoard({
   }
 
   function handlePacePointerLeave() {
-    if (scrubDay !== null) onScrubDay(null);
+    if (rewindDay === undefined && scrubDay !== null) onScrubDay(null);
   }
 
   function handlePaceSliderKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -267,6 +293,13 @@ export function MonthBoard({
     }
   }
 
+  const away = (day: number) =>
+    rewindDay !== undefined &&
+    day > rewindDay &&
+    day <= state.liveDay &&
+    marksByDay.get(day)?.kind !== 'upcoming'
+      ? ''
+      : undefined;
   const weekdayLabels = format.weekdaysShort();
   const selectedCell = calLayout.days.get(selectedDay);
   const activeTabDay =
@@ -299,7 +332,7 @@ export function MonthBoard({
       data-view={view}
       style={{ width: cardWidth > 0 ? `${cardWidth}px` : '100%' }}
     >
-      {/* Calendar | Pace segmented control above the card (Rewind button omitted for P15) */}
+      {/* Calendar | Pace segmented control above the card */}
       <div
         className="mb-3.5 flex items-center"
         onPointerDown={() => {
@@ -319,6 +352,7 @@ export function MonthBoard({
             { value: 'pace', label: text.pace },
           ]}
         />
+        {clock}
       </div>
 
       {/* One clean object card: no rings, no metal, no page edges */}
@@ -395,6 +429,7 @@ export function MonthBoard({
                 <button
                   key={`plain-${cell.date}`}
                   type="button"
+                  data-away={away(cell.day)}
                   data-cal-day={cell.day}
                   tabIndex={view === 'calendar' && cell.day === activeTabDay ? 0 : -1}
                   aria-label={format.date(cell.date, { year: true })}
@@ -447,6 +482,12 @@ export function MonthBoard({
               </div>
             )}
 
+            {rewindDay !== undefined && (
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 bg-raised opacity-[.82]"
+                style={{ left: paceGeometry.xForDay(rewindDay) + 3 }}
+              />
+            )}
             {/* Keyboard slider for reading any day on the Pace chart */}
             {view === 'pace' && hasPaceSpending && maxScrubDay > 0 && (
               <div
@@ -499,6 +540,7 @@ export function MonthBoard({
                 key={`${state.month}-${mark.day}`}
                 type="button"
                 data-home-mark=""
+                data-away={away(mark.day)}
                 data-cal-day={mark.day}
                 data-x={currentX}
                 data-y={currentY}
@@ -550,6 +592,7 @@ export function MonthBoard({
               return (
                 <span
                   key={`chip-${state.month}-${mark.day}`}
+                  data-away={away(mark.day)}
                   className="home-day-chip"
                   data-today={mark.day === todayInMonth ? 'true' : undefined}
                   style={chipStyle}

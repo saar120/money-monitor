@@ -2,6 +2,10 @@ import { defineText } from '@/i18n/text';
 
 export const homeTexts = defineText({
   en: {
+    rewind: 'Rewind',
+    rewindMonth: 'Rewind the month',
+    done: 'Done',
+    other: 'Other',
     title: 'Home',
     leftInBudgets: 'Left in budgets',
     overBudgets: 'Over budgets',
@@ -46,6 +50,10 @@ export const homeTexts = defineText({
     missingFigure: '—',
   },
   he: {
+    rewind: 'חזרה בזמן',
+    rewindMonth: 'חזרה בזמן לאורך החודש',
+    done: 'סיום',
+    other: 'אחר',
     title: 'בית',
     leftInBudgets: 'נשאר בתקציבים',
     overBudgets: 'חריגה מהתקציבים',

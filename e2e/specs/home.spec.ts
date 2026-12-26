@@ -337,3 +337,126 @@ async function reported(backend: Backend, filters: Record<string, string>) {
 function cents(amount: number) {
   return Math.round(amount * 100) / 100;
 }
+
+test.describe('Rewind', () => {
+  for (const pace of [false, true]) {
+    test(`holding Space follows the hand in ${pace ? 'Pace' : 'Calendar'} and restores the picked day`, async ({
+      app,
+      page,
+      backend,
+    }) => {
+      const expected = await reported(backend, { ...soFar, endDate: books.date });
+      const home = app.home;
+      await home.open();
+      await home.chooseDay(11);
+      const previous = await home.recentTransactions();
+      if (pace) await home.showPace();
+      await home.pointAtDay(11, pace);
+      const before = await home.figures();
+      await page.keyboard.down('Space');
+      await expect.poll(() => home.rewindDay()).toBe(11);
+      for (let index = 0; index < 20; index++)
+        await home.pointAtDay(index === 19 ? 13 : 1 + (index % 14), pace);
+      await expect
+        .poll(() => home.figures())
+        .toMatchObject({ spending: expected.spending, income: expected.income });
+      await expect
+        .poll(() => home.recentTransactions())
+        .toContainEqual({ description: books.description, amount: books.amount });
+      expect(await home.recentTransactions()).not.toContainEqual({
+        description: market.description,
+        amount: market.amount,
+      });
+      await page.keyboard.up('Space');
+      await expect.poll(() => home.rewindDay()).toBeNull();
+      expect(await home.figures()).toEqual(before);
+      expect(await home.recentTransactions()).toEqual(previous);
+    });
+  }
+  test('the clock steps through the month without asking the server', async ({
+    app,
+    page,
+    backend,
+  }) => {
+    const home = app.home;
+    await home.open({ month: LAST_MONTH });
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/')) requests.push(request.url());
+    });
+    await home.startRewind();
+    for (const [key, day] of [
+      ['ArrowLeft', 30],
+      ['PageDown', 23],
+      ['ArrowRight', 24],
+      ['Home', 1],
+      ['PageUp', 8],
+      ['End', 31],
+      ['Escape', null],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect.poll(() => home.rewindDay()).toBe(day);
+    }
+    expect(requests).toEqual([]);
+    await home.startRewind();
+    await home.dragToDay(11, 31);
+    await expect.poll(() => home.rewindDay()).toBe(11);
+    const earlier = await reported(backend, { ...lastMonth, endDate: `${LAST_MONTH}-11` });
+    await expect
+      .poll(() => home.figures())
+      .toMatchObject({ spending: earlier.spending, income: earlier.income });
+  });
+  test('Space belongs to the focused day or search field', async ({ app }) => {
+    await app.home.open();
+    await app.home.chooseDay(11, true);
+    expect(await app.home.rewindDay()).toBeNull();
+    expect(await app.home.recentTransactions()).toContainEqual({
+      description: market.description,
+      amount: market.amount,
+    });
+    expect(await app.home.searchWithSpace()).toBe('two ');
+    expect(await app.home.rewindDay()).toBeNull();
+  });
+  test('losing the window ends a hold and its release leaves the next slider alone', async ({
+    app,
+    page,
+  }) => {
+    await app.home.open();
+    await page.keyboard.down('Space');
+    await expect.poll(() => app.home.rewindDay()).toBe(15);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect.poll(() => app.home.rewindDay()).toBeNull();
+    await app.home.startRewind();
+    await page.keyboard.up('Space');
+    expect(await app.home.rewindDay()).toBe(15);
+  });
+  test.describe(() => {
+    test.use({ language: 'he' });
+    test('the right arrow goes back in Hebrew', async ({ app, page }) => {
+      await app.home.open();
+      await app.home.pointAtDay(11);
+      await page.keyboard.down('Space');
+      await expect.poll(() => app.home.rewindDay()).toBe(11);
+      await page.keyboard.up('Space');
+      await app.home.viaShortcuts();
+      await expect.poll(() => app.home.rewindDay()).toBe(15);
+      await app.home.dragToDay(10, 30);
+      await expect.poll(() => app.home.rewindDay()).toBe(10);
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => app.home.rewindDay()).toBe(14);
+      await page.keyboard.press('ArrowLeft');
+      await expect.poll(() => app.home.rewindDay()).toBe(15);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => app.home.rewindFocus()).toBe(true);
+    });
+  });
+  test('reduced motion cuts the marks and bar', async ({ app, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await app.home.open();
+    await app.home.startRewind();
+    await page.keyboard.press('Home');
+    await expect.poll(() => app.home.rewindDay()).toBe(1);
+    expect(new Set(await app.home.rewindMotion())).toEqual(new Set(['0s']));
+  });
+});

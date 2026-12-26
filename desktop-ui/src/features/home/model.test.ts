@@ -477,3 +477,27 @@ describe('day feed', () => {
     expect(shape(15, 6)).toEqual([[15, 0, 0]]);
   });
 });
+
+it.each(['left', 'spent'])('rewinds the %s hero and strip through the reporting day', (mode) => {
+  const transactions = [
+    makeTx({ reportingDate: '2026-12-02', chargedAmount: -55 }),
+    makeTx({ reportingDate: '2026-12-05', chargedAmount: 12 }),
+    makeTx({ reportingDate: '2026-12-05', chargedAmount: 150, category: 'income' }),
+    makeTx({ reportingDate: '2026-12-07', chargedAmount: -80 }),
+  ];
+  const budgets = mode === 'left' ? [makeBudget(1, 'Food', 200, ['groceries'], transactions)] : [];
+  const input = baseInput({ transactions, budgets });
+  for (const [day, spent, income, refund] of [
+    [1, 0, 0, 0],
+    [2, 55, 0, 0],
+    [5, 55, 162, 12],
+    [17, 135, 162, 12],
+  ] as const) {
+    const state = computeHomeState(input, day);
+    expect(state).toMatchObject({ heroMode: mode, spent, income, refunded: refund });
+    expect(state.categories.map((item) => item.value)).toEqual(spent ? [spent - refund] : []);
+    if (mode === 'left') expect(state.budgetsLeft.left).toBe(200 - spent);
+    expect(state.paceSeries.at(-1)).toEqual({ day, value: mode === 'left' ? 200 - spent : spent });
+  }
+  expect(computeHomeState(input, 17)).toEqual(computeHomeState(input));
+});
