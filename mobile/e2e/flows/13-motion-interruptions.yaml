@@ -57,7 +57,7 @@ name: Chart range resets and sheet gesture interruptions
     end: 15%, 45%
     duration: 4500
 - assertNotVisible:
-    text: Now
+    text: Net worth
     id: net-worth-live-date
 - repeat:
     times: 3
@@ -69,7 +69,7 @@ name: Chart range resets and sheet gesture interruptions
           text: '1Y'
           waitToSettleTimeoutMs: 0
 - assertVisible:
-    text: Now
+    text: Net worth
     id: net-worth-live-date
 - assertVisible:
     text: '₪1,284,500'

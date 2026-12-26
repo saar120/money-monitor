@@ -1,6 +1,5 @@
 import { Stack } from 'expo-router';
 import { useAppColors } from '@/theme';
-import { t } from '@/localization';
 
 export default function ExploreLayout() {
   const colors = useAppColors();
@@ -30,7 +29,7 @@ export default function ExploreLayout() {
       <Stack.Screen name="recurring-payments" options={{ headerShown: false }} />
       <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
       <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
-      <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
+      <Stack.Screen name="net-worth" options={{ headerShown: false }} />
     </Stack>
   );
 }

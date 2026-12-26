@@ -101,7 +101,7 @@ function AppLayout() {
                   name="scanner"
                   options={{ headerShown: false, presentation: 'fullScreenModal' }}
                 />
-                <Stack.Screen name="foundation" options={{ title: t('foundationChecks') }} />
+                <Stack.Screen name="foundation" options={{ headerShown: false }} />
                 <Stack.Screen
                   name="review"
                   options={{ headerShown: false, presentation: 'fullScreenModal' }}
@@ -119,13 +119,10 @@ function AppLayout() {
                 />
                 <Stack.Screen name="transaction/[id]" options={sheet} />
                 <Stack.Screen name="subscription" options={sheet} />
-                <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
+                <Stack.Screen name="net-worth" options={{ headerShown: false }} />
                 <Stack.Screen name="budgets" options={{ headerShown: false }} />
-                <Stack.Screen name="settings" options={{ title: t('settings') }} />
-                <Stack.Screen
-                  name="accounts-attention"
-                  options={{ title: t('accounts'), headerBackTitle: t('home') }}
-                />
+                <Stack.Screen name="settings" options={{ headerShown: false }} />
+                <Stack.Screen name="accounts-attention" options={{ headerShown: false }} />
               </Stack>
             </SubscriptionsProvider>
           </MoneyDataProvider>
