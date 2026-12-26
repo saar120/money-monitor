@@ -11,7 +11,8 @@ export function reactShell(page: Page, origin: string): ShellDriver {
     ...documentDriver(page),
     async visit(path) {
       await page.goto(origin + path);
-      await page.getByRole('heading', { level: 1 }).waitFor({ state: 'attached' });
+      // By tag: an address that opens a dialog hides the title from roles.
+      await page.locator('h1').first().waitFor({ state: 'attached' });
     },
     goTo: (destination) => link(addresses[destination]).click(),
     async currentDestination() {

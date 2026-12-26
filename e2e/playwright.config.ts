@@ -34,6 +34,8 @@ export default defineConfig<Options>({
       use: { ui: 'react' },
       grep: [
         /activity\.spec/,
+        /budgets\.spec/,
+        /net-worth\.spec/,
         /subscriptions\.spec/,
         /shell\.spec.*(live signs|old addresses|Hebrew layout|reaches Activity)/,
       ],

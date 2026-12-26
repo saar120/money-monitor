@@ -10,6 +10,11 @@ function stableNumber(name: string): number {
   return hash;
 }
 
+/** A steady colour of the palette for a name that has none of its own. */
+export function stableColor(name: string): string {
+  return categoryPalette[stableNumber(name) % categoryPalette.length] ?? categoryPalette[0];
+}
+
 /** What belongs to no category. */
 export const neutralColor = '#8a9099';
 
@@ -17,7 +22,7 @@ export const neutralColor = '#8a9099';
 export function categoryColor(name: string, stored?: string | null): string {
   if (stored) return stored;
   if (name === uncategorized) return neutralColor;
-  return categoryPalette[stableNumber(name) % categoryPalette.length] ?? categoryPalette[0];
+  return stableColor(name);
 }
 
 /** A merchant's colour for the light of its page. Black and white brands give no light. */

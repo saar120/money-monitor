@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ComingPage } from '@/features/shell/ComingPage';
-
+import { NetWorthPage, Pending } from '@/features/net-worth/NetWorthPage';
+import { loadWorth } from '@/features/net-worth/queries';
 export const Route = createFileRoute('/net-worth/')({
-  component: () => <ComingPage name="netWorth" />,
+  loader: loadWorth,
+  pendingMs: 150,
+  pendingComponent: Pending,
+  component: NetWorthPage,
 });
