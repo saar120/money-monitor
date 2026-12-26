@@ -141,7 +141,9 @@ describe('sumSelectedByCurrency', () => {
       sumSelectedByCurrency([
         tx({ id: 1, chargedAmount: -20, chargedCurrency: 'USD' }),
         tx({ id: 2, chargedAmount: -148.5, chargedCurrency: 'ILS' }),
-        tx({ id: 3, chargedAmount: -50.25, chargedCurrency: 'ILS' }),
+        tx({ id: 3, chargedAmount: -50.25, chargedCurrency: '₪' }),
+        tx({ ignored: true }),
+        tx({ status: 'pending' }),
       ]),
     ).toEqual([
       { currency: 'ILS', amount: -198.75 },
@@ -151,6 +153,15 @@ describe('sumSelectedByCurrency', () => {
 });
 
 describe('summarizeMerchantHistory', () => {
+  it('shows net spending when opened from a refund', () => {
+    const refund = tx({ chargedAmount: 20 });
+    const history = summarizeMerchantHistory(
+      [refund, tx({ chargedAmount: -100, chargedCurrency: '₪' })],
+      refund,
+    );
+    expect(history.maxAmount).toBe(80);
+  });
+
   it('computes a 6-month range ending at the reporting month', () => {
     expect(merchantHistoryRange('2026-12-16')).toEqual({
       months: ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],

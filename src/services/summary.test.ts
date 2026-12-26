@@ -28,6 +28,25 @@ describe('summary service', () => {
     testDb?.close();
   });
 
+  it('counts only completed included expenses in summary and budget progress', async () => {
+    const { createBudget, getBudgetProgress } = await import('./budgets.js');
+    const account = insertAccount(testDb.db);
+    for (const overrides of [{}, { ignored: true }, { status: 'pending' }]) {
+      insertTransaction(testDb.db, account.id, {
+        date: '2025-01-05',
+        processedDate: '2025-01-05',
+        category: 'food',
+        chargedAmount: -20,
+        ...overrides,
+      });
+    }
+    const { budget } = createBudget({ name: 'Food', amount: 100, categoryNames: ['food'] });
+    expect(getBudgetProgress(budget.id, false, '2025-01-15')).toMatchObject({ spent: 20 });
+    expect(getSpendingSummary({}, 'category').summary).toMatchObject([
+      { totalAmount: -20, transactionCount: 1 },
+    ]);
+  });
+
   // ── getSpendingSummary ──
 
   describe('getSpendingSummary', () => {

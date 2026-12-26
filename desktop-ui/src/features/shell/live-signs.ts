@@ -93,6 +93,15 @@ const weekdayFormatters = {
   he: new Intl.DateTimeFormat('he-IL', { weekday: 'short', timeZone: 'UTC' }),
 };
 
+export function subscriptionDateLabel(date: string, language: 'en' | 'he', today: string) {
+  if (date < addDaysIso(today, 7)) return shortWeekday(date, language);
+  return new Intl.DateTimeFormat(language === 'he' ? 'he-IL' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(date));
+}
+
 export function shortWeekday(isoDate: string, language: 'en' | 'he'): string {
   const date = new Date(`${isoDate.slice(0, 10)}T00:00:00Z`);
   return weekdayFormatters[language].format(date);

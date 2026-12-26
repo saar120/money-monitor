@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { todayInIsrael } from '@shared/dates';
+import { useToday } from '@/lib/use-today';
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -132,7 +132,7 @@ export function Ledger({
   const anchor = selection.size > 0 ? lastChecked : null;
   const isDateSort = !search.sort || search.sort === 'date';
   const showYear = Boolean(search.search || search.startDate || search.endDate);
-  const today = todayInIsrael();
+  const today = useToday();
 
   const activeCategoryTx = categoryMenu ? byId.get(categoryMenu.id) : undefined;
   const activeMenuTx = rowMenu ? byId.get(rowMenu.id) : undefined;
@@ -403,7 +403,7 @@ export function Ledger({
                 <h2 className="text-body font-semibold text-ink">
                   {dayHeading(group.date, group.kind)}
                 </h2>
-                {group.sums.length > 0 && (
+                {group.sums.length > 0 && (index < dayGroups.length - 1 || !hasNextPage) && (
                   <div data-day-sum="" className="me-10 shrink-0">
                     <span
                       dir="ltr"

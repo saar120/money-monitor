@@ -67,7 +67,6 @@ export function SetupPage() {
     <main className="relative flex min-h-0 grow overflow-y-auto p-7 max-[600px]:p-4">
       <div aria-hidden className="fixed inset-x-0 top-0 h-10 [app-region:drag]" />
       <PageLight first={institutionColor('leumi')} second={institutionColor('hapoalim')} />
-      <PageLight first={institutionColor('discount')} className="mx-auto w-1/3 opacity-50" />
       <div className="relative m-auto flex w-full max-w-[344px] flex-col items-center gap-7 text-center">
         <MarkFan>
           {['leumi', 'hapoalim', 'discount'].map((id, index) => (

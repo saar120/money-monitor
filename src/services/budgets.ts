@@ -1,3 +1,4 @@
+import { completedAndIncluded } from './transactions.js';
 import { and, eq, gte, lte, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { budgets, transactions } from '../db/schema.js';
@@ -230,7 +231,7 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
         inArray(transactions.category, categoryNames),
         gte(transactions.reportingDate, startDate),
         lte(transactions.reportingDate, endDate),
-        eq(transactions.ignored, false),
+        completedAndIncluded,
         inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
         sql`${transactions.chargedAmount} < 0`,
       ),
@@ -253,7 +254,7 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
           inArray(transactions.category, categoryNames),
           gte(transactions.reportingDate, startDate),
           lte(transactions.reportingDate, endDate),
-          eq(transactions.ignored, false),
+          completedAndIncluded,
           inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
           sql`${transactions.chargedAmount} < 0`,
         ),

@@ -17,6 +17,14 @@ import { topRailCategories } from './model';
 import { hasDateRange, type ActivitySearch } from './search';
 import { activityTexts } from './texts';
 
+function orderedTotals(totals: LedgerTotal[] = []) {
+  return [...totals].sort(
+    (a, b) =>
+      Number(b.currency === 'ILS') - Number(a.currency === 'ILS') ||
+      a.currency.localeCompare(b.currency),
+  );
+}
+
 interface HeaderTotalsProps {
   filters: TransactionFilters;
   /** The rail shows the same totals, on windows wide enough to have a rail (`Page`). */
@@ -29,7 +37,7 @@ export function HeaderTotals({ filters, inRail }: HeaderTotalsProps) {
   const { data, isError } = useInfiniteQuery(transactionQueries.list(filters));
   if (isError) return null;
 
-  const totals: LedgerTotal[] = data?.pages.at(-1)?.totals ?? [];
+  const totals: LedgerTotal[] = orderedTotals(data?.pages.at(-1)?.totals);
   if (totals.length === 0) return null;
 
   return (
@@ -76,7 +84,7 @@ interface MonthInShortRailProps {
 export function MonthInShortRail({ filters, search, onSelectCategory }: MonthInShortRailProps) {
   const text = useText(activityTexts);
   const { data, isPending, isError } = useInfiniteQuery(transactionQueries.list(filters));
-  const totals: LedgerTotal[] = data?.pages.at(-1)?.totals ?? [];
+  const totals: LedgerTotal[] = orderedTotals(data?.pages.at(-1)?.totals);
 
   const summaryDates = hasDateRange(search)
     ? { startDate: search.startDate, endDate: search.endDate }
@@ -189,7 +197,7 @@ function TopCategoriesMosaic({
   const { data: categories } = useSuspenseQuery(categoryQueries.all());
 
   const parts = spendingParts(flow);
-  const top = topRailCategories(parts, categories, text.uncategorized, 5);
+  const top = topRailCategories(parts, categories, text.uncategorized, parts.categories.length);
 
   if (top.length === 0) {
     return <p className="text-small text-muted">{text.noSpending}</p>;

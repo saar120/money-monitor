@@ -1,4 +1,4 @@
-import { todayInIsrael } from '@shared/dates';
+import { useToday } from '@/lib/use-today';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
@@ -29,7 +29,7 @@ import {
 import {
   computeBudgetSign,
   computeSubscriptionSign,
-  shortWeekday,
+  subscriptionDateLabel,
   type BudgetRingTone,
 } from './live-signs';
 import { usePins } from './pins';
@@ -68,7 +68,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const isRail = useIsRail();
 
-  const today = todayInIsrael();
+  const today = useToday();
   const reviewQuery = useQuery(sidebarQueries.review());
   const budgetsQuery = useQuery(sidebarQueries.budgets());
   const recurringQuery = useQuery(sidebarQueries.subscriptions());
@@ -187,7 +187,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
         );
       }
     } else if (item.id === 'subscriptions' && subscriptionSign) {
-      const weekday = shortWeekday(subscriptionSign.date, language);
+      const weekday = subscriptionDateLabel(subscriptionSign.date, language, today);
       ariaLabel = text.subscriptionsAria(label, subscriptionSign.name, weekday);
       sign = (
         <span

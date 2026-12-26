@@ -1,3 +1,4 @@
+import { completedAndIncluded } from '../services/transactions.js';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../db/schema.js';
@@ -83,7 +84,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         and(
           gte(schema.transactions.reportingDate, startDate),
           lte(schema.transactions.reportingDate, endDate),
-          eq(schema.transactions.ignored, false),
+          completedAndIncluded,
         ),
       )
       .all();
@@ -124,7 +125,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
           and(
             gte(schema.transactions.reportingDate, range.startDate),
             lte(schema.transactions.reportingDate, range.endDate),
-            eq(schema.transactions.ignored, false),
+            completedAndIncluded,
             sql`${schema.transactions.chargedAmount} > 0`,
           ),
         )
@@ -278,7 +279,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
       ? options.db
           .select({
             transactions: sql<number>`COUNT(*)`,
-            spent: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
+            spent: sql<number>`COALESCE(SUM(CASE WHEN ${completedAndIncluded} AND ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
           })
           .from(schema.transactions)
           .where(

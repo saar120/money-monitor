@@ -487,10 +487,17 @@ function createWindow(port: number) {
   });
   flushWindowState = trackWindowState(mainWindow, windowStateFile);
   attachTextMenu(mainWindow, currentLabels);
-  mainWindow.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false),
+  const allowsClipboardWrite = (permission: string, url: string) =>
+    permission === 'clipboard-sanitized-write' &&
+    trustedRendererOrigin !== null &&
+    isTrustedRendererURL(url, trustedRendererOrigin);
+  mainWindow.webContents.session.setPermissionRequestHandler(
+    (_contents, permission, callback, details) =>
+      callback(allowsClipboardWrite(permission, details.requestingUrl)),
   );
-  mainWindow.webContents.session.setPermissionCheckHandler(() => false);
+  mainWindow.webContents.session.setPermissionCheckHandler((_contents, permission, origin) =>
+    allowsClipboardWrite(permission, origin),
+  );
 
   mainWindow.once('ready-to-show', () => {
     if (isHiddenRun) return;
