@@ -214,13 +214,7 @@ function generateAssetSnapshotWithRates(assetId: number, rates: Record<string, n
   let totalValueIls = 0;
   let totalValue = 0;
   const holdingsSnapshot = holdingRows.map((h) => {
-    const needsPrice = holdingNeedsPrice(h.type, h.currency, rates);
-    const currentValue = needsPrice
-      ? h.lastPrice != null
-        ? h.quantity * h.lastPrice
-        : 0
-      : h.quantity;
-    const valueIls = convertToIls(currentValue, h.currency, rates);
+    const { currentValue, currentValueIls: valueIls } = computeHoldingValues(h, rates);
     totalValueIls += valueIls;
     totalValue += currentValue;
     return {
@@ -470,8 +464,9 @@ export async function findAssetByName(name: string) {
   return { error: `No asset found matching "${name}"` };
 }
 
-export function getSnapshots(assetId: number, startDate?: string, endDate?: string) {
-  const end = endDate ?? todayInIsrael();
+export async function getSnapshots(assetId: number, startDate?: string, endDate?: string) {
+  const today = todayInIsrael();
+  const end = endDate ?? today;
   const start =
     startDate ??
     (() => {
@@ -480,7 +475,7 @@ export function getSnapshots(assetId: number, startDate?: string, endDate?: stri
       return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     })();
 
-  return db
+  const rows = db
     .select({
       date: assetSnapshots.date,
       totalValue: assetSnapshots.totalValue,
@@ -496,6 +491,18 @@ export function getSnapshots(assetId: number, startDate?: string, endDate?: stri
     )
     .orderBy(assetSnapshots.date)
     .all();
+  if (end < today || start > today) return rows;
+  const holdingRows = db.select().from(holdings).where(eq(holdings.assetId, assetId)).all();
+  if (!holdingRows.length) return rows;
+  const { rates } = await getExchangeRates();
+  let totalValue = 0;
+  let totalValueIls = 0;
+  for (const holding of holdingRows) {
+    const computed = computeHoldingValues(holding, rates);
+    totalValue += computed.currentValue;
+    totalValueIls += computed.currentValueIls;
+  }
+  return [...rows.filter((row) => row.date < today), { date: today, totalValue, totalValueIls }];
 }
 
 export function listMovements(

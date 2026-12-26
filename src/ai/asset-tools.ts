@@ -294,7 +294,7 @@ async function getAssetDetails(input: {
   }
 
   if (input.include_snapshots) {
-    result.snapshots = assetService.getSnapshots(assetId);
+    result.snapshots = await assetService.getSnapshots(assetId);
   }
 
   return JSON.stringify(result);

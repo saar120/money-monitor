@@ -312,7 +312,7 @@ async function startMobileAccessIfEnabled(): Promise<void> {
       readNetWorthHistory: async (startDate, endDate) => {
         const value = await getNetWorthHistory({ startDate, endDate, granularity: 'monthly' });
         return 'series' in value && value.series
-          ? value.series.map((point) => ({ date: point.date, total: point.total }))
+          ? value.series.map(({ date, total, added }) => ({ date, total, added }))
           : [];
       },
       categorizeTransactions: async (ids) => {

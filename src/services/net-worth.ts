@@ -1,4 +1,4 @@
-import { eq, and, lte } from 'drizzle-orm';
+import { eq, and, lt } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   accounts,
@@ -80,9 +80,9 @@ export async function getNetWorth(): Promise<NetWorth> {
     id: b.id,
     name: b.displayName,
     balance: b.balance ?? 0,
-    balanceIls: b.balance ?? 0,
+    balanceIls: round2(b.balance ?? 0),
   }));
-  const banksTotal = banks.reduce((sum, b) => sum + b.balanceIls, 0);
+  const banksTotal = round2(banks.reduce((sum, b) => sum + b.balanceIls, 0));
 
   // 2. Assets with holdings
   const assetRows = db.select().from(assets).where(eq(assets.isActive, true)).all();
@@ -115,6 +115,7 @@ export async function getNetWorth(): Promise<NetWorth> {
       });
     }
 
+    assetValueIls = round2(assetValueIls);
     assetsResult.push({
       id: asset.id,
       name: asset.name,
@@ -129,17 +130,21 @@ export async function getNetWorth(): Promise<NetWorth> {
     if (asset.liquidity === 'liquid') liquidAssetsTotal += assetValueIls;
   }
 
+  assetsTotal = round2(assetsTotal);
+
   // 3. Liabilities
   const liabilityRows = db.select().from(liabilities).where(eq(liabilities.isActive, true)).all();
   const liabilitiesResult = liabilityRows.map((l) => ({
     id: l.id,
     name: l.name,
-    currentBalanceIls: convertToIls(l.currentBalance, l.currency, rates),
+    currentBalanceIls: round2(convertToIls(l.currentBalance, l.currency, rates)),
   }));
-  const liabilitiesTotal = liabilitiesResult.reduce((sum, l) => sum + l.currentBalanceIls, 0);
+  const liabilitiesTotal = round2(
+    liabilitiesResult.reduce((sum, l) => sum + l.currentBalanceIls, 0),
+  );
 
-  const total = banksTotal + assetsTotal - liabilitiesTotal;
-  const liquidTotal = banksTotal + liquidAssetsTotal - liabilitiesTotal;
+  const total = round2(banksTotal + assetsTotal - liabilitiesTotal);
+  const liquidTotal = round2(banksTotal + liquidAssetsTotal - liabilitiesTotal);
 
   return {
     total,
@@ -156,7 +161,99 @@ export async function getNetWorth(): Promise<NetWorth> {
   };
 }
 
-// ── Net Worth History ──
+interface NetWorthItem extends Pick<NetWorthChangeItem, 'kind' | 'id' | 'name' | 'type'> {
+  liquid: boolean;
+  start: string | null;
+  valueOn(date: string): number;
+}
+
+async function netWorthItems(today: string): Promise<NetWorthItem[]> {
+  const live = await getNetWorth();
+  const items: NetWorthItem[] = [];
+  type RecordValue = { date: string; value: number };
+  function append(
+    item: Omit<NetWorthItem, 'start' | 'valueOn'>,
+    records: RecordValue[],
+    value: number,
+  ) {
+    records.push({ date: today, value });
+    items.push({
+      ...item,
+      start: records.find((record) => record.value !== 0)?.date ?? null,
+      valueOn: (date) => records.findLast((record) => record.date <= date)?.value ?? 0,
+    });
+  }
+
+  const balances = db
+    .select({
+      id: accountBalanceHistory.accountId,
+      date: accountBalanceHistory.date,
+      value: accountBalanceHistory.balance,
+    })
+    .from(accountBalanceHistory)
+    .where(lt(accountBalanceHistory.date, today))
+    .orderBy(accountBalanceHistory.date)
+    .all();
+  const snapshots = db
+    .select({
+      id: assetSnapshots.assetId,
+      date: assetSnapshots.date,
+      value: assetSnapshots.totalValueIls,
+    })
+    .from(assetSnapshots)
+    .where(lt(assetSnapshots.date, today))
+    .orderBy(assetSnapshots.date)
+    .all();
+
+  function group(rows: { id: number; date: string; value: number | null }[]) {
+    const byId = new Map<number, RecordValue[]>();
+    for (const { id, date, value } of rows) {
+      const records = byId.get(id) ?? [];
+      records.push({ date, value: round2(value ?? 0) });
+      byId.set(id, records);
+    }
+    return byId;
+  }
+  const bankRecords = group(balances);
+  const assetRecords = group(snapshots);
+  for (const { id, name, balanceIls } of live.banks) {
+    append(
+      { kind: 'account', id, name, type: 'bank', liquid: true },
+      bankRecords.get(id) ?? [],
+      balanceIls,
+    );
+  }
+  for (const { id, name, type, liquidity, totalValueIls } of live.assets) {
+    append(
+      { kind: 'asset', id, name, type, liquid: liquidity === 'liquid' },
+      assetRecords.get(id) ?? [],
+      totalValueIls,
+    );
+  }
+  const loans = db
+    .select({ id: liabilities.id, type: liabilities.type, startDate: liabilities.startDate })
+    .from(liabilities)
+    .where(eq(liabilities.isActive, true))
+    .all();
+  for (const { id, name, currentBalanceIls } of live.liabilities) {
+    const loan = loans.find((row) => row.id === id);
+    if (!loan) continue;
+    const date = loan.startDate ?? '';
+    const value = round2(-currentBalanceIls);
+    append(
+      { kind: 'liability', id, name, type: loan.type, liquid: true },
+      date < today ? [{ date, value }] : [],
+      value,
+    );
+  }
+  return items;
+}
+
+function added(item: NetWorthItem, from: string, to: string) {
+  return item.start !== null && item.start > from && item.start <= to
+    ? item.valueOn(item.start)
+    : 0;
+}
 
 export async function getNetWorthHistory(opts: {
   startDate?: string;
@@ -164,7 +261,7 @@ export async function getNetWorthHistory(opts: {
   granularity?: 'daily' | 'weekly' | 'monthly';
 }): Promise<NetWorthHistory | { error: string }> {
   const today = todayInIsrael();
-  const endDate = opts.endDate ?? today;
+  const endDate = opts.endDate && opts.endDate < today ? opts.endDate : today;
   const startDate =
     opts.startDate ??
     (() => {
@@ -173,132 +270,50 @@ export async function getNetWorthHistory(opts: {
       return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     })();
 
-  const datePoints = generateDatePoints(startDate, endDate, opts.granularity ?? 'monthly');
+  if (startDate > endDate) return { series: [] };
+  const granularity = opts.granularity ?? 'monthly';
+  const datePoints = generateDatePoints(startDate, endDate, granularity);
+  if (endDate === today) {
+    if (granularity === 'monthly') datePoints.splice(-1, 1, today);
+    if (granularity === 'weekly' && datePoints.at(-1) !== today) datePoints.push(today);
+  }
 
   if (datePoints.length > 1000) {
     return { error: 'Date range too large for selected granularity (max 1000 points)' };
   }
-  if (datePoints.length === 0) {
-    return {
-      series: [] as {
-        date: string;
-        total: number;
-        liquidTotal: number;
-        banks: number;
-        assets: number;
-        liabilities: number;
-      }[],
-    };
-  }
-
-  const bankAccounts = db
-    .select({ id: accounts.id })
-    .from(accounts)
-    .where(and(eq(accounts.accountType, 'bank'), eq(accounts.isActive, true)))
-    .all();
-
-  const activeAssets = db
-    .select({ id: assets.id, liquidity: assets.liquidity })
-    .from(assets)
-    .where(eq(assets.isActive, true))
-    .all();
-
-  const liquidAssetIds = new Set(
-    activeAssets.filter((a) => a.liquidity === 'liquid').map((a) => a.id),
-  );
-  const liabilityRows = db.select().from(liabilities).where(eq(liabilities.isActive, true)).all();
-  const { rates } = await getExchangeRates();
-
-  const lastDate = datePoints[datePoints.length - 1];
-
-  const allBalanceHistory = db
-    .select({
-      accountId: accountBalanceHistory.accountId,
-      date: accountBalanceHistory.date,
-      balance: accountBalanceHistory.balance,
-    })
-    .from(accountBalanceHistory)
-    .where(lte(accountBalanceHistory.date, lastDate))
-    .orderBy(accountBalanceHistory.accountId, accountBalanceHistory.date)
-    .all();
-
-  const allSnapshots = db
-    .select({
-      assetId: assetSnapshots.assetId,
-      date: assetSnapshots.date,
-      totalValueIls: assetSnapshots.totalValueIls,
-    })
-    .from(assetSnapshots)
-    .orderBy(assetSnapshots.assetId, assetSnapshots.date)
-    .all();
-
-  const balanceByAccount = new Map<number, { date: string; balance: number }[]>();
-  for (const row of allBalanceHistory) {
-    let arr = balanceByAccount.get(row.accountId);
-    if (!arr) {
-      arr = [];
-      balanceByAccount.set(row.accountId, arr);
-    }
-    arr.push({ date: row.date, balance: row.balance });
-  }
-
-  const snapshotByAsset = new Map<number, { date: string; totalValueIls: number }[]>();
-  for (const row of allSnapshots) {
-    let arr = snapshotByAsset.get(row.assetId);
-    if (!arr) {
-      arr = [];
-      snapshotByAsset.set(row.assetId, arr);
-    }
-    arr.push({ date: row.date, totalValueIls: row.totalValueIls });
-  }
-
-  const series: {
-    date: string;
-    total: number;
-    liquidTotal: number;
-    banks: number;
-    assets: number;
-    liabilities: number;
-  }[] = [];
-
-  for (const date of datePoints) {
-    let banksValue = 0;
-    for (const bank of bankAccounts) {
-      const entries = balanceByAccount.get(bank.id);
-      if (entries) {
-        const entry = entries.findLast((e) => e.date <= date);
-        if (entry) banksValue += entry.balance;
+  if (datePoints.length === 0) return { series: [] };
+  const items = await netWorthItems(today);
+  const earliest = items
+    .flatMap((item) => (item.kind !== 'liability' && item.start ? [item.start] : []))
+    .sort()[0];
+  const dates = datePoints.filter((date) => !earliest || date >= earliest);
+  const series = dates.map((date, index) => {
+    const previous = dates[index - 1] ?? date;
+    const values = { account: 0, asset: 0, liability: 0 };
+    let liquidTotal = 0;
+    let totalAdded = 0;
+    let liquidAdded = 0;
+    for (const item of items) {
+      const value = item.valueOn(date);
+      const initial = added(item, previous, date);
+      values[item.kind] += value;
+      totalAdded += initial;
+      if (item.liquid) {
+        liquidTotal += value;
+        liquidAdded += initial;
       }
     }
-
-    let assetsValue = 0;
-    let liquidAssetsValue = 0;
-    for (const asset of activeAssets) {
-      const entry = snapshotByAsset.get(asset.id)?.findLast((e) => e.date <= date);
-      if (!entry) continue;
-      assetsValue += entry.totalValueIls;
-      if (liquidAssetIds.has(asset.id)) liquidAssetsValue += entry.totalValueIls;
-    }
-
-    let liabilitiesValue = 0;
-    for (const l of liabilityRows) {
-      if (l.startDate && l.startDate > date) continue;
-      liabilitiesValue += convertToIls(l.currentBalance, l.currency, rates);
-    }
-
-    const total = banksValue + assetsValue - liabilitiesValue;
-    const liquidTotal = banksValue + liquidAssetsValue - liabilitiesValue;
-
-    series.push({
+    return {
       date,
-      total,
-      liquidTotal,
-      banks: banksValue,
-      assets: assetsValue,
-      liabilities: liabilitiesValue,
-    });
-  }
-
+      banks: round2(values.account),
+      assets: round2(values.asset),
+      liabilities: round2(-values.liability),
+      total: round2(values.account + values.asset + values.liability),
+      liquidTotal: round2(liquidTotal),
+      added: round2(totalAdded),
+      liquidAdded: round2(liquidAdded),
+    };
+  });
   return { series };
 }
 
@@ -313,134 +328,18 @@ export async function getNetWorthChanges(opts: {
     return { error: 'from must be on or before to' };
   }
 
-  const bankAccounts = db
-    .select({
-      id: accounts.id,
-      displayName: accounts.displayName,
-      accountType: accounts.accountType,
-    })
-    .from(accounts)
-    .where(and(eq(accounts.accountType, 'bank'), eq(accounts.isActive, true)))
-    .all();
-
-  const activeAssets = db
-    .select({
-      id: assets.id,
-      name: assets.name,
-      type: assets.type,
-    })
-    .from(assets)
-    .where(eq(assets.isActive, true))
-    .all();
-
-  const liabilityRows = db.select().from(liabilities).where(eq(liabilities.isActive, true)).all();
-  const { rates } = await getExchangeRates();
-
-  const balanceRows = db
-    .select({
-      accountId: accountBalanceHistory.accountId,
-      date: accountBalanceHistory.date,
-      balance: accountBalanceHistory.balance,
-    })
-    .from(accountBalanceHistory)
-    .where(lte(accountBalanceHistory.date, to))
-    .orderBy(accountBalanceHistory.accountId, accountBalanceHistory.date)
-    .all();
-
-  const snapshotRows = db
-    .select({
-      assetId: assetSnapshots.assetId,
-      date: assetSnapshots.date,
-      totalValueIls: assetSnapshots.totalValueIls,
-    })
-    .from(assetSnapshots)
-    .where(lte(assetSnapshots.date, to))
-    .orderBy(assetSnapshots.assetId, assetSnapshots.date)
-    .all();
-
-  const balanceByAccount = new Map<number, { date: string; balance: number }[]>();
-  for (const row of balanceRows) {
-    let arr = balanceByAccount.get(row.accountId);
-    if (!arr) {
-      arr = [];
-      balanceByAccount.set(row.accountId, arr);
-    }
-    arr.push({ date: row.date, balance: row.balance });
-  }
-
-  const snapshotByAsset = new Map<number, { date: string; totalValueIls: number }[]>();
-  for (const row of snapshotRows) {
-    let arr = snapshotByAsset.get(row.assetId);
-    if (!arr) {
-      arr = [];
-      snapshotByAsset.set(row.assetId, arr);
-    }
-    arr.push({ date: row.date, totalValueIls: row.totalValueIls });
-  }
-
   const items: NetWorthChangeItem[] = [];
-
-  for (const bank of bankAccounts) {
-    const entries = balanceByAccount.get(bank.id);
-    const entryTo = entries?.findLast((e) => e.date <= to);
-    if (!entryTo) continue;
-
-    const entryFrom = entries?.findLast((e) => e.date <= from);
-    const added = entryFrom === undefined;
-    const change = round2(added ? entryTo.balance : entryTo.balance - entryFrom.balance);
-
-    items.push({
-      kind: 'account',
-      id: bank.id,
-      name: bank.displayName,
-      type: bank.accountType,
-      change,
-      added,
-    });
+  for (const item of await netWorthItems(todayInIsrael())) {
+    const initial = added(item, from, to);
+    const change = round2(item.valueOn(to) - item.valueOn(from) - initial);
+    if (change === 0 && initial === 0) continue;
+    const { kind, id, name, type } = item;
+    items.push({ kind, id, name, type, change, added: initial });
   }
-
-  for (const asset of activeAssets) {
-    const entries = snapshotByAsset.get(asset.id);
-    const entryTo = entries?.findLast((e) => e.date <= to);
-    if (!entryTo) continue;
-
-    const entryFrom = entries?.findLast((e) => e.date <= from);
-    const added = entryFrom === undefined;
-    const change = round2(
-      added ? entryTo.totalValueIls : entryTo.totalValueIls - entryFrom.totalValueIls,
-    );
-
-    items.push({
-      kind: 'asset',
-      id: asset.id,
-      name: asset.name,
-      type: asset.type,
-      change,
-      added,
-    });
-  }
-
-  for (const liability of liabilityRows) {
-    if (!liability.startDate || liability.startDate <= from || liability.startDate > to) {
-      continue;
-    }
-    const amountIls = convertToIls(liability.currentBalance, liability.currency, rates);
-    items.push({
-      kind: 'liability',
-      id: liability.id,
-      name: liability.name,
-      type: liability.type,
-      change: round2(-amountIls),
-      added: true,
-    });
-  }
-
-  items.sort(
-    (a, b) =>
-      Math.abs(b.change) - Math.abs(a.change) || a.kind.localeCompare(b.kind) || a.id - b.id,
-  );
-
+  const magnitude = (item: NetWorthChangeItem) =>
+    Math.max(Math.abs(item.change), Math.abs(item.added));
+  items.sort((a, b) => magnitude(b) - magnitude(a) || a.kind.localeCompare(b.kind) || a.id - b.id);
   const total = round2(items.reduce((sum, item) => sum + item.change, 0));
-
-  return { from, to, total, items };
+  const totalAdded = round2(items.reduce((sum, item) => sum + item.added, 0));
+  return { from, to, total, added: totalAdded, items };
 }

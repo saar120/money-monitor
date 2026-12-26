@@ -219,7 +219,7 @@ export async function assetsRoutes(app: FastifyInstance) {
     const query = validateQuery(snapshotsQuerySchema, request.query, reply);
     if (!query) return;
 
-    const rows = assetService.getSnapshots(id, query.startDate, query.endDate);
+    const rows = await assetService.getSnapshots(id, query.startDate, query.endDate);
     return { snapshots: rows };
   });
 

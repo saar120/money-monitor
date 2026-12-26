@@ -62,8 +62,8 @@ describe('mobile overview projection', () => {
       db: testDb.db,
       readNetWorth: () => ({ total: 1200, assetsTotal: 1500, liabilitiesTotal: 300 }),
       readNetWorthHistory: async () => [
-        { date: '2026-08-01', total: 1100 },
-        { date: '2026-09-01', total: 1200 },
+        { date: '2026-08-01', total: 1100, added: 0 },
+        { date: '2026-09-08', total: 1200, added: 30 },
       ],
     });
     const result = await provide(
@@ -95,6 +95,7 @@ describe('mobile overview projection', () => {
     expect(result.sinceLastVisit).toMatchObject({ transactions: 1, spent: { value: '300.00' } });
     expect(result.netWorth).toMatchObject({
       total: { value: '1200.00' },
+      change: { value: '70.00' },
       assets: { value: '1500.00' },
       liabilities: { value: '300.00' },
     });

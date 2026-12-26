@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { accountBalanceHistory, assetSnapshots } from '../db/schema.js';
 import {
@@ -38,10 +38,13 @@ const { getNetWorth, getNetWorthChanges, getNetWorthHistory } = await import('./
 describe('net-worth service', () => {
   beforeEach(() => {
     testDb = createTestDb();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-04T12:00:00Z'));
   });
 
-  afterAll(() => {
-    testDb?.close();
+  afterEach(() => {
+    vi.useRealTimers();
+    testDb.close();
   });
 
   // ── getNetWorthHistory date points ──
@@ -83,6 +86,101 @@ describe('net-worth service', () => {
         expect(result.series.map((p) => p.date)).toEqual(expected);
       },
     );
+  });
+
+  it('reconciles changes and first values across adjacent days through live balances', async () => {
+    const dates = ['2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04'];
+    const bank = insertAccount(testDb.db, { accountType: 'bank', balance: 101.23 });
+    testDb.db
+      .insert(accountBalanceHistory)
+      .values([
+        { accountId: bank.id, date: dates[0], balance: 100 },
+        { accountId: bank.id, date: dates[2], balance: 98.99 },
+        { accountId: bank.id, date: dates[3], balance: 999 },
+      ])
+      .run();
+    const fund = insertAsset(testDb.db, { name: 'Fund', liquidity: 'locked' });
+    const dollars = insertAsset(testDb.db, {
+      name: 'Dollars',
+      currency: 'USD',
+      liquidity: 'liquid',
+    });
+    insertHolding(testDb.db, fund.id, { type: 'cash', currency: 'ILS', quantity: 43.21 });
+    insertHolding(testDb.db, dollars.id, { type: 'cash', currency: 'USD', quantity: 12.37 });
+    testDb.db
+      .insert(assetSnapshots)
+      .values([
+        { assetId: fund.id, date: dates[0], totalValueIls: 0 },
+        { assetId: fund.id, date: dates[1], totalValueIls: 40.25 },
+        { assetId: fund.id, date: dates[2], totalValueIls: 41.01 },
+        { assetId: dollars.id, date: dates[0], totalValueIls: 42.01 },
+      ])
+      .run();
+    insertLiability(testDb.db, {
+      name: 'Loan',
+      startDate: dates[2],
+      currentBalance: 10.1,
+      currency: 'ILS',
+    });
+    const history = await getNetWorthHistory({ startDate: '2026-05-01', granularity: 'daily' });
+    if ('error' in history) throw new Error(history.error);
+    const { series } = history;
+    expect(series.map((point) => point.date)).toEqual(dates);
+    expect(series[3].total).toBe((await getNetWorth()).total);
+    expect(series[3].total).toBe(178.87);
+    expect(series.map((point) => point.added)).toEqual([0, 40.25, -10.1, 0]);
+    expect(series.map((point) => point.liquidAdded)).toEqual([0, 0, -10.1, 0]);
+    const agorot = (amount: number) => Math.round(amount * 100);
+    async function stretch(start: number, end: number) {
+      const result = await getNetWorthChanges({ from: dates[start], to: dates[end] });
+      if ('error' in result) throw new Error(result.error);
+      expect(agorot(result.total) + agorot(result.added)).toBe(
+        agorot(series[end].total) - agorot(series[start].total),
+      );
+      return result;
+    }
+    const whole = await stretch(0, 3);
+    expect(whole.items).toContainEqual(
+      expect.objectContaining({ name: 'Fund', added: 40.25, change: 2.96 }),
+    );
+    const parts = [await stretch(0, 1), await stretch(1, 2), await stretch(2, 3)];
+    for (const key of ['total', 'added'] as const) {
+      expect(parts.reduce((sum, part) => sum + agorot(part[key]), 0)).toBe(agorot(whole[key]));
+    }
+  });
+
+  it('keeps undated debt throughout history without adding it', async () => {
+    insertLiability(testDb.db, {
+      name: 'Loan',
+      startDate: null,
+      currentBalance: 25,
+      currency: 'ILS',
+    });
+    const history = await getNetWorthHistory({ startDate: '2026-05-01' });
+    if ('error' in history) throw new Error(history.error);
+    expect(history.series.map(({ date, total, added }) => [date, total, added])).toEqual([
+      ['2026-05-01', -25, 0],
+      ['2026-06-04', -25, 0],
+    ]);
+    expect(await getNetWorthChanges({ from: '2026-05-01', to: '2026-06-04' })).toMatchObject({
+      items: [],
+      added: 0,
+      total: 0,
+    });
+  });
+
+  it('ends weekly and monthly history today even for a bank without records', async () => {
+    insertAccount(testDb.db, { accountType: 'bank', balance: 32 });
+    for (const granularity of ['weekly', 'monthly'] as const) {
+      expect(
+        await getNetWorthHistory({ startDate: '2026-05-01', endDate: '2026-07-01', granularity }),
+      ).toEqual({ series: [expect.objectContaining({ date: '2026-06-04', total: 32, added: 0 })] });
+    }
+    expect(await getNetWorthHistory({ startDate: '2026-06-05' })).toEqual({ series: [] });
+    vi.setSystemTime(new Date('2026-07-01T12:00:00Z'));
+    expect(await getNetWorthHistory({ startDate: '2026-07-01' })).toEqual({
+      series: [expect.objectContaining({ date: '2026-07-01' })],
+    });
   });
 
   // ── getNetWorth ──
@@ -379,7 +477,7 @@ describe('net-worth service', () => {
       const history = await getNetWorthHistory({ startDate: '2026-01-01', endDate: '2026-04-01' });
       if ('error' in history || 'error' in result) throw new Error('unexpected');
       const totals = history.series.map(({ total }) => total);
-      expect(totals.at(-1)! - totals[0]).toBeCloseTo(result.total, 2);
+      expect(totals[totals.length - 1] - totals[0]).toBeCloseTo(result.total + result.added, 2);
       expect('error' in result).toBe(false);
       if ('error' in result) return;
 
@@ -391,8 +489,8 @@ describe('net-worth service', () => {
           id: addedAsset.id,
           name: 'New Fund',
           type: 'fund',
-          change: 15000,
-          added: true,
+          change: 0,
+          added: 15000,
         },
         {
           kind: 'asset',
@@ -400,23 +498,23 @@ describe('net-worth service', () => {
           name: 'Brokerage',
           type: 'brokerage',
           change: 5250.55,
-          added: false,
+          added: 0,
         },
         {
           kind: 'account',
           id: addedBank.id,
           name: 'New Savings',
           type: 'bank',
-          change: 4000.05,
-          added: true,
+          change: 0,
+          added: 4000.05,
         },
         {
           kind: 'liability',
           id: newLoan.id,
           name: 'USD Car Loan',
           type: 'loan',
-          change: -3600,
-          added: true,
+          change: 0,
+          added: -3600,
         },
         {
           kind: 'account',
@@ -424,14 +522,15 @@ describe('net-worth service', () => {
           name: 'Checking',
           type: 'bank',
           change: 2500.25,
-          added: false,
+          added: 0,
         },
       ]);
 
       const sumOfItems =
         Math.round(result.items.reduce((sum, item) => sum + item.change, 0) * 100) / 100;
       expect(result.total).toBe(sumOfItems);
-      expect(result.total).toBe(23150.85);
+      expect(result.total).toBe(7750.8);
+      expect(result.added).toBe(15400.05);
     });
 
     it('rejects from after to', async () => {

@@ -22,7 +22,7 @@ export interface MobileOverviewPortsOptions {
   readNetWorthHistory: (
     startDate: string,
     endDate: string,
-  ) => Promise<Array<{ date: string; total: number }>>;
+  ) => Promise<Array<{ date: string; total: number; added: number }>>;
 }
 
 function monthRange(month: string, financialDate: string) {
@@ -337,7 +337,11 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         : null,
       netWorth: {
         total: money(netWorth.total),
-        change: prior === null ? null : money(netWorth.total - prior),
+        // A newly recorded account, asset or loan is no gain or loss.
+        change:
+          prior === null
+            ? null
+            : money(netWorth.total - prior - (netWorthHistory.at(-1)?.added ?? 0)),
         assets: money(netWorth.assetsTotal),
         liabilities: money(netWorth.liabilitiesTotal),
         history,

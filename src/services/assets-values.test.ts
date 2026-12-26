@@ -1,8 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../db/connection.js', () => ({ db: {}, sqlite: {} }));
+import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
+import { insertAsset } from '../__tests__/helpers/fixtures.js';
+import { assetSnapshots, holdings } from '../db/schema.js';
+import { todayInIsrael } from '../shared/dates.js';
 
-const { computeHoldingValues } = await import('./assets.js');
+let testDb: TestDb;
+vi.mock('../db/connection.js', () => ({
+  get db() {
+    return testDb.db;
+  },
+  get sqlite() {
+    return testDb.sqlite;
+  },
+}));
+vi.mock('./exchange-rates.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./exchange-rates.js')>()),
+  getExchangeRates: async () => ({ rates: { ILS: 1 } }),
+}));
+
+const { computeHoldingValues, createHolding, getSnapshots } = await import('./assets.js');
 import type { HoldingRow } from './assets.js';
 
 const coin: HoldingRow = {
@@ -43,4 +60,25 @@ describe('holding return currencies', () => {
     expect(holding.gainLoss).toBe(200);
     expect(holding.gainLossPercent).toBe(25);
   });
+});
+
+it('stores a manual coin price and replaces today’s snapshot with its live value', async () => {
+  testDb = createTestDb();
+  try {
+    const asset = insertAsset(testDb.db, { name: 'Coins', type: 'crypto' });
+    await createHolding(asset.id, {
+      name: coin.name,
+      type: 'crypto',
+      currency: 'SAMPLE',
+      quantity: 0.15,
+      lastPrice: 220000,
+    });
+    expect(testDb.db.select().from(assetSnapshots).get()).toMatchObject({ totalValueIls: 33000 });
+    testDb.db.update(holdings).set({ lastPrice: 240000 }).run();
+    expect(await getSnapshots(asset.id)).toEqual([
+      { date: todayInIsrael(), totalValue: 36000, totalValueIls: 36000 },
+    ]);
+  } finally {
+    testDb.close();
+  }
 });
