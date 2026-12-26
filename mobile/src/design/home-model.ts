@@ -176,6 +176,37 @@ export function categoryColorFor(
   return colorMap.get(canonical.toLowerCase()) ?? null;
 }
 
+export const budgetLabelKey = (over: boolean) =>
+  over ? ('overBudgets' as const) : ('leftInBudgets' as const);
+
+/** What the budgets have left: the one headline of Home and of the Budgets page. */
+export function budgetHeadline(
+  budgets: readonly { limit: number; remaining: number }[],
+  monthKey: string,
+  today: string,
+) {
+  const planned = round2(budgets.reduce((sum, b) => sum + b.limit, 0));
+  const left = round2(budgets.reduce((sum, b) => sum + b.remaining, 0));
+  const over = budgets.length > 0 && left < 0;
+  const monthKind = getMonthKind(monthKey, today);
+  const days = daysInMonth(monthKey);
+  const daysAfterToday =
+    monthKind === 'current'
+      ? Math.max(0, days - dayOfDate(today))
+      : monthKind === 'future'
+        ? days
+        : 0;
+  return {
+    planned,
+    left,
+    over,
+    monthKind,
+    labelKey: budgetLabelKey(over),
+    perDay: left > 0 && daysAfterToday > 0 ? Math.floor(left / daysAfterToday) : null,
+    endOfMonthDate: `${monthKey}-${String(days).padStart(2, '0')}`,
+  };
+}
+
 /**
  * Pure model for the iPhone Home screen.
  * Mirrors the desktop Home rules (`3-screens-desktop.md`, `desktop-ui/src/features/home/model.ts`):
@@ -261,23 +292,13 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
 
   // Budgets left from the budget numbers the phone already gets.
   const hasBudgets = overview.budgets.length > 0;
-  const budgetsPlanned = round2(overview.budgets.reduce((sum, b) => sum + b.limit, 0));
-  const budgetsLeft = round2(overview.budgets.reduce((sum, b) => sum + b.remaining, 0));
-  const isOverBudget = hasBudgets && budgetsLeft < 0;
+  const headline = budgetHeadline(overview.budgets, monthKey, today);
+  const { planned: budgetsPlanned, left: budgetsLeft, over: isOverBudget } = headline;
   const heroMode: PaceHeroMode =
     monthKind !== 'past' && scope === null && hasBudgets ? 'left' : 'spent';
   const heroValue = heroMode === 'left' ? budgetsLeft : spent;
 
-  const remainingDaysAfterToday =
-    monthKind === 'current'
-      ? Math.max(0, daysTotal - liveDay)
-      : monthKind === 'future'
-        ? daysTotal
-        : 0;
-  const perDay =
-    heroMode === 'left' && budgetsLeft > 0 && remainingDaysAfterToday > 0
-      ? Math.floor(budgetsLeft / remainingDaysAfterToday)
-      : null;
+  const perDay = heroMode === 'left' ? headline.perDay : null;
 
   // Comparison against previous month (only for Everyone where overview provides previousSpent).
   const prevMonth = shiftMonth(monthKey, -1);

@@ -23,7 +23,7 @@ name: Explore cards open month-aware drill-downs
     id: explore-changes-Dining
 - assertVisible:
     id: category-detail
-- assertVisible: 'Sep 2026'
+- assertVisible: 'Sept 2026'
 - swipe:
     start: 3%, 50%
     end: 90%, 50%
@@ -53,13 +53,14 @@ name: Explore cards open month-aware drill-downs
 - assertVisible: 'Aug 2026'
 - tapOn:
     id: categories-month-picker-next
-- assertVisible: 'Sep 2026'
+- assertVisible: 'Sept 2026'
 - tapOn:
     id: category-row-Dining
 - assertVisible: 'Top merchants'
 - tapOn:
     id: category-merchant-Wolt
-- assertVisible: 'Transactions'
+- assertVisible:
+    id: budget-all
 - swipe:
     start: 3%, 50%
     end: 90%, 50%
@@ -128,10 +129,7 @@ name: Explore cards open month-aware drill-downs
     start: 3%, 50%
     end: 90%, 50%
     duration: 500
-- scrollUntilVisible:
-    element:
-      id: explore-card-recurring
-    direction: DOWN
+- scroll
 - tapOn:
     id: explore-card-recurring
 - assertVisible:

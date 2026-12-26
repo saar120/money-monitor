@@ -2,7 +2,11 @@ import type { ActivityCriteria } from './MoneyData';
 import { currentLocale } from './locale-state.ts';
 import { categoryLabel, ownerLabel, t } from './translations.ts';
 
-export function monthlyActivity(through: string, flow?: string): ActivityCriteria {
+export function monthlyActivity(
+  through: string,
+  flow?: string,
+  categories?: string,
+): ActivityCriteria {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(through)) return { inclusion: 'all' };
   const date = new Date(through);
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== through)
@@ -12,6 +16,8 @@ export function monthlyActivity(through: string, flow?: string): ActivityCriteri
     endDate: through,
     inclusion: 'included',
     direction: flow === 'credit' || flow === 'debit' ? flow : undefined,
+    // A JSON list, since category names may hold commas.
+    ...(categories ? { categories: JSON.parse(categories) as string[] } : {}),
   };
 }
 

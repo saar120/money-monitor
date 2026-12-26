@@ -1,0 +1,30 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Budgets as layers
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn: 'Explore, tab, 3 of 4'
+- tapOn:
+    id: explore-card-budgets
+- assertVisible:
+    id: budgets-screen
+- assertVisible: 'Left in budgets'
+- tapOn:
+    id: budget-row-Dining
+- assertVisible: 'Left for Dining'
+- tapOn:
+    id: budget-transaction-txn-wolt
+- assertVisible: '.*Wolt.*'
+- swipe:
+    start: 50%, 12%
+    end: 50%, 95%
+    duration: 300
+- tapOn:
+    id: budget-row-Dining
+- assertVisible: 'Left in budgets'
+- tapOn:
+    id: budgets-month-picker
+- tapOn: 'August 2026'
+- assertVisible: '.*August.*'

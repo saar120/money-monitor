@@ -318,6 +318,33 @@ const normalTransactions: Transaction[] = [
   },
 ];
 
+/** One budget per category, spent as in `normal` unless a scenario says otherwise. */
+function budgetsFor(changed: Record<string, number>): HomeData['budgets'] {
+  return (
+    [
+      ['Groceries', 2850, 4200],
+      ['Housing', 2610, 2610],
+      ['Dining', 2160, 3500],
+      ['Transport', 1550, 2200],
+      ['Shopping', 1360, 1100],
+      ['Utilities', 920, 1650],
+      ['Health', 680, 1000],
+    ] as const
+  ).map(([name, amount, limit]) => {
+    const spent = changed[name] ?? amount;
+    return {
+      name,
+      categoryNames: [name],
+      spent,
+      limit,
+      remaining: Math.round((limit - spent) * 100) / 100,
+      usedPercent: Math.round((spent / limit) * 100),
+      elapsedPercent: 23,
+      status: spent > limit ? 'over_budget' : spent === limit ? 'watch' : 'on_track',
+    };
+  });
+}
+
 const normal: FixtureScenario = {
   name: 'normal',
   currentDate: '2026-09-07',
@@ -339,38 +366,17 @@ const normal: FixtureScenario = {
   liabilities: 227500,
   categories: [
     { name: 'Travel', spent: 4850, previous: 0, budget: null, color: '#a45cf0' },
-    { name: 'Groceries', spent: 2850, previous: 3160, budget: 7500, color: '#22b573' },
-    { name: 'Housing', spent: 2610, previous: 7200, budget: 15000, color: '#4f7cff' },
-    { name: 'Dining', spent: 2160, previous: 1740, budget: 6000, color: '#ff7a45' },
+    { name: 'Groceries', spent: 2850, previous: 3160, budget: 4200, color: '#22b573' },
+    { name: 'Housing', spent: 2610, previous: 7200, budget: 2610, color: '#4f7cff' },
+    { name: 'Dining', spent: 2160, previous: 1740, budget: 3500, color: '#ff7a45' },
     { name: 'Transfer', spent: 1800, previous: 1500, budget: null, color: '#8a9099' },
-    { name: 'Transport', spent: 1550, previous: 2010, budget: 5000, color: '#19b5d8' },
-    { name: 'Shopping', spent: 1360, previous: 2150, budget: 4500, color: '#f2528d' },
-    { name: 'Utilities', spent: 920, previous: 890, budget: 1800, color: '#f5b301' },
-    { name: 'Health', spent: 680, previous: 790, budget: 1200, color: '#14b8a6' },
+    { name: 'Transport', spent: 1550, previous: 2010, budget: 2200, color: '#19b5d8' },
+    { name: 'Shopping', spent: 1360, previous: 2150, budget: 1100, color: '#f2528d' },
+    { name: 'Utilities', spent: 920, previous: 890, budget: 1650, color: '#f5b301' },
+    { name: 'Health', spent: 680, previous: 790, budget: 1000, color: '#14b8a6' },
     { name: 'Subscriptions', spent: 140, previous: 180, budget: null, color: '#6d5ef5' },
   ],
-  budgets: [
-    {
-      name: 'Monthly spending',
-      categoryNames: [],
-      spent: 18920,
-      limit: 60000,
-      remaining: 41080,
-      usedPercent: 32,
-      elapsedPercent: 23,
-      status: 'on_track',
-    },
-    {
-      name: 'Dining',
-      categoryNames: ['Dining'],
-      spent: 2160,
-      limit: 7000,
-      remaining: 4840,
-      usedPercent: 31,
-      elapsedPercent: 23,
-      status: 'on_track',
-    },
-  ],
+  budgets: budgetsFor({}),
   merchants: [
     { name: 'Wolt', category: 'Dining', current: 870, previous: 440, count: 6 },
     { name: 'Restaurants', category: 'Dining', current: 910, previous: 620, count: 4 },
@@ -511,6 +517,28 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'review-heavy': {
     ...normal,
     name: 'review-heavy',
+    budgets: [
+      {
+        name: 'Monthly spending',
+        categoryNames: [],
+        spent: 18920,
+        limit: 60000,
+        remaining: 41080,
+        usedPercent: 32,
+        elapsedPercent: 23,
+        status: 'on_track',
+      },
+      {
+        name: 'Dining',
+        categoryNames: ['Dining'],
+        spent: 2160,
+        limit: 7000,
+        remaining: 4840,
+        usedPercent: 31,
+        elapsedPercent: 23,
+        status: 'on_track',
+      },
+    ],
     reviewCount: heavyReview.length,
     transactions: normalTransactions.map((transaction) => ({
       ...transaction,
@@ -554,6 +582,7 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'small-bars': {
     ...normal,
     name: 'small-bars',
+    budgets: budgetsFor({ Dining: 6100, Groceries: 1050, Housing: 1250, Shopping: 580 }),
     categories: categoriesWith({
       Dining: 6100,
       Groceries: 1050,
@@ -564,6 +593,7 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'category-shift': {
     ...normal,
     name: 'category-shift',
+    budgets: budgetsFor({ Dining: 4120, Groceries: 2230.1, Housing: 1250 }),
     categories: [
       ...categoriesWith({ Dining: 4120, Groceries: 2230.1, Housing: 1250 }).map((category) =>
         category.name === 'Dining' ? { ...category, previous: 1540 } : category,
@@ -606,6 +636,7 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'slower-spending': {
     ...normal,
     name: 'slower-spending',
+    budgets: budgetsFor({ Dining: 700, Groceries: 1050, Housing: 1250 }),
     spent: 14300,
     categories: categoriesWith({ Dining: 700, Groceries: 1050, Housing: 1250 }),
     previousSpent: 19620,

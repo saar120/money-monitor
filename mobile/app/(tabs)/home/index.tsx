@@ -27,6 +27,7 @@ import {
   daysInMonth,
   type HomeAttentionEntry,
   type HomeCategoryItem,
+  budgetLabelKey,
 } from '@/design/home-model';
 import { Mark, Sticker } from '@/design/Mark';
 import { Mosaic } from '@/design/Mosaic';
@@ -332,9 +333,7 @@ export default function HomeScreen() {
     : isScrubbing
       ? formatWeekdayDayMonth(`${model.monthKey}-${String(scrubDay).padStart(2, '0')}`)
       : model.heroMode === 'left'
-        ? model.isOverBudget
-          ? t('overBudgets')
-          : t('leftInBudgets')
+        ? t(budgetLabelKey(model.isOverBudget))
         : t('spentInMonth', { month: formatMonthName(model.monthKey) });
 
   const scrubbedMark = isScrubbing
