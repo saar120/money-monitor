@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   DarkTheme,
   DefaultTheme,
+  SplashScreen,
   Stack,
   ThemeProvider,
   useGlobalSearchParams,
@@ -21,6 +22,9 @@ import { SavedViewStrip } from '@/SavedViewStrip';
 import { LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
 import { useAppColors } from '@/theme';
 import { LanguageProvider, t, useLanguage } from '@/localization';
+
+// Keep the launch canvas up while LanguageProvider reads the saved language.
+void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
@@ -65,6 +69,7 @@ function AppLayout() {
 
   return (
     <GestureHandlerRootView
+      onLayout={SplashScreen.hide}
       style={{
         flex: 1,
         backgroundColor: colors.background,
@@ -108,15 +113,7 @@ function AppLayout() {
                 <Stack.Screen name="review" options={fullScreen} />
                 <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
                 <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
-                <Stack.Screen
-                  name="monthly-activity"
-                  options={{
-                    title: t('transactions'),
-                    headerTransparent: false,
-                    headerStyle: { backgroundColor: colors.canvas },
-                    headerTintColor: colors.ink,
-                  }}
-                />
+                <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
                 <Stack.Screen name="transaction/[id]" options={sheet} />
                 <Stack.Screen name="subscription" options={sheet} />
                 <Stack.Screen name="net-worth" options={{ headerShown: false }} />

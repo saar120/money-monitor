@@ -28,7 +28,6 @@ function buildPalette(scheme: Theme) {
     glassBorder: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(14, 15, 18, 0.08)',
     glassHighlight: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.72)',
     glassShadow: isDark ? 'rgba(0, 0, 0, 0.6)' : 'rgba(14, 15, 18, 0.14)',
-    tabBar: isDark ? 'rgba(23, 24, 27, 0.88)' : 'rgba(255, 255, 255, 0.86)',
   } as const;
 }
 
