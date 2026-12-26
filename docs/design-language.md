@@ -4,40 +4,13 @@ Current visual and interaction conventions for the desktop app. Use the [desktop
 
 ## Visual foundations
 
-Anchor the desktop with navy navigation and a cobalt selection. Use a pale, cool canvas with white surfaces in light mode and layered blue-gray surfaces in dark mode. Keep the palette consistent across charts, controls, and keyboard focus. Merchants show their bundled logo, or their initial on a soft pastel. Categories show a pictogram, or their initial, on the category's own color. The same merchant or category looks the same everywhere.
+Both apps use [shared colors and motion](../src/shared/design/tokens.ts). The desktop adds its [window, typography and depth styles](../desktop-ui/src/styles.css). Use neutral surfaces and a quiet selection fill in the sidebar. Controls follow the system accent where available. Use the same bundled merchant logos and category colors across screens.
 
-Desktop color roles follow the tokens in [styles.css](../desktop-ui/src/styles.css).
-
-| Role                    | Light     | Dark      |
-| ----------------------- | --------- | --------- |
-| Canvas                  | `#F4F6FA` | `#171E2C` |
-| Main surface            | `#FFFFFF` | `#202A3C` |
-| Muted surface           | `#F7F9FC` | `#263246` |
-| Overlay surface         | `#FFFFFF` | `#2C384F` |
-| Primary text            | `#15223B` | `#F1F5FF` |
-| Secondary text          | `#53627B` | `#B6C3D9` |
-| Action and focus accent | `#2856DB` | `#92B4FF` |
-| Text on accent          | `#FFFFFF` | `#172338` |
-| Selection fill          | `#EAF0FF` | `#293E64` |
-
-Canvas and surface tones express hierarchy. Give each working surface one fine perimeter and modest corner radius, without a resting shadow. Reserve elevation shadows for overlays. Use subtle separators only where grouping needs them. A selected row uses a quiet blue fill without a persistent outline; the keyboard-focused control receives the distinct focus outline. Avoid luminous leading stripes. Hover, selection, and keyboard focus must remain distinguishable, with programmatic selection state. Define border and focus tokens with the actual adjacent surface during component validation. The softer palette must not weaken text contrast or hide essential actions. Use white text on the deep-blue light-theme action and dark navy text on the pale-blue dark-theme action; do not reuse the same foreground blindly across themes.
-
-Green expresses an explicitly positive state, amber an attention condition, and red an error, destructive action, or breached limit. Ordinary spending is neutral. A larger income or expense is not automatically good or bad; accompany comparisons with precise labels. Category colors are a separate mapping from status colors.
-
-Use platform sans typography and tabular numerals for money, with appropriate Hebrew fallbacks. The desktop scale is 12px captions, 13px controls, 14px body, 16px section titles, and 26px page titles. Keep summary values at 24–30px and leading monetary values around 34–44px. Metadata is quieter than values, but essential information never depends on tiny or low-contrast text. Preserve platform typography on iPhone and scale it through native accessibility settings.
-
-Use spacing steps of 4, 8, 12, 16, 24, 32, and 48px. Scale desktop content gutters from 22px to 36px, panel padding from 18px to 24px, and gaps between panels from 16px to 20px. Use 10px control corners, 18px grouped surfaces, and 20px dialogs. Keep desktop controls at the existing 36px baseline and iPhone touch targets at least 44pt. Activity and Review ledger rows begin at 44px; rows with a second meaningful line begin around 44–48px. These measurements are baselines, not fixed heights that can clip translated text. Let short queues leave quiet space instead of enlarging their rows or adding filler.
+Money uses tabular numerals. Keep signs and currency symbols together in both languages. Let labels wrap or move above the amount at larger text sizes.
 
 ## Depth and component states
 
-Keep tables contained through a subtle perimeter and surface tone. Reserve shadows for floating overlays. The shared desktop primitives apply the same states in light and dark themes.
-
-| Layer            | Treatment                                                                                | Where it applies                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Canvas           | Quiet neutral ground; no shadow.                                                         | Page background, open summary figures, navigation surroundings.        |
-| Working surface  | One rounded container, a faint perimeter, and a softly tinted header; no resting shadow. | Whole ledger or review queue; separate transaction inspector.          |
-| Control          | Matte fill and a quiet boundary where needed; no bevel, gradient, or resting shadow.     | Filters and selectors. Inline categories use text and a small chevron. |
-| Floating surface | Clear surface separation, fine edge, and a short soft shadow.                            | Category picker, menus, and chart tooltips.                            |
+Choose the depth that matches the element. Panels use a fine edge. Menus and pickers float above them. Raised objects such as calendar marks can cast a stronger shadow. The desktop tokens are `--depth-panel`, `--depth-popup`, `--depth-object` and `--depth-sticker`.
 
 Keep table rows in a single aligned surface. Do not make every row a floating card, transform rows on hover, or move amounts when actions appear. Fit a short queue's container to its rows. A hovered row gets a neutral tint and an action in a reserved slot; the selected row keeps its blue fill independently of pointer position. Avoid outlining the whole selected row unless it is the keyboard focus target. Hover-only shortcuts must also appear on focus, and the row's primary action must remain available without hover.
 
@@ -53,9 +26,9 @@ Subscriptions opens on a wall calendar of charged and expected payments. Its pap
 
 ## Navigation and page structure
 
-Keep Home, Activity, Explore, and Advisor as the primary destinations. Make their selected state unmistakable. Keep Planning and Manage subordinate, with quieter section labels and typography. Begin with a desktop sidebar at 220px, 36–39px navigation rows, and 16px icons; allow longer translations and narrower windows to reflow appropriately.
+On desktop the sidebar opens Home, Activity, Review, Explore and Advisor, followed by planning and account pages. Alerts, Settings and Account sync sit at the bottom. On iPhone the tabs are Home, Activity, Explore and Advisor. Open Review from Home and financial details from Explore.
 
-Every page uses the same header alignment, content gutter, toolbar controls, and action order. Begin with a 72px desktop header (64px in shorter windows) and a 344–384px detail inspector shared by Activity and Review. Let the inspector fit its contents; keep its actions near the decision. Show the page name once. Put period and household filters next to the content they affect. A report's period must remain visible while drilling down. Avoid a global period control that appears to change pages or queues it does not actually affect.
+Home pairs a monthly figure with Calendar and Pace views. On desktop, hold Space while pointing at a day to preview the month through that date. Release to restore the current view. The clock opens a slider for keyboard or pointer control. Escape and window focus loss end Rewind. Preserve Space for focused controls and text entry.
 
 Use three reusable page structures:
 
@@ -83,23 +56,23 @@ Use 100–150ms for pointer feedback and 160–220ms for short detail transition
 
 Use the shared formatters for currency, signs, decimals, and dates. Full amounts remain visible in ledgers and details; compact notation is limited to summaries with an accessible exact value. Align amount columns and isolate mixed-direction currency and Hebrew/English strings.
 
-Use one chart grammar: primary series in the blue interaction accent, comparison in a quieter neutral with a distinct line style, and stable category colors for breakdowns. Use lines for change over time and bars for comparisons. Keep axes, tooltips, period controls, and selection behavior consistent across Home, Explore, Net worth, and Advisor. Use the existing chart stack and shared chart theme.
+Distinguish comparisons by line style as well as color. Provide accessible values for chart selections and retain the same category colors in lists.
 
 Totals, charts, and lists must describe the same filters and financial scope. Keep Bank Date, Effective Date, and Reporting Date distinct. Do not imply that unavailable values are zero, mix currencies without the established conversion rules, or present uncertain balances as current. Account Refresh Attention, Partial Snapshot, Saved View, and Mutation Conflict retain their meanings in [CONTEXT.md](../CONTEXT.md). Call reusable transaction searches **saved filters**; **Saved View** already names the iPhone snapshot experience.
 
 ## Applying the language across the app
 
-| Surface                          | Visible result                                                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Home                             | A dominant monthly spending statement, linked pace chart, secondary income/net worth, and conditional Worth Your Attention items. |
-| Activity                         | Readable full amounts, direct category editing, consistent filters, and details that preserve list context.                       |
-| Review                           | Compact queue, prominent transaction and category decision, Confirm/Skip, honest progress, and recoverable changes.               |
-| Explore                          | Consistent period comparison and a clear category → merchant → transaction path.                                                  |
-| Budgets and Subscriptions        | Comparable progress rows, upcoming charges, clear exceptions, and direct editing.                                                 |
-| Net worth and asset details      | Strong total and time series, aligned asset/liability rows, and traceable changes.                                                |
-| Accounts and Account sync        | Recognizable institutions, balances and refresh timestamps, with account-specific recovery actions.                               |
-| Advisor                          | Familiar charts and linked financial evidence, with separate pending and completed action states.                                 |
-| Categories, Alerts, and Settings | Shared controls, grouped rows, and inline validation with consistent save feedback.                                               |
+| Surface                          | Visible result                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Home                             | Budget remaining or spending, a Calendar or Pace view, and activity for the selected day.                           |
+| Activity                         | Readable full amounts, direct category editing, consistent filters, and details that preserve list context.         |
+| Review                           | Compact queue, prominent transaction and category decision, Confirm/Skip, honest progress, and recoverable changes. |
+| Explore                          | Consistent period comparison and a clear category → merchant → transaction path.                                    |
+| Budgets and Subscriptions        | Comparable progress rows, upcoming charges, clear exceptions, and direct editing.                                   |
+| Net worth and asset details      | Strong total and time series, aligned asset/liability rows, and traceable changes.                                  |
+| Accounts and Account sync        | Recognizable institutions, balances and refresh timestamps, with account-specific recovery actions.                 |
+| Advisor                          | Familiar charts and linked financial evidence, with separate pending and completed action states.                   |
+| Categories, Alerts, and Settings | Shared controls, grouped rows, and inline validation with consistent save feedback.                                 |
 
 ## Establishing the system in code
 

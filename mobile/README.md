@@ -38,8 +38,8 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 ## UI rules
 
 - Use semantic roles from `src/theme.ts`; do not add screen-local canvas or surface colors.
-- Follow the desktop's soft neutrals and slate blue for interaction or chart focus. Green, amber, and red are reserved for financial or operational meaning. Use `onAccent` for labels and icons on filled accent buttons in both appearances.
-- Build screens from `ListRow` (mark, name, quiet line, amount), `MerchantMark`, `CategoryMark`, and the `layout` styles in `src/theme.ts` (leading figure, section title, chart surface). Part rows and sections with space, not hairlines. The rules are in [Navigation and page structure](../docs/design-language.md#navigation-and-page-structure).
+- Use the [shared tokens](../src/shared/design/tokens.ts) for color and motion. Keep the same category colors and merchant marks across screens.
+- Compose screens with `PageHeader`, `LightScroll`, `Figure`, `Group` and `Mark` in `src/design/`. The [design guide](../docs/design-language.md#navigation-and-page-structure) covers navigation.
 - Give charts labeled series, distinguish comparisons with a dashed line, and keep the spending total visually stronger than the chart container.
 - Keep one leading financial statement per viewport, align monetary values, and use tabular numerals.
 - Prefer native navigation, sheets, controls, Dynamic Type, VoiceOver semantics, and 44-point targets.
@@ -48,7 +48,7 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 
 ## Language
 
-Open the gear on Home (or **Settings** on the connection screen) to choose **System default**, **English**, or **עברית**. The choice is saved on the iPhone. Restart the app after switching between left-to-right and right-to-left navigation so the native tab bar and navigation controls follow the new direction. iOS permission dialogs follow the app language selected in iPhone Settings.
+On Home, open the household menu and choose **Settings** (or open **Settings** on the connection screen) to choose **System default**, **English**, or **עברית**. The choice is saved on the iPhone. Restart the app after switching between left-to-right and right-to-left navigation so the native tab bar and navigation controls follow the new direction. iOS permission dialogs follow the app language selected in iPhone Settings.
 
 Interface copy lives in `src/translations.ts`. Add an English and Hebrew value for each new message key, then call `t(key)` at the point of use. Pass variable values and counts as options so the two languages can use their own word order and plural forms. System language comes from `expo-localization`.
 
