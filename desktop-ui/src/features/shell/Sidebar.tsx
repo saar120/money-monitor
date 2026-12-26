@@ -152,6 +152,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
       ariaLabel = text.reviewAria(label, reviewCount);
       sign = (
         <span
+          data-home-live=""
           aria-hidden
           className="ms-auto inline-flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full bg-ink px-[5px] text-[11px] font-[600] leading-[17px] text-on-ink tabular-nums"
         >
@@ -160,6 +161,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
       );
       railBadge = (
         <span
+          data-home-live=""
           aria-hidden
           className="absolute top-0.5 end-0.5 inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-[600] leading-[15px] text-on-ink tabular-nums"
         >
@@ -171,13 +173,14 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
         ? text.budgetsOverAria(label, budgetSign.percent)
         : text.budgetsAria(label, budgetSign.percent);
       sign = (
-        <span aria-hidden className="ms-auto flex shrink-0 items-center">
+        <span data-home-live="" aria-hidden className="ms-auto flex shrink-0 items-center">
           <BudgetRing percent={budgetSign.percent} tone={budgetSign.tone} />
         </span>
       );
       if (budgetSign.tone !== 'default') {
         railBadge = (
           <span
+            data-home-live=""
             aria-hidden
             className={cn(
               'absolute top-1.5 end-1.5 size-1.5 rounded-full',
@@ -191,6 +194,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
       ariaLabel = text.subscriptionsAria(label, subscriptionSign.name, weekday);
       sign = (
         <span
+          data-home-live=""
           aria-hidden
           className="ms-auto flex shrink-0 items-center gap-1 text-[11.5px] font-[500] text-muted tabular-nums"
         >
@@ -299,7 +303,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
         <div className="flex flex-col gap-0.5 pb-1">{footerDestinations.map(renderNavRow)}</div>
       </nav>
 
-      <div className="shrink-0 px-[10px] pt-1">
+      <div data-home-live="" className="shrink-0 px-[10px] pt-1">
         {syncDock}
         {demoMode && (
           <Suspense fallback={null}>

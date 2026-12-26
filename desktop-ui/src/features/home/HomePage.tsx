@@ -17,7 +17,10 @@ import { useText } from '@/i18n/text';
 import { monthPeriods, monthRange, shiftMonth, thisMonth, type Month } from '@/lib/month';
 import { ownerFilters, type OwnerKey } from '@/lib/owner';
 import type { MonthAndOwner } from '@/lib/search-params';
-import { CategoryStrip, type CategoryStripItem } from '@/ui/CategoryStrip';
+import { RewindStrip } from './rewind/RewindStrip';
+import { useRewind } from './rewind/useRewind';
+import { RewindBar } from './rewind/RewindBar';
+import type { CategoryStripItem } from '@/ui/CategoryStrip';
 import { MonthTitle } from '@/ui/MonthTitle';
 import { Page } from '@/ui/Page';
 import { ObjectCard } from '@/ui/ObjectCard';
@@ -28,7 +31,7 @@ import { HomeColumn } from './HomeColumn';
 import { HomeEmpty } from './HomeEmpty';
 import { HomeHero } from './HomeHero';
 import { HomeSkeleton } from './HomeSkeleton';
-import { buildAttentionItems, computeHomeState } from './model';
+import { buildAttentionItems, computeHomeState, type HomeModelInput } from './model';
 import { MonthBoard, type MonthBoardHandle } from './MonthBoard';
 import {
   homeReviewQueueQuery,
@@ -50,6 +53,34 @@ export function HomePending() {
       <HomeSkeleton />
     </Page>
   );
+}
+
+// Keep the live model independent of the transient day and query observer objects.
+function useLiveMonth({
+  month,
+  today,
+  scope,
+  transactions,
+  prevTransactions,
+  budgets,
+  prevMonthDaily,
+  categories,
+  recurring,
+  flow,
+}: HomeModelInput) {
+  const input = {
+    month,
+    today,
+    scope,
+    transactions,
+    prevTransactions,
+    budgets,
+    prevMonthDaily,
+    categories,
+    recurring,
+    flow,
+  };
+  return { input, state: computeHomeState(input) };
 }
 
 export function HomePage() {
@@ -192,7 +223,7 @@ export function HomePage() {
     flowQuery.isPending &&
     budgetsQuery.isPending;
 
-  const state = computeHomeState({
+  const { input, state } = useLiveMonth({
     month,
     today,
     scope,
@@ -204,6 +235,14 @@ export function HomePage() {
     recurring: recurringQuery.data?.payments,
     flow: flowQuery.data,
   });
+  const rewind = useRewind(
+    boardRef,
+    accountsQuery.data?.length && monthTxQuery.isSuccess && asked === month ? state.liveDay : 0,
+    `${month}/${scope}`,
+  );
+  const rewinding = rewind.day !== undefined;
+  const shown =
+    rewinding && rewind.day !== state.liveDay ? computeHomeState(input, rewind.day) : state;
 
   const selectedDay =
     selectedDayByMonth.month === month
@@ -225,7 +264,7 @@ export function HomePage() {
     : Math.max(360, Math.round(Math.min(layoutBox.width - baseColWidth - gap, cardHeight * 1.55)));
 
   // Category strip items: click opens Explore category, Cmd/Ctrl-click opens its transactions.
-  const stripItems: CategoryStripItem[] = state.categories.map((cat) => ({
+  const categoryItems: CategoryStripItem[] = state.categories.map((cat) => ({
     id: cat.id,
     label: cat.id === 'uncategorized' ? text.uncategorized : cat.label,
     value: cat.value,
@@ -254,17 +293,21 @@ export function HomePage() {
       }
     },
   }));
-  if (state.refunded > 0) {
-    stripItems.push({
-      id: '__refunded__',
-      label: text.refunded,
-      value: state.refunded,
-      color: neutralColor,
-      icon: <Undo2 />,
-      onSelect: () =>
-        void navigate({ to: '/explore', search: { month, owner: scope ?? undefined } }),
-    });
-  }
+  const stripItems: CategoryStripItem[] =
+    state.refunded > 0
+      ? [
+          ...categoryItems,
+          {
+            id: '__refunded__',
+            label: text.refunded,
+            value: state.refunded,
+            color: neutralColor,
+            icon: <Undo2 />,
+            onSelect: () =>
+              void navigate({ to: '/explore', search: { month, owner: scope ?? undefined } }),
+          },
+        ]
+      : categoryItems;
 
   const summaryFailed = flowQuery.isError;
   const budgetsFailed = budgetsQuery.isError;
@@ -279,140 +322,151 @@ export function HomePage() {
   const pageLight = isNoAccounts || isInitialLoading ? undefined : state.pageLight;
 
   return (
-    <Page
-      title={text.title}
-      heading={isNoAccounts ? undefined : <MonthTitle month={asked} onChange={changeMonth} />}
-      toolbar={
-        isNoAccounts ? undefined : (
-          <ScopeSelect
-            value={search.owner}
-            onChange={(owner) => {
-              setScrubDay(null);
-              setInstantRoll(false);
-              updateSearch({ owner });
-            }}
-          />
-        )
-      }
-      light={pageLight}
-    >
-      <div ref={contentRef} {...swipe}>
-        {isInitialLoading ? (
-          <HomeSkeleton />
-        ) : isNoAccounts ? (
-          <HomeEmpty />
-        ) : (
-          <>
-            {figuresFailed && !boardFailed && <LoadFailed onRetry={retryAllFailed} />}
-
-            {/* Hero */}
-            <HomeHero
-              state={state}
-              today={today}
-              scope={scope}
-              scrubDay={scrubDay}
-              instantRoll={instantRoll}
-              summaryFailed={summaryFailed}
-              budgetsFailed={budgetsFailed}
-            />
-
-            {/* Category strip */}
-            {/* Journeys read exact amounts here: the strip itself shows whole shekels. */}
-            <div
-              className="mt-5 mb-[22px] h-[38px]"
-              data-home-categories={JSON.stringify(
-                summaryFailed ? [] : state.categories.map(({ label, value }) => [label, value]),
-              )}
-            >
-              {stripItems.length > 0 && !summaryFailed ? (
-                <CategoryStrip
-                  items={stripItems}
-                  onSelectOther={() => {
-                    void navigate({
-                      to: '/explore',
-                      search: { month, owner: scope ?? undefined },
-                    });
-                  }}
-                />
-              ) : (
-                <div className="h-full rounded-control bg-fill" />
-              )}
-            </div>
-
-            {/* Main 2-column body: MonthBoard left, quiet column right */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : `${cardWidth}px minmax(0, 1fr)`,
-                gap: `${gap}px`,
-                alignItems: 'start',
+    <>
+      <Page
+        title={text.title}
+        heading={isNoAccounts ? undefined : <MonthTitle month={asked} onChange={changeMonth} />}
+        toolbar={
+          isNoAccounts ? undefined : (
+            <ScopeSelect
+              value={search.owner}
+              onChange={(owner) => {
+                setScrubDay(null);
+                setInstantRoll(false);
+                updateSearch({ owner });
               }}
-            >
-              <div>
-                {boardFailed ? (
-                  <ObjectCard
-                    className="grid content-center"
-                    style={{ height: `${cardHeight + 46}px` }}
-                  >
-                    <LoadFailed onRetry={retryAllFailed} />
-                  </ObjectCard>
-                ) : (
-                  <MonthBoard
-                    ref={boardRef}
-                    state={state}
-                    today={today}
-                    view={view}
-                    onViewChange={(next) => homeBoardViewChoice.set(next)}
-                    selectedDay={selectedDay}
-                    onSelectDay={(day) => setSelectedDayByMonth({ month, day })}
-                    onOpenDay={(dateIso) => {
+            />
+          )
+        }
+        light={pageLight}
+      >
+        <div ref={contentRef} {...swipe}>
+          {isInitialLoading ? (
+            <HomeSkeleton />
+          ) : isNoAccounts ? (
+            <HomeEmpty />
+          ) : (
+            <>
+              {figuresFailed && !boardFailed && <LoadFailed onRetry={retryAllFailed} />}
+
+              {/* Hero */}
+              <HomeHero
+                rewinding={rewinding}
+                state={shown}
+                today={today}
+                scope={scope}
+                scrubDay={rewinding ? null : scrubDay}
+                instantRoll={instantRoll || rewinding}
+                summaryFailed={summaryFailed}
+                budgetsFailed={budgetsFailed}
+              />
+
+              {/* Category strip */}
+              {/* Journeys read exact amounts here: the strip itself shows whole shekels. */}
+              <div
+                className="mt-5 mb-[22px] h-[38px]"
+                data-home-categories={JSON.stringify(
+                  summaryFailed ? [] : shown.categories.map(({ label, value }) => [label, value]),
+                )}
+              >
+                {stripItems.length > 0 && !summaryFailed ? (
+                  <RewindStrip
+                    history={rewinding && shown !== state ? shown : undefined}
+                    items={stripItems}
+                    onSelectOther={() => {
                       void navigate({
-                        to: '/transactions',
-                        search: {
-                          startDate: dateIso,
-                          endDate: dateIso,
-                          owner: scope ?? undefined,
-                        },
+                        to: '/explore',
+                        search: { month, owner: scope ?? undefined },
                       });
                     }}
-                    onMonthChange={changeMonth}
-                    scrubDay={scrubDay}
-                    onScrubDay={setScrubDay}
-                    cardHeight={cardHeight}
-                    cardWidth={cardWidth}
                   />
+                ) : (
+                  <div className="h-full rounded-control bg-fill" />
                 )}
               </div>
 
-              <HomeColumn
-                state={state}
-                today={today}
-                scope={scope}
-                selectedDay={selectedDay}
-                cardHeight={cardHeight}
-                categories={categoriesQuery.data ?? []}
-                attentionItems={attentionItems}
-                accountsFailed={accountsQuery.isError}
-                reviewFailed={reviewCountQuery.isError || reviewQueueQuery.isError}
-                activityFailed={boardFailed}
-                onRetryAccounts={() => void accountsQuery.refetch()}
-                onRetryReview={() => {
-                  void reviewCountQuery.refetch();
-                  void reviewQueueQuery.refetch();
+              {/* Main 2-column body: MonthBoard left, quiet column right */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : `${cardWidth}px minmax(0, 1fr)`,
+                  gap: `${gap}px`,
+                  alignItems: 'start',
                 }}
-                reviewCount={reviewCountQuery.data ?? 0}
-                reviewItems={reviewQueueQuery.data ?? []}
-                newSinceVisit={
-                  sinceQuery.isSuccess && sinceQuery.data.transactions > 0
-                    ? sinceQuery.data.transactions
-                    : null
-                }
-                transactions={monthTxQuery.data ?? []}
-              />
-            </div>
-          </>
-        )}
-      </div>
-    </Page>
+              >
+                <div>
+                  {boardFailed ? (
+                    <ObjectCard
+                      className="grid content-center"
+                      style={{ height: `${cardHeight + 46}px` }}
+                    >
+                      <LoadFailed onRetry={retryAllFailed} />
+                    </ObjectCard>
+                  ) : (
+                    <MonthBoard
+                      ref={boardRef}
+                      clock={rewind.button}
+                      rewindDay={rewind.day}
+                      state={state}
+                      today={today}
+                      view={view}
+                      onViewChange={(next) => homeBoardViewChoice.set(next)}
+                      selectedDay={rewind.day ?? selectedDay}
+                      onSelectDay={(day) =>
+                        rewinding ? rewind.move(day) : setSelectedDayByMonth({ month, day })
+                      }
+                      onOpenDay={(dateIso) => {
+                        void navigate({
+                          to: '/transactions',
+                          search: {
+                            startDate: dateIso,
+                            endDate: dateIso,
+                            owner: scope ?? undefined,
+                          },
+                        });
+                      }}
+                      onMonthChange={changeMonth}
+                      scrubDay={rewinding ? null : scrubDay}
+                      onScrubDay={setScrubDay}
+                      cardHeight={cardHeight}
+                      cardWidth={cardWidth}
+                    />
+                  )}
+                </div>
+
+                <HomeColumn
+                  rewinding={rewinding}
+                  state={state}
+                  today={today}
+                  scope={scope}
+                  selectedDay={rewind.day ?? selectedDay}
+                  cardHeight={cardHeight}
+                  categories={categoriesQuery.data ?? []}
+                  attentionItems={attentionItems}
+                  accountsFailed={accountsQuery.isError}
+                  reviewFailed={reviewCountQuery.isError || reviewQueueQuery.isError}
+                  activityFailed={boardFailed}
+                  onRetryAccounts={() => void accountsQuery.refetch()}
+                  onRetryReview={() => {
+                    void reviewCountQuery.refetch();
+                    void reviewQueueQuery.refetch();
+                  }}
+                  reviewCount={reviewCountQuery.data ?? 0}
+                  reviewItems={reviewQueueQuery.data ?? []}
+                  newSinceVisit={
+                    sinceQuery.isSuccess && sinceQuery.data.transactions > 0
+                      ? sinceQuery.data.transactions
+                      : null
+                  }
+                  transactions={monthTxQuery.data ?? []}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </Page>
+      {/* Beside the page, so it stays at the foot of the panel while the page scrolls. */}
+      {state.liveDay > 0 && <RewindBar state={shown} rewind={rewind} />}
+    </>
   );
 }

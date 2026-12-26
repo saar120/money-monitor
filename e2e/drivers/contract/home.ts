@@ -24,6 +24,17 @@ export interface HomeAttention {
 }
 
 export interface HomeDriver {
+  pointAtDay(day: number, pace?: boolean): Promise<void>;
+  chooseDay(day: number, keyboard?: boolean): Promise<void>;
+  showPace(): Promise<void>;
+  startRewind(): Promise<void>;
+  rewindDay(): Promise<number | null>;
+  rewindMotion(): Promise<string[]>;
+  dragToDay(day: number, days: number): Promise<void>;
+  viaShortcuts(): Promise<void>;
+  rewindFocus(): Promise<boolean>;
+  searchWithSpace(): Promise<string>;
+
   /** Opens Home for the current month, or at a bookmarked address. */
   open(query?: Record<string, string>): Promise<void>;
   /** The month on screen as `YYYY-MM`. */

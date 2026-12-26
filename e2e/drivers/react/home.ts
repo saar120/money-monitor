@@ -32,7 +32,58 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
     (await main.locator('[data-home-hero-link][href^="/budgets"]').count()) > 0;
   const hasSpentFigure = async () => (await figure('spent').count()) > 0;
 
+  const dayButton = (day: number) => main.locator(`[data-cal-day="${day}"]`);
+  const slider = page.locator('.home-rewind[data-mode] [role=slider]');
+  const clock = main.getByRole('button', { name: /^(Rewind|חזרה בזמן)$/ });
   return {
+    async pointAtDay(day, pace = false) {
+      if (!pace) return dayButton(day).hover();
+      const card = main.locator('[data-home-board-card]');
+      const box = await card.boundingBox();
+      if (!box) throw new Error('Missing month card');
+      await page.mouse.move(box.x + 30 + (day / 30) * (box.width - 60), box.y + box.height / 2);
+    },
+    async chooseDay(day, keyboard = false) {
+      const button = dayButton(day);
+      if (keyboard) await button.press('Space');
+      else await button.click();
+    },
+    showPace: () => main.getByText('Pace', { exact: true }).click(),
+    startRewind: () => clock.click(),
+    async rewindDay() {
+      return slider.evaluateAll((nodes) =>
+        nodes.length ? Number(nodes[0]?.getAttribute('aria-valuenow')) : null,
+      );
+    },
+    rewindMotion: () =>
+      page
+        .locator('.home-rewind,.home-mark-inner')
+        .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).transitionDuration)),
+    async dragToDay(day, days) {
+      const box = await slider.boundingBox();
+      if (!box) throw new Error('Missing rewind slider');
+      const rtl = await slider.evaluate((node) => getComputedStyle(node).direction === 'rtl');
+      const fraction = (day - 1) / (days - 1);
+      await slider.hover();
+      await page.mouse.down();
+      await page.mouse.move(
+        box.x + box.width * (rtl ? 1 - fraction : fraction),
+        box.y + box.height / 2,
+      );
+      await page.mouse.up();
+    },
+    async viaShortcuts() {
+      await page.keyboard.press('?');
+      await page.getByText('חזרה בזמן לאורך החודש', { exact: true }).click();
+    },
+    rewindFocus: () => clock.evaluate((node) => node === document.activeElement),
+    async searchWithSpace() {
+      await page.keyboard.press('ControlOrMeta+k');
+      const input = page.getByRole('dialog').getByRole('combobox');
+      await input.fill('two');
+      await input.press('Space');
+      return input.inputValue();
+    },
     async open(query = {}) {
       const search = new URLSearchParams(query).toString();
       await shell.visit(`/${search ? `?${search}` : ''}`);
