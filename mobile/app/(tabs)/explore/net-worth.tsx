@@ -64,6 +64,7 @@ export default function NetWorthScreen() {
       testID="net-worth-detail"
     >
       <RollingFigure
+        style={{ paddingHorizontal: 20 }}
         currencyCode={home.currencyCode}
         decimals={0}
         instant={!!inspected}
@@ -130,14 +131,20 @@ export default function NetWorthScreen() {
 
 const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '600' },
-  change: { fontSize: 15, lineHeight: 21, fontWeight: '600', textAlign: 'center' },
+  change: {
+    paddingHorizontal: 20,
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
   hidden: { opacity: 0 },
   chart: { marginTop: 24 },
   dates: {
     direction: 'ltr',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
+    paddingHorizontal: 20,
     marginTop: 6,
   },
   date: { fontSize: 12, lineHeight: 16 },

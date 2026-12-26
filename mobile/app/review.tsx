@@ -21,7 +21,7 @@ import type { Transaction } from '@/fixtures';
 import { t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
-import { ReviewCard, useCardSurface, type Departure, type ThrowSide } from '@/review/ReviewCard';
+import { ReviewCard, type Departure, type ThrowSide } from '@/review/ReviewCard';
 import { ReviewDone } from '@/review/ReviewDone';
 import { useReviewSession } from '@/review/useReviewSession';
 import { useAppColors } from '@/theme';
@@ -39,14 +39,12 @@ export default function ReviewScreen() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const colorFor = useCategoryColor();
-  const surface = useCardSurface();
   const { canMutate } = useMoneyData();
   const review = useReviewSession();
   const { current, viewState, options } = review;
   const [leaving, setLeaving] = useState<Leaving[]>([]);
   // How often each card has left, so a returning one is a new card and not the one flying off.
   const [laps, setLaps] = useState<Record<string, number>>({});
-  const [height, setHeight] = useState(0);
   const [picker, setPicker] = useState<string | null>(null);
   const pressedAt = useRef(0);
   const keyOf = (id: string) => `${id}:${laps[id] ?? 0}`;
@@ -180,29 +178,6 @@ export default function ReviewScreen() {
               <Text style={{ color: colors.muted }}>{t('loadingReviewQueue')}</Text>
             </View>
           ) : null}
-          {current && height
-            ? [2, 1]
-                .filter((depth) => review.behind >= depth)
-                .map((depth) => (
-                  <View
-                    key={depth}
-                    pointerEvents="none"
-                    accessibilityElementsHidden
-                    style={styles.behind}
-                  >
-                    <View
-                      style={[
-                        surface,
-                        styles.behindCard,
-                        {
-                          height,
-                          transform: [{ translateY: depth * 10 }, { scale: 1 - depth * 0.05 }],
-                        },
-                      ]}
-                    />
-                  </View>
-                ))
-            : null}
           {cards.map(({ key, card, suggestions: choices, departure }) => (
             <ReviewCard
               key={key}
@@ -215,9 +190,6 @@ export default function ReviewScreen() {
               returning={!departure && !key.endsWith(':0') && review.refused}
               busy={!departure && review.busy}
               canLater={review.canLater}
-              onLayout={
-                departure ? undefined : (event) => setHeight(event.nativeEvent.layout.height)
-              }
               onThrow={depart}
               onGone={() => setLeaving((items) => items.filter((item) => item.key !== key))}
               onSuggest={(category) => press('confirm', category)}
@@ -293,8 +265,6 @@ const styles = StyleSheet.create({
   track: { height: 3, borderRadius: 2, overflow: 'hidden', marginHorizontal: 20, marginTop: 12 },
   fill: { height: 3, borderRadius: 2 },
   stack: { flex: 1, marginHorizontal: 16, marginTop: 16, marginBottom: 28 },
-  behind: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
-  behindCard: { transformOrigin: 'bottom' },
   state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
   stateTitle: { fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center' },
   stateBody: { fontSize: 15, lineHeight: 21, textAlign: 'center' },

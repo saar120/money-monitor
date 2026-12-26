@@ -3,20 +3,16 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, LinearTransition } from 'react-native-reanimated';
 import { categorySymbolName } from '@/design/Mark';
-import { Mosaic, type MosaicItem } from '@/design/Mosaic';
+import type { MosaicItem } from '@/design/Mosaic';
 import { layoutMosaic } from '@/design/squarify';
 import { formatFigureParts, tone, tones } from '@/design/tokens';
 import { LARGE_TEXT } from '@/ListRow';
-import { t } from '@/localization';
 import { Text } from '@/LocalizedText';
 
 const HEIGHT = 240;
 const move = LinearTransition.duration(260).easing(Easing.inOut(Easing.ease));
 
-/**
- * Every category as a tile; tiles travel to their new place when the month changes. At large text
- * sizes it is `Mosaic`'s list of rows.
- */
+// Ranking already lists every category at large text sizes.
 export function ExploreMosaic({
   items,
   total,
@@ -31,21 +27,7 @@ export function ExploreMosaic({
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
-  if (!items.length) return null;
-  if (fontScale >= LARGE_TEXT) {
-    return (
-      <View style={styles.rows}>
-        <Mosaic
-          currencyCode={currencyCode}
-          items={items}
-          onPressItem={onPressItem}
-          otherLabel={t('other')}
-          testID="explore-mosaic"
-          total={total}
-        />
-      </View>
-    );
-  }
+  if (!items.length || fontScale >= LARGE_TEXT) return null;
   const { rects } = layoutMosaic(items, width, HEIGHT, {
     gap: 6,
     minSide: 0,
@@ -137,7 +119,6 @@ export function ExploreMosaic({
 
 const styles = StyleSheet.create({
   mosaic: { height: HEIGHT, marginHorizontal: 8 },
-  rows: { paddingHorizontal: 20 },
   tile: { position: 'absolute', overflow: 'hidden', borderCurve: 'continuous' },
   face: { flex: 1, padding: 8, alignItems: 'flex-start', gap: 2 },
   center: { alignItems: 'center', justifyContent: 'center', padding: 0 },

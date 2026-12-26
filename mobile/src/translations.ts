@@ -1217,7 +1217,7 @@ export function categoryLabel(category: string): string {
   return category === 'Uncategorized' ? t('uncategorized') : category;
 }
 
-const hebrewFixtureCategories = {
+export const hebrewFixtureCategories = {
   Dining: 'מסעדות',
   Groceries: 'מצרכים',
   Housing: 'דיור',

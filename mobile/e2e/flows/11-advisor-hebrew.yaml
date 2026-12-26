@@ -11,11 +11,11 @@ name: Advisor renders and explores a Hebrew reply
     id: advisor-table
 - assertVisible:
     id: advisor-chart
-- tapOn: 'מזון, ₪2,850'
-- assertVisible: 'מזון · ₪2,850'
+- tapOn: 'מצרכים, ₪2,850'
+- assertVisible: 'מצרכים · ₪2,850'
 # Opening a conversation lands on the end of the latest reply; the question is above it.
 - scrollUntilVisible:
-    element: 'על מה הוצאתי הכי הרבה בחודש 2026-09?'
+    element: 'על מה הוצאתי הכי הרבה בחודש ספטמבר 2026?'
     direction: UP
 - tapOn:
     id: advisor-input

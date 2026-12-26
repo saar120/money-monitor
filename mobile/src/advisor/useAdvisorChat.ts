@@ -17,13 +17,7 @@ import {
 } from '@/mobile-api';
 import { MobileRequestError } from '@/request-error';
 
-const fixtureHebrewCategories: Record<string, string> = {
-  Housing: 'דיור',
-  Groceries: 'מזון',
-  Dining: 'מסעדות',
-  Transport: 'תחבורה',
-  Shopping: 'קניות',
-};
+import { hebrewFixtureCategories } from '@/translations';
 
 /**
  * The Advisor conversation: chats, sending, streaming and recovery after an unknown result.
@@ -100,19 +94,27 @@ export function useAdvisorChat() {
 
   useEffect(() => {
     if (source !== 'fixture' || !home) return;
+    const month = new Intl.DateTimeFormat(hebrewPreview ? 'he-IL' : 'en-US', {
+      year: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(home.monthKey + '-01T12:00:00Z'));
     const points = home.categories
       .filter((item) => item.spent > 0)
       .slice(0, 5)
       .map((item) => ({
-        label: hebrewPreview ? (fixtureHebrewCategories[item.name] ?? item.name) : item.name,
+        label: hebrewPreview
+          ? (hebrewFixtureCategories[item.name as keyof typeof hebrewFixtureCategories] ??
+            item.name)
+          : item.name,
         value: item.spent,
       }));
     fixtureChat.current = [
       {
         role: 'user',
         content: hebrewPreview
-          ? `על מה הוצאתי הכי הרבה בחודש ${home.monthKey}?`
-          : `Where did my money go in ${home.month}?`,
+          ? `על מה הוצאתי הכי הרבה בחודש ${month}?`
+          : `Where did my money go in ${month}?`,
         timestamp: 'fixture-user',
       },
       {
@@ -120,14 +122,14 @@ export function useAdvisorChat() {
         content: points.length
           ? `${hebrewPreview ? `ההוצאה הגבוהה ביותר הייתה על ${points[0].label}: ${formatUnsignedMoney(points[0].value, home.currencyCode)}. הקישו על עמודה כדי לראות את הסכום.` : `Your largest category was ${points[0].label} at ${formatUnsignedMoney(points[0].value, home.currencyCode)}. Tap a bar to explore the amounts.`}\n\n| ${hebrewPreview ? 'קטגוריה | הוצאה' : 'Category | Spent'} |\n| --- | ---: |\n${points.map((point) => `| ${point.label} | ${formatUnsignedMoney(point.value, home.currencyCode)} |`).join('\n')}`
           : hebrewPreview
-            ? `אין הוצאות לפי קטגוריה בחודש ${home.monthKey}.`
-            : `There is no category spending to chart for ${home.month}.`,
+            ? `אין הוצאות לפי קטגוריה בחודש ${month}.`
+            : `There is no category spending to chart for ${month}.`,
         timestamp: 'fixture-assistant',
         chart:
           points.length && home.currencyCode === 'ILS'
             ? {
                 kind: 'bar',
-                title: `${hebrewPreview ? 'הוצאות לפי קטגוריה' : 'Spending by category'} · ${home.monthKey}`,
+                title: `${hebrewPreview ? 'הוצאות לפי קטגוריה' : 'Spending by category'} · ${month}`,
                 currencyCode: 'ILS',
                 points,
               }
