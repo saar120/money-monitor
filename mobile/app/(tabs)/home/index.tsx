@@ -30,16 +30,12 @@ import {
 } from '@/design/home-model';
 import { Mark, Sticker } from '@/design/Mark';
 import { Mosaic } from '@/design/Mosaic';
+import { fixtureRecurringPayments } from '@/subscriptions/fixtures.ts';
 import { PageLight } from '@/design/PageLight';
 import { RollingFigure } from '@/design/RollingFigure';
 import { formatFigureParts, NEUTRAL_MARK_BG } from '@/design/tokens';
 import { getFixtureScenario } from '@/fixture-selection';
-import {
-  fixtureHomeMonthTransactions,
-  fixtureRecurringPayments,
-  type HomeData,
-  type Transaction,
-} from '@/fixtures';
+import { fixtureHomeMonthTransactions, type HomeData, type Transaction } from '@/fixtures';
 import { LARGE_TEXT, ListRow } from '@/ListRow';
 import { currentLocale, t } from '@/localization';
 import { Text } from '@/LocalizedText';

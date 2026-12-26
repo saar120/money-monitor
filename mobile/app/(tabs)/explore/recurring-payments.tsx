@@ -7,7 +7,7 @@ import { ConnectionState } from '@/ConnectionState';
 import { currentLocale, t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
-import { fixtureRecurringPayments } from '@/fixtures';
+import { fixtureRecurringPayments } from '@/subscriptions/fixtures.ts';
 import { getFixtureScenario } from '@/fixture-selection';
 import { SubscriptionCalendar } from '@/SubscriptionCalendar';
 import {

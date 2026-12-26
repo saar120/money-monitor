@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  fixtureHomeMonthTransactions,
-  fixtureRecurringPayments,
-  fixtureScenarios,
-} from '../fixtures.ts';
+import { fixtureRecurringPayments } from '../subscriptions/fixtures.ts';
+import { fixtureHomeMonthTransactions, fixtureScenarios } from '../fixtures.ts';
 import { buildPhoneDayFeed, computePhoneHomeModel } from './home-model.ts';
 
 test('Home model computes Left in budgets for normal scenario and anchors Pace last point to hero', () => {

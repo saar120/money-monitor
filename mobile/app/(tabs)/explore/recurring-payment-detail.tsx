@@ -5,7 +5,7 @@ import { ConnectionState } from '@/ConnectionState';
 import { currentLocale, t } from '@/localization';
 import { Text } from '@/LocalizedText';
 import { useMoneyData } from '@/MoneyData';
-import { fixtureRecurringPaymentDetail } from '@/fixtures';
+import { fixtureRecurringPaymentDetail } from '@/subscriptions/fixtures.ts';
 import { getFixtureScenario } from '@/fixture-selection';
 import { fetchRecurringPaymentDetail, type RecurringPaymentDetail } from '@/mobile-api';
 import { formatMoney } from '@/money';

@@ -303,6 +303,7 @@ function Message({
   return (
     <ScaleButton
       accessibilityRole="button"
+      accessibilityLabel={text}
       onPress={close}
       testID={testID}
       style={[styles.line, styles.chip, { backgroundColor: c.fill, paddingVertical: 8 }]}
