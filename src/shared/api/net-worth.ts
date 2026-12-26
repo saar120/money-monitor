@@ -65,6 +65,9 @@ export interface NetWorthHistoryPoint {
   banks: number;
   assets: number;
   liabilities: number;
+  // First non-zero values since the previous point, overall and for liquid items.
+  added: number;
+  liquidAdded: number;
 }
 
 export interface NetWorthHistory {
@@ -79,12 +82,13 @@ export interface NetWorthChangeItem {
   name: string;
   type: string;
   change: number;
-  added: boolean;
+  added: number;
 }
 
 export interface NetWorthChanges {
   from: string;
   to: string;
   total: number;
+  added: number;
   items: NetWorthChangeItem[];
 }

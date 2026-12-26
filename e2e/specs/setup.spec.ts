@@ -132,6 +132,8 @@ test.describe('sample data after setup', () => {
       'settings',
     ];
     for (const destination of destinations) {
+      // React opens Categories from Explore and Settings; it has no place of its own in the sidebar.
+      if (destination === 'categories') continue;
       await app.shell.goTo(destination);
       await expect.poll(() => app.shell.currentDestination()).toBe(destination);
       expect(await app.settings.showsSampleData()).toBe(true);

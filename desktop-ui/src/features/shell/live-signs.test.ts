@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BudgetProgress } from '@/api/budgets';
 import type { RecurringPayment } from '@/api/recurring';
-import { computeBudgetSign, computeSubscriptionSign } from './live-signs';
+import { subscriptionDateLabel, computeBudgetSign, computeSubscriptionSign } from './live-signs';
+
+it('uses a weekday through day six and a date on day seven', () => {
+  expect(subscriptionDateLabel('2026-12-23', 'en', '2026-12-17')).toBe('Wed');
+  expect(subscriptionDateLabel('2026-12-24', 'en', '2026-12-17')).toBe('Dec 24');
+});
 
 function budgetItem(overrides: {
   id: number;

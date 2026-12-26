@@ -27,6 +27,19 @@ test.describe('language and appearance', () => {
 });
 
 test.describe('saving', () => {
+  test('keeps a rejected custom schedule for correction', async ({ app, page, guard }) => {
+    await app.settings.open();
+    await app.settings.change({ refreshSchedule: 'Every day at 18:00' });
+    await app.settings.change({ refreshSchedule: 'Custom schedule' });
+    const cron = page.locator('#SCRAPE_CRON');
+    await expect(cron).toHaveValue('0 18 * * *');
+    await app.settings.change({ customSchedule: 'wrong' });
+    guard.expectFailure(/\/api\/settings$/, 400);
+    await app.settings.save();
+    await expect(page.getByText('Invalid cron schedule', { exact: true })).toBeVisible();
+    await expect(cron).toHaveValue('wrong');
+  });
+
   test('keeps every kind of setting', async ({ app }) => {
     const changes = {
       refreshSchedule: 'Every day at 18:00',
@@ -88,7 +101,7 @@ test.describe('saving', () => {
       )
         answers.push(response.text());
     };
-    page.on('response', record);
+    page.once('framenavigated', () => page.on('response', record));
     await app.shell.reload();
     await expect.poll(() => app.settings.secretHint('Anthropic key')).toBe('****9876');
     page.off('response', record);
@@ -122,7 +135,9 @@ test.describe('saving', () => {
   test('is not offered when the settings did not load', async ({ app, network }) => {
     await app.accounts.open();
     await network.failNextRequest('GET', /\/api\/settings$/, 500);
-    await app.shell.goTo('settings');
+    // The window already holds the settings here. A new one reads them twice while it starts.
+    await network.failNextRequest('GET', /\/api\/settings$/, 500);
+    await app.settings.open();
     await expect.poll(() => app.settings.loadError()).not.toBeNull();
     await app.settings.retryLoading();
     await expect.poll(() => app.settings.loadError()).toBeNull();
@@ -243,7 +258,7 @@ test.describe('sample data', () => {
     await expect.poll(() => app.settings.members()).toContainEqual({ name: 'Guest', active: true });
 
     await app.activity.open();
-    expect(await app.settings.showsSampleData()).toBe(true);
+    await expect.poll(() => app.settings.showsSampleData()).toBe(true);
     await expect.poll(() => app.activity.count()).toBeGreaterThan(0);
     await app.activity.search(known.coffee.description);
     await expect.poll(() => app.activity.count()).toBe(0);
@@ -415,3 +430,15 @@ async function savedRules(backend: Backend) {
   const { rules } = await backend.get<{ rules: { name: string }[] }>('/ownership/rules');
   return rules.map(({ name }) => name);
 }
+
+test('refreshes the key hint and preserves it when typing is undone', async ({ app, backend }) => {
+  await app.settings.open();
+  await app.settings.enterSecret('Anthropic key', 'synthetic-secret-7744');
+  await saveSettings(app);
+  await expect.poll(() => app.settings.secretHint('Anthropic key')).toBe('****7744');
+  await app.settings.enterSecret('Anthropic key', 'temporary');
+  await app.settings.enterSecret('Anthropic key', '');
+  await app.settings.change({ advisorSteps: 11 });
+  await saveSettings(app);
+  expect(await savedSettings(backend)).toMatchObject({ ANTHROPIC_API_KEY: '****7744' });
+});

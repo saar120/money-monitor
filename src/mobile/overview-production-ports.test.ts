@@ -9,6 +9,50 @@ describe('mobile overview projection', () => {
   const databases: TestDb[] = [];
   afterEach(() => databases.splice(0).forEach((database) => database.close()));
 
+  it('uses completed shekels and compares September endpoints independently of December', async () => {
+    const database = createTestDb();
+    databases.push(database);
+    const { db } = database;
+    const account = insertAccount(db);
+    insertCategory(db, { name: 'dining', label: 'Dining' });
+    for (const [chargedAmount, chargedCurrency, status] of [
+      [-50, 'ILS', 'completed'],
+      [-100, 'USD', 'completed'],
+      [-200, 'ILS', 'pending'],
+      [100, 'USD', 'completed'],
+    ] as const) {
+      insertTransaction(db, account.id, {
+        date: '2026-09-02',
+        processedDate: '2026-09-02',
+        category: 'dining',
+        chargedAmount,
+        chargedCurrency,
+        status,
+        createdAt: '2026-09-02T10:00:00Z',
+      });
+    }
+    db.insert(schema.budgets)
+      .values({ name: 'Dining', amount: 800, categoryNames: '["dining"]' })
+      .run();
+    const provide = createMobileOverviewProvider({
+      db,
+      readNetWorth: () => ({ total: 5000, assetsTotal: 5000, liabilitiesTotal: 0 }),
+      readNetWorthHistory: async () => [
+        { date: '2026-08-01', total: 1000, added: 0 },
+        { date: '2026-09-01', total: 1100, added: 0 },
+        { date: '2026-09-30', total: 1250, added: 50 },
+      ],
+    });
+    const result = await provide(
+      { month: '2026-09', since: '2026-09-01T10:00:00Z' },
+      { generatedAt: '2026-12-02T10:00:00Z', financialDate: '2026-12-02' },
+    );
+    expect.soft(result.cashflow.spending.value).toBe('50.00');
+    expect.soft(result.cashflow.income.value).toBe('0.00');
+    expect.soft(result.budgets[0]?.remaining.value).toBe('750.00');
+    expect.soft(result.sinceLastVisit?.spent.value).toBe('50.00');
+    expect(result.netWorth.change?.value).toBe('100.00');
+  });
   it('calculates pace, category changes, budgets, and visit activity on the Mac', async () => {
     const testDb = createTestDb();
     databases.push(testDb);
@@ -62,8 +106,8 @@ describe('mobile overview projection', () => {
       db: testDb.db,
       readNetWorth: () => ({ total: 1200, assetsTotal: 1500, liabilitiesTotal: 300 }),
       readNetWorthHistory: async () => [
-        { date: '2026-08-01', total: 1100 },
-        { date: '2026-09-01', total: 1200 },
+        { date: '2026-08-01', total: 1100, added: 0 },
+        { date: '2026-09-08', total: 1200, added: 30 },
       ],
     });
     const result = await provide(
@@ -95,6 +139,7 @@ describe('mobile overview projection', () => {
     expect(result.sinceLastVisit).toMatchObject({ transactions: 1, spent: { value: '300.00' } });
     expect(result.netWorth).toMatchObject({
       total: { value: '1200.00' },
+      change: { value: '70.00' },
       assets: { value: '1500.00' },
       liabilities: { value: '300.00' },
     });

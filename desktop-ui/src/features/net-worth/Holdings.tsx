@@ -1,3 +1,4 @@
+import { DraftLeaveGuard } from '@/ui/LeaveGuard';
 import { holdingNeedsPrice } from '@shared/types';
 import { Ellipsis } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -139,6 +140,7 @@ export function Holdings({ asset, rates, ils, editing, done }: Props) {
   }
   return (
     <section className="my-7">
+      <DraftLeaveGuard dirty={editing && updates.length > 0} />
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">{coin ? t.coins : t.holdings}</h2>
         {!editing && (

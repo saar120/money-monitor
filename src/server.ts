@@ -52,7 +52,7 @@ export interface ServerOptions {
 }
 
 export async function createServer({
-  dashboardDir = fileURLToPath(new URL('../dashboard/dist', import.meta.url)),
+  dashboardDir = fileURLToPath(new URL('../desktop-ui/dist', import.meta.url)),
 }: ServerOptions = {}) {
   const app = Fastify({
     disableRequestLogging: true,

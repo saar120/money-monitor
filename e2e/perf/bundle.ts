@@ -96,7 +96,7 @@ export function measureBundle(uiDir: string): MeasureResult[] {
     ])
     .reduce((largest, page) => (page[1] > largest[1] ? page : largest), ['none', 0]);
 
-  // 3. CSS: all stylesheets in the build (covers both Tailwind's single file and Vue's per-page CSS).
+  // 3. CSS: all stylesheets in the build.
   const cssFiles = new Set<string>();
   for (const match of html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)) {
     const href = match[1]!;

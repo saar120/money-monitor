@@ -6,7 +6,7 @@ import { categoryQueries } from '@/api/categories';
 import { preloadIfFast } from '@/api/query-client';
 import { recurringQueries } from '@/api/recurring';
 import { transactionQueries } from '@/api/transactions';
-import { getPins } from './pins';
+import { getPins } from '@/domain/pins';
 
 /** What the signs beside the destinations are made of. */
 export const sidebarQueries = {

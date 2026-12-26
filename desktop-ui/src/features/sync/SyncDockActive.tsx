@@ -2,19 +2,13 @@ import type { AccountType } from '@shared/types';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { AlertCircle, Check, KeyRound, RefreshCw, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { accountQueries, type Account } from '@/api/accounts';
-import {
-  cancelSync,
-  dismissSyncOutcome,
-  type ActiveSync,
-  type SyncChallenge,
-  type SyncOutcome,
-} from '@/api/sync';
+import { cancelSync, type ActiveSync, type SyncChallenge, type SyncOutcome } from '@/api/sync';
 import { InstitutionMark } from '@/domain/InstitutionMark';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import { syncTexts } from './texts';
+import { pageTexts, syncTexts } from './texts';
 
 function toAccountType(value: string | undefined): AccountType | undefined {
   return value === 'bank' || value === 'credit_card' ? value : undefined;
@@ -45,22 +39,17 @@ export default function SyncDockActive({
 }: SyncDockActiveProps) {
   const text = useText(syncTexts);
   const accountsQuery = useQuery(accountQueries.all());
-  const cancel = useMutation(cancelSync);
+  const cancel = useMutation({ ...cancelSync, meta: { ...cancelSync.meta, showsOwnError: true } });
 
-  const isFinished = outcome !== null && outcome.status !== 'error' && outcome.accountsFailed === 0;
+  const t = useText(pageTexts);
+  const [now, setNow] = useState(() => Date.now());
+  const started = active?.startedAt;
+  useEffect(() => {
+    if (!started) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [started]);
   const isFailed = outcome !== null && (outcome.status === 'error' || outcome.accountsFailed > 0);
-
-  // Finished outcome rests again after 6 seconds; failed stays until Account sync is opened.
-  useEffect(() => {
-    if (!isFinished) return;
-    const timer = window.setTimeout(() => dismissSyncOutcome(), 6_000);
-    return () => window.clearTimeout(timer);
-  }, [isFinished, outcome?.sessionId, outcome?.finishedAt]);
-
-  useEffect(() => {
-    if (activeRoute && isFailed) dismissSyncOutcome();
-  }, [activeRoute, isFailed]);
-
   const accountById = new Map<number, Account>(
     (accountsQuery.data ?? []).map((acc) => [acc.id, acc]),
   );
@@ -94,6 +83,7 @@ export default function SyncDockActive({
     return (
       <div
         role="status"
+        data-dock-running=""
         aria-live="assertive"
         className="flex flex-col gap-2 rounded-[12px] bg-warning/14 px-[10px] py-[9px] text-ink"
       >
@@ -183,6 +173,7 @@ export default function SyncDockActive({
     return (
       <div
         role="status"
+        data-dock-running=""
         aria-live="polite"
         className={cn(
           'group/sync relative flex min-h-[64px] flex-col justify-between rounded-[12px] bg-fill px-[10px] py-[9px]',
@@ -219,7 +210,9 @@ export default function SyncDockActive({
                     canCancel && 'group-hover/sync:hidden group-focus-within/sync:hidden',
                   )}
                 >
-                  {countText}
+                  {countText} ·{' '}
+                  {Math.max(0, Math.floor((now - Date.parse(active.startedAt)) / 1000))}
+                  {t.seconds}
                 </span>
               )}
             </div>
@@ -230,6 +223,7 @@ export default function SyncDockActive({
               onClick={() => {
                 if (active.sessionId !== null && !cancel.isPending) cancel.mutate(active.sessionId);
               }}
+              disabled={cancel.isPending}
               aria-label={text.cancelSync}
               title={text.cancelSync}
               className="hidden size-5 shrink-0 items-center justify-center rounded-small text-muted hover:bg-hover hover:text-ink focus-ring group-hover/sync:inline-flex group-focus-within/sync:inline-flex"
@@ -239,6 +233,11 @@ export default function SyncDockActive({
           )}
         </div>
 
+        {cancel.error && cancel.variables === active.sessionId && (
+          <p role="alert" className="text-small text-critical">
+            {t.problem}
+          </p>
+        )}
         <div aria-hidden className="h-[3px] w-full overflow-hidden rounded-[2px] bg-line">
           <div
             className="h-full w-full origin-left rounded-[2px] bg-ink transition-transform duration-300 ease-out rtl:origin-right motion-reduce:transition-none"
@@ -258,6 +257,7 @@ export default function SyncDockActive({
           to="/scraping"
           role="alert"
           aria-current={activeRoute ? 'page' : undefined}
+          data-dock-outcome={outcome.status}
           aria-label={label}
           title={isRail ? label : undefined}
           draggable={false}
@@ -285,6 +285,7 @@ export default function SyncDockActive({
         to="/scraping"
         role="status"
         aria-current={activeRoute ? 'page' : undefined}
+        data-dock-outcome={outcome.status}
         aria-label={label}
         title={isRail ? label : undefined}
         draggable={false}

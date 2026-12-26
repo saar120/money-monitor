@@ -27,9 +27,11 @@ export interface HomeModelInput {
   /** Previous month's transactions (used for apples-to-apples budgeted ghost line in Left mode). */
   readonly prevTransactions?: readonly Transaction[];
   readonly budgets: readonly BudgetProgress[];
-  readonly prevMonthDaily: readonly DaySummaryItem[];
+  /** `undefined` until loaded: then there is nothing to compare with. */
+  readonly prevMonthDaily: readonly DaySummaryItem[] | undefined;
   readonly categories: readonly Category[];
-  readonly recurring: readonly RecurringPayment[];
+  /** `undefined` until loaded: what is still coming is then unknown, not zero. */
+  readonly recurring: readonly RecurringPayment[] | undefined;
   /** The server's figures for the live day, once they are here. */
   readonly flow?: CashflowDetailData | null;
 }
@@ -102,7 +104,7 @@ export interface HomeModelState {
   readonly spent: number;
   readonly income: number;
   readonly leftOver: number;
-  readonly stillComing: number;
+  readonly stillComing: number | null;
   readonly comparison: Comparison | null;
   readonly categories: readonly HomeCategorySlice[];
   /** The part of `spent` that came back: with it, the slices add up to `spent`. */
@@ -150,7 +152,7 @@ function buildCategoryLookup(categories: readonly Category[]): Map<string, Categ
 
 /**
  * Computes budget progress as of `day` from active monthly budgets and the month's transactions.
- * Mirrors `src/services/budgets.ts`: every non-ignored negative transaction whose category belongs
+ * Mirrors `src/services/budgets.ts`: every completed, non-ignored negative transaction whose category belongs
  * to a budget counts toward that budget, so overlapping budgets count the charge once per budget.
  */
 export function computeBudgetLeftByDay(
@@ -197,7 +199,13 @@ export function computeBudgetLeftByDay(
   );
 
   for (const tx of monthTransactions) {
-    if (tx.ignored || tx.chargedAmount >= 0 || !tx.category || !isShekel(tx.chargedCurrency))
+    if (
+      tx.status !== 'completed' ||
+      tx.ignored ||
+      tx.chargedAmount >= 0 ||
+      !tx.category ||
+      !isShekel(tx.chargedCurrency)
+    )
       continue;
     const txDay = dayOfIso(tx.reportingDate);
     if (txDay < 1 || txDay > daysCount) continue;
@@ -285,7 +293,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const dailyExpense = Array.from({ length: day + 1 }, () => 0);
   const counted = monthTransactions.filter((tx) => {
     const txDay = dayOfIso(tx.reportingDate);
-    return !tx.ignored && txDay >= 1 && txDay <= day;
+    return tx.status === 'completed' && !tx.ignored && txDay >= 1 && txDay <= day;
   });
   const expensesByDay = new Map<number, Transaction[]>();
 
@@ -318,7 +326,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const prevDaysTotal = daysInMonth(prevMonth);
   const prevDailyExpense = Array.from({ length: prevDaysTotal + 1 }, () => 0);
   let hasPrevSpending = false;
-  for (const item of data.prevMonthDaily) {
+  for (const item of data.prevMonthDaily ?? []) {
     if (!item.day.startsWith(prevMonth)) continue;
     const d = dayOfIso(item.day);
     if (d < 1 || d > prevDaysTotal) continue;
@@ -336,12 +344,12 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   prevSpentCompare = round2(prevSpentCompare);
 
   const comparison =
-    monthKind === 'future'
+    monthKind === 'future' || data.prevMonthDaily === undefined
       ? null
       : compareSpending(spent, prevSpentCompare, prevMonth, monthKind === 'current' || !isLiveDay);
 
   // What the month still expects, late charges first. A later month has nothing else.
-  const theirs = data.recurring.filter(
+  const theirs = (data.recurring ?? []).filter(
     ({ expenseOwnerType: owner = 'unassigned', expenseOwnerMemberId }) =>
       data.scope === null || ownerKey(owner, expenseOwnerMemberId) === data.scope,
   );
@@ -366,9 +374,11 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const stillComing =
     monthKind === 'past'
       ? 0
-      : (calendarHeadline(theirs, data.month, data.today).totals.find(
-          ({ currencyCode }) => currencyCode === 'ILS',
-        )?.amount ?? 0);
+      : data.recurring === undefined
+        ? null
+        : (calendarHeadline(theirs, data.month, data.today).totals.find(
+            ({ currencyCode }) => currencyCode === 'ILS',
+          )?.amount ?? 0);
 
   const categories: HomeCategorySlice[] = parts.categories
     .filter(({ amount }) => amount > 0)
@@ -524,7 +534,10 @@ export function buildDayFeed(
       .sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
 
   const sumIls = (txs: readonly Transaction[]): number | null => {
-    const ils = txs.filter((tx) => isShekel(tx.chargedCurrency) && !tx.ignored);
+    // Pending rows are listed, but count in no figure until they are charged.
+    const ils = txs.filter(
+      (tx) => tx.status === 'completed' && isShekel(tx.chargedCurrency) && !tx.ignored,
+    );
     if (ils.length === 0) return null;
     return round2(ils.reduce((sum, tx) => sum + tx.chargedAmount, 0));
   };

@@ -4,6 +4,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { BudgetProgress } from '@/api/budgets';
+import type { Category } from '@/api/categories';
 import { http } from '@/api/http';
 import type { Transaction } from '@/api/transactions';
 import { MerchantMark } from '@/domain/MerchantMark';
@@ -14,7 +15,13 @@ import { Button } from '@/ui/Button';
 import { Name } from '@/ui/Name';
 import { texts } from './texts';
 
-export function Purchases({ item }: { item: BudgetProgress }) {
+export function Purchases({
+  item,
+  categories: known,
+}: {
+  item: BudgetProgress;
+  categories: Category[];
+}) {
   const text = useText(texts);
   const format = useFormat();
   const [limit, setLimit] = useState(20);
@@ -61,7 +68,12 @@ export function Purchases({ item }: { item: BudgetProgress }) {
           search={{ month: row.reportingDate.slice(0, 7), transactionId: row.id }}
           className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2 row-hover focus-ring"
         >
-          <MerchantMark description={row.description} category={row.category} size={32} />
+          <MerchantMark
+            description={row.description}
+            category={row.category}
+            categoryColor={known.find(({ name }) => name === row.category)?.color}
+            size={32}
+          />
           <div className="min-w-0 grow">
             <Name className="font-medium">{row.description}</Name>
             <time dateTime={row.reportingDate} className="text-small text-muted">

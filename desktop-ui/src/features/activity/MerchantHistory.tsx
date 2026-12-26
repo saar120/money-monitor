@@ -9,7 +9,12 @@ import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import { Name } from '@/ui/Name';
 import { Skeleton } from '@/ui/Skeleton';
-import { activityMerchantKey, merchantHistoryRange, summarizeMerchantHistory } from './model';
+import {
+  activityMerchantKey,
+  merchantSearch,
+  merchantHistoryRange,
+  summarizeMerchantHistory,
+} from './model';
 import { activityTexts } from './texts';
 
 function merchantHistoryQuery(searchTerm: string, startDate: string, endDate: string) {
@@ -68,7 +73,9 @@ function MerchantHistoryBars({
   const text = useText(activityTexts);
   const format = useFormat();
   const { startDate, endDate } = merchantHistoryRange(transaction.reportingDate);
-  const { data: rows } = useSuspenseQuery(merchantHistoryQuery(name, startDate, endDate));
+  const { data: rows } = useSuspenseQuery(
+    merchantHistoryQuery(merchantSearch(transaction.description), startDate, endDate),
+  );
   const summary = summarizeMerchantHistory(rows, transaction);
 
   if (summary.totalCount === 0) return null;

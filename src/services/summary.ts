@@ -1,7 +1,11 @@
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { transactions, accounts, members } from '../db/schema.js';
-import { buildTransactionFilters, type TransactionFilterParams } from './transactions.js';
+import {
+  completedAndIncluded,
+  buildTransactionFilters,
+  type TransactionFilterParams,
+} from './transactions.js';
 import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { monthsAgoStart, toIsraelDateStr } from '../shared/dates.js';
 import type { SummaryGroupBy, SummaryResponse } from '../shared/api/summary.js';
@@ -45,7 +49,7 @@ export function getSpendingSummary(
     if (groupBy === 'expense-owner') return { groupBy, summary: [] };
     return { groupBy, summary: [] };
   }
-  conditions.push(eq(transactions.ignored, false), inShekels);
+  conditions.push(completedAndIncluded, inShekels);
   if (groupBy === 'spending-category' || groupBy === 'spending-category-month') {
     conditions.push(
       sql`(${transactions.category} IS NULL OR ${transactions.category} != 'income')`,
@@ -210,7 +214,7 @@ export function comparePeriods(input: {
     const conditions = [
       gte(transactions.reportingDate, start),
       lte(transactions.reportingDate, end),
-      eq(transactions.ignored, false),
+      completedAndIncluded,
       inShekels,
     ];
     if (input.accountId != null) conditions.push(eq(transactions.accountId, input.accountId));
@@ -287,11 +291,7 @@ export function getSpendingTrends(input: {
   const months = Math.min(input.months ?? 6, 24);
   const startStr = monthsAgoStart(months);
 
-  const conditions = [
-    gte(transactions.reportingDate, startStr),
-    eq(transactions.ignored, false),
-    inShekels,
-  ];
+  const conditions = [gte(transactions.reportingDate, startStr), completedAndIncluded, inShekels];
   if (input.category) conditions.push(eq(transactions.category, input.category));
   if (input.accountId != null) conditions.push(eq(transactions.accountId, input.accountId));
 
@@ -369,13 +369,7 @@ export function detectRecurringTransactions(input: {
       date: transactions.date,
     })
     .from(transactions)
-    .where(
-      and(
-        gte(transactions.date, startStr),
-        eq(transactions.ignored, false),
-        eq(transactions.status, 'completed'),
-      ),
-    )
+    .where(and(gte(transactions.date, startStr), completedAndIncluded))
     .orderBy(transactions.description, transactions.date)
     .all();
 
@@ -465,11 +459,7 @@ export function getTopMerchants(input: {
   category?: string;
   accountId?: number;
 }) {
-  const conditions = [
-    eq(transactions.ignored, false),
-    eq(transactions.status, 'completed'),
-    inShekels,
-  ];
+  const conditions = [completedAndIncluded, inShekels];
   if (input.startDate) conditions.push(gte(transactions.reportingDate, input.startDate));
   if (input.endDate) conditions.push(lte(transactions.reportingDate, input.endDate));
   if (input.category) conditions.push(eq(transactions.category, input.category));

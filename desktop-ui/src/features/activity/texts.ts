@@ -103,6 +103,7 @@ export const activityTexts = defineText({
     copyAmount: 'Copy amount',
     copyDescription: 'Copy description',
     copied: 'Copied',
+    copyFailed: 'Could not copy',
 
     selected: (count: number) => `${count} selected`,
     clearSelection: 'Clear selection',
@@ -215,6 +216,7 @@ export const activityTexts = defineText({
     copyAmount: 'העתקת סכום',
     copyDescription: 'העתקת תיאור',
     copied: 'הועתק',
+    copyFailed: 'ההעתקה נכשלה',
 
     selected: (count) => `${count} נבחרו`,
     clearSelection: 'ניקוי בחירה',

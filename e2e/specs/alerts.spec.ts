@@ -131,3 +131,22 @@ function messages(backend: Backend): string[] {
 function savedSettings(backend: Backend) {
   return backend.get('/alerts/settings');
 }
+
+test.describe('choosing alerts', () => {
+  test('checks limits before saving and discards the draft', async ({ app, page }, info) => {
+    test.skip(info.project.name !== 'react');
+    await app.alerts.open();
+    for (const change of [
+      { largeCharge: '' },
+      { largeCharge: '-1' },
+      { unusualChange: '201' },
+      { summaryDay: '1.5' },
+      { summaryDay: '29' },
+    ]) {
+      await app.alerts.change(change);
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+      await page.getByRole('button', { name: 'Discard', exact: true }).click();
+      expect(await app.alerts.settings()).toEqual(defaults);
+    }
+  });
+});

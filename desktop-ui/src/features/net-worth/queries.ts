@@ -16,7 +16,7 @@ export async function loadWorth() {
   const series = queryClient.getQueryData(history.queryKey)?.series.slice(-12);
   const from = series?.[0]?.date;
   const to = series?.at(-1)?.date;
-  if (from && to) await preload(netWorthQueries.changes({ from, to }));
+  if (from && to && from !== to) await preload(netWorthQueries.changes({ from, to }));
 }
 export function snapshots(id: number) {
   return assetQueries.snapshots(id, { startDate: shiftMonth(thisMonth(), -12) + '-01' });

@@ -1,10 +1,13 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
+import { Search } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { transactionQueries } from '@/api/transactions';
+import { isCategorizing, transactionQueries } from '@/api/transactions';
+import { useMonthCommands, usePageCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
 import { shiftMonth, thisMonth } from '@/lib/month';
+import { shortcutLabel } from '@/platform/shortcuts';
 import { Chip } from '@/ui/Chip';
 import { MonthTitle } from '@/ui/MonthTitle';
 import { Page } from '@/ui/Page';
@@ -64,7 +67,7 @@ export function ActivityPage() {
   const [selection, setSelection] = useState(nothing);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsInstant, setDetailsInstant] = useState(false);
-  const [focusNoteToken, setFocusNoteToken] = useState(0);
+  const [noteTarget, setNoteTarget] = useState<number | null>(null);
   const lastOpenedIdRef = useRef<number | null>(null);
 
   const { month = thisMonth(), transactionId } = search;
@@ -95,6 +98,7 @@ export function ActivityPage() {
   }
 
   function openTransaction(id: number, instant: boolean) {
+    setNoteTarget(null);
     lastOpenedIdRef.current = id;
     setDetailsInstant(instant);
     // Names the month too, so a reload shows the same list around it.
@@ -102,6 +106,7 @@ export function ActivityPage() {
   }
 
   function closeTransaction(restoreFocus: boolean) {
+    setNoteTarget(null);
     const closedId = transactionId ?? lastOpenedIdRef.current;
     show({ transactionId: undefined });
     if (restoreFocus && closedId !== null) {
@@ -113,15 +118,22 @@ export function ActivityPage() {
     }
   }
 
+  function advanceReview(id: number) {
+    if (search.review !== 'needed' || id !== transactionId) return;
+    const adjacent = nextId ?? prevId;
+    if (adjacent === undefined) closeTransaction(false);
+    else openTransaction(adjacent, true);
+  }
+
   function focusNoteFor(id: number) {
     openTransaction(id, true);
-    setFocusNoteToken((count) => count + 1);
+    setNoteTarget(id);
   }
 
   useEscape(() => {
     if (transactionId) {
       closeTransaction(true);
-    } else if (selection.size > 0) {
+    } else if (selection.size > 0 && !isCategorizing()) {
       setSelection(nothing);
     }
   });
@@ -130,8 +142,22 @@ export function ActivityPage() {
   const swipe = useMonthSwipe((delta) => {
     if (!showingMonth) return;
     const next = shiftMonth(month, delta);
-    find({ month: next === thisMonth() ? undefined : next });
+    changeMonth(next);
   });
+
+  function changeMonth(next: string) {
+    find({ month: next === thisMonth() ? undefined : next });
+  }
+  usePageCommands([
+    {
+      id: 'find',
+      label: text.searchLabel,
+      keys: shortcutLabel('f'),
+      icon: Search,
+      run: () => document.querySelector<HTMLInputElement>('input[type="search"]')?.select(),
+    },
+  ]);
+  useMonthCommands(month, changeMonth, { shown: showingMonth });
 
   const heading = (
     <div data-month={month} className="inline-flex items-center gap-2">
@@ -140,10 +166,7 @@ export function ActivityPage() {
       ) : search.search ? (
         <span className="text-title text-muted">{text.allDates}</span>
       ) : (
-        <MonthTitle
-          month={month}
-          onChange={(next) => find({ month: next === thisMonth() ? undefined : next })}
-        />
+        <MonthTitle month={month} onChange={changeMonth} />
       )}
     </div>
   );
@@ -187,7 +210,8 @@ export function ActivityPage() {
                   if (nextId !== undefined) openTransaction(nextId, instant);
                 }}
                 onClose={() => closeTransaction(true)}
-                focusNoteToken={focusNoteToken}
+                onFocusNote={noteTarget === transactionId ? () => setNoteTarget(null) : undefined}
+                onReviewed={advanceReview}
               />
             </Section>
           ) : null,
@@ -244,6 +268,7 @@ export function ActivityPage() {
             onFind={find}
             onOpen={openTransaction}
             onFocusNote={focusNoteFor}
+            onReviewed={advanceReview}
           />
         </Section>
       </div>

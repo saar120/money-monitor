@@ -1,7 +1,8 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { todayInIsrael } from '@shared/dates';
+import { useToday } from '@/lib/use-today';
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import {
+  Check,
   CheckCircle2,
   Copy,
   Eye,
@@ -9,12 +10,15 @@ import {
   PanelRightOpen,
   Search,
   SearchX,
+  SquareCheck,
+  StickyNote,
   Tag,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { categoryQueries } from '@/api/categories';
 import {
   editTransaction,
+  isCategorizing,
   transactionQueries,
   useTransactionEdits,
   withEdit,
@@ -31,14 +35,16 @@ import { cn } from '@/lib/cn';
 import { merchantName } from '@/lib/merchant';
 import { ownerKey } from '@/lib/owner';
 import { useContextMenu, type ContextMenuEntry } from '@/platform/context-menu';
+import { usePageCommands, type Command } from '@/domain/commands';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { popupClass } from '@/ui/popup';
+import { LoadFailed } from '@/ui/Section';
 import { SelectMenu } from '@/ui/Select';
 import { toasts } from '@/ui/toast';
 import { FailedEdits } from './FailedEdits';
-import { groupTransactionsByDay } from './model';
+import { groupTransactionsByDay, merchantSearch } from './model';
 import { noFilters, type ActivitySearch } from './search';
 import { SelectionBar } from './SelectionBar';
 import { activityTexts } from './texts';
@@ -51,6 +57,7 @@ interface LedgerProps {
   onSelect: (selection: ReadonlySet<number>) => void;
   onFind: (changes: Partial<ActivitySearch>) => void;
   onOpen: (id: number, instant: boolean) => void;
+  onReviewed: (id: number) => void;
   onFocusNote: (id: number) => void;
 }
 
@@ -58,7 +65,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (
+    (tag === 'INPUT' && !target.matches('input[type="checkbox"]')) ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT'
+  )
+    return true;
   return Boolean(
     target.closest('[role="dialog"],[role="menu"],[role="listbox"],[role="combobox"]'),
   );
@@ -79,6 +91,7 @@ export function Ledger({
   onSelect,
   onFind,
   onOpen,
+  onReviewed,
   onFocusNote,
 }: LedgerProps) {
   const text = useText(activityTexts);
@@ -87,6 +100,7 @@ export function Ledger({
     data: listData,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     fetchNextPage,
   } = useSuspenseInfiniteQuery(transactionQueries.list(filters));
   const categoriesData = useSuspenseQuery(categoryQueries.all()).data;
@@ -112,6 +126,8 @@ export function Ledger({
   } | null>(null);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   const contextRowIdRef = useRef<number | null>(null);
+  // Where the row keys act once the focus has left for the search window.
+  const [focusedRow, setFocusedRow] = useState<number | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   const { pages } = listData;
@@ -123,13 +139,13 @@ export function Ledger({
   const anchor = selection.size > 0 ? lastChecked : null;
   const isDateSort = !search.sort || search.sort === 'date';
   const showYear = Boolean(search.search || search.startDate || search.endDate);
-  const today = todayInIsrael();
+  const today = useToday();
 
   const activeCategoryTx = categoryMenu ? byId.get(categoryMenu.id) : undefined;
   const activeMenuTx = rowMenu ? byId.get(rowMenu.id) : undefined;
 
   // Infinite scroll: fetch next page when scrolling near the bottom; Load more button stays as fallback.
-  const canAutoLoad = hasNextPage && !isFetchingNextPage;
+  const canAutoLoad = hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
     if (!sentinel || !canAutoLoad) return;
@@ -145,7 +161,16 @@ export function Ledger({
     return () => observer.disconnect();
   }, [canAutoLoad, fetchNextPage]);
 
+  // Another database (sample data) has other rows behind the same ids.
+  const selectionContext = useRef(contextToken);
+  useEffect(() => {
+    if (selectionContext.current === contextToken) return;
+    selectionContext.current = contextToken;
+    onSelect(new Set());
+  }, [contextToken, onSelect]);
+
   function toggle(id: number, range: boolean) {
+    if (isCategorizing()) return;
     const next = new Set(selection);
     const shouldCheck = !next.has(id);
     if (range && anchor !== null) {
@@ -187,9 +212,18 @@ export function Ledger({
     if (trigger) openCategory(id, trigger);
   }
 
-  function copyValue(value: string) {
-    void navigator.clipboard.writeText(value);
-    toasts.add({ title: text.copied });
+  function review(transaction: Transaction) {
+    editTransaction(transaction, { reviewed: true });
+    onReviewed(transaction.id);
+  }
+
+  async function copyValue(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toasts.add({ title: text.copied });
+    } catch {
+      toasts.add({ title: text.copyFailed });
+    }
   }
 
   function buildMenuEntries(id: number | null): ContextMenuEntry[] {
@@ -205,7 +239,7 @@ export function Ledger({
       entries.push({
         label: text.markReviewed,
         disabled: !canReview,
-        run: () => editTransaction(tx, { reviewed: true }),
+        run: () => review(tx),
       });
     }
     entries.push(
@@ -217,19 +251,56 @@ export function Ledger({
       'separator',
       {
         label: text.showAllFrom(name),
-        run: () => onFind({ search: name }),
+        run: () => onFind({ search: merchantSearch(tx.description) }),
       },
       {
         label: text.copyAmount,
-        run: () => copyValue(format.signedAmount(tx.chargedAmount, tx.chargedCurrency)),
+        run: () => void copyValue(format.signedAmount(tx.chargedAmount, tx.chargedCurrency)),
       },
       {
         label: text.copyDescription,
-        run: () => copyValue(tx.description),
+        run: () => void copyValue(tx.description),
       },
     );
     return entries;
   }
+
+  const target = byId.get(search.transactionId ?? focusedRow ?? 0);
+  const rowCommands: Command[] = target
+    ? [
+        {
+          id: 'set-category',
+          label: text.setCategoryMenu,
+          keys: 'C',
+          icon: Tag,
+          run: () => openCategoryForRow(target.id),
+        },
+        {
+          id: 'note',
+          label: text.note,
+          keys: 'N',
+          icon: StickyNote,
+          run: () => onFocusNote(target.id),
+        },
+        {
+          id: 'select',
+          label: text.select(merchantName(target.description)),
+          keys: 'X',
+          icon: SquareCheck,
+          run: () => toggle(target.id, false),
+        },
+      ]
+    : [];
+  if (target?.needsReview && target.category && target.category !== uncategorized) {
+    rowCommands.push({
+      id: 'mark-reviewed',
+      label: text.markReviewed,
+      keys: 'R',
+      icon: Check,
+      run: () => review(target),
+    });
+  }
+  usePageCommands(rowCommands);
 
   // One native context menu handler on the whole list, never one per row.
   const nativeMenu = useContextMenu(() => buildMenuEntries(contextRowIdRef.current));
@@ -282,7 +353,7 @@ export function Ledger({
 
     if (event.shiftKey) return;
     const key = event.key.toLowerCase();
-    const targetId = focusedTransactionId() ?? search.transactionId ?? null;
+    const targetId = search.transactionId ?? focusedTransactionId();
     if (targetId === null) return;
     const targetTx = byId.get(targetId);
     if (!targetTx) return;
@@ -299,7 +370,7 @@ export function Ledger({
     } else if (key === 'r' || event.code === 'KeyR') {
       if (targetTx.needsReview && targetTx.category && targetTx.category !== uncategorized) {
         event.preventDefault();
-        editTransaction(targetTx, { reviewed: true });
+        review(targetTx);
       }
     }
   });
@@ -363,6 +434,10 @@ export function Ledger({
     <div
       data-selecting={selection.size > 0 ? '' : undefined}
       className="group/list relative flex min-h-full flex-col"
+      onFocus={(event) => {
+        const row = event.target.closest<HTMLElement>('li[data-transaction]');
+        if (row) setFocusedRow(Number(row.dataset.transaction));
+      }}
       onContextMenu={(event) => {
         const li = (event.target as HTMLElement | null)?.closest<HTMLElement>(
           'li[data-transaction]',
@@ -385,7 +460,7 @@ export function Ledger({
                 <h2 className="text-body font-semibold text-ink">
                   {dayHeading(group.date, group.kind)}
                 </h2>
-                {group.sums.length > 0 && (
+                {group.sums.length > 0 && (index < dayGroups.length - 1 || !hasNextPage) && (
                   <div data-day-sum="" className="me-10 shrink-0">
                     <span
                       dir="ltr"
@@ -450,7 +525,7 @@ export function Ledger({
                     <MenuItem
                       icon={<CheckCircle2 size={14} />}
                       disabled={!activeMenuTx.category || activeMenuTx.category === uncategorized}
-                      onClick={() => editTransaction(activeMenuTx, { reviewed: true })}
+                      onClick={() => review(activeMenuTx)}
                     >
                       {text.markReviewed}
                     </MenuItem>
@@ -476,14 +551,14 @@ export function Ledger({
                   <MenuSeparator />
                   <MenuItem
                     icon={<Search size={14} />}
-                    onClick={() => onFind({ search: merchantName(activeMenuTx.description) })}
+                    onClick={() => onFind({ search: merchantSearch(activeMenuTx.description) })}
                   >
                     {text.showAllFrom(merchantName(activeMenuTx.description))}
                   </MenuItem>
                   <MenuItem
                     icon={<Copy size={14} />}
                     onClick={() =>
-                      copyValue(
+                      void copyValue(
                         format.signedAmount(
                           activeMenuTx.chargedAmount,
                           activeMenuTx.chargedCurrency,
@@ -495,7 +570,7 @@ export function Ledger({
                   </MenuItem>
                   <MenuItem
                     icon={<Copy size={14} />}
-                    onClick={() => copyValue(activeMenuTx.description)}
+                    onClick={() => void copyValue(activeMenuTx.description)}
                   >
                     {text.copyDescription}
                   </MenuItem>
@@ -510,14 +585,18 @@ export function Ledger({
 
       <footer className="mt-4 flex items-center gap-4 border-t border-line py-4 text-small text-muted">
         <span>{text.count(transactions.length, pagination.total)}</span>
-        {hasNextPage && (
-          <Button
-            variant="secondary"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {text.loadMore}
-          </Button>
+        {isFetchNextPageError ? (
+          <LoadFailed onRetry={() => void fetchNextPage()} />
+        ) : (
+          hasNextPage && (
+            <Button
+              variant="secondary"
+              disabled={isFetchingNextPage}
+              onClick={() => void fetchNextPage()}
+            >
+              {text.loadMore}
+            </Button>
+          )
         )}
       </footer>
 

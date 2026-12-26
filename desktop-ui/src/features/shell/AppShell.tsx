@@ -80,6 +80,7 @@ export function AppShell({ syncDock, extra }: AppShellProps) {
     );
   }
 
+  if (sessionStorage.getItem('chart-capture')) return <Outlet />;
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TitleBar onOpenSearch={openPalette} />

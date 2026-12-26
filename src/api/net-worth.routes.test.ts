@@ -140,6 +140,7 @@ describe('net-worth routes', () => {
         from: '2026-01-01',
         to: '2026-03-01',
         total: 750.25,
+        added: 0,
         items: [
           {
             kind: 'account',
@@ -147,7 +148,7 @@ describe('net-worth routes', () => {
             name: 'Checking',
             type: 'bank',
             change: 750.25,
-            added: false,
+            added: 0,
           },
         ],
       });

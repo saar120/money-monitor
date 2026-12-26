@@ -131,6 +131,7 @@ export function AssetHero({
             label={t.history}
             chartKey={`asset-${asset.id}`}
             height={200}
+            area={false}
             onScrub={setIndex}
             formatValue={(v) => formatAmountParts(v, currency).text}
           />

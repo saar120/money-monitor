@@ -69,8 +69,13 @@ export function applyTransactionCommand(
   }
   if (patch.owner) {
     const { type, memberId } = patch.owner;
+    const keepingMember =
+      memberId != null &&
+      current.expenseOwnerType === 'member' &&
+      current.expenseOwnerMemberId === memberId;
     if (
       type === 'member' &&
+      !keepingMember &&
       (!memberId ||
         !database
           .select()

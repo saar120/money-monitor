@@ -583,7 +583,8 @@ async function readSyncStream(signal: AbortSignal): Promise<void> {
     dispatch({ type: 'event', event, now: new Date().toISOString() });
     if (event.type === 'connected') {
       void hydrateCurrentState(signal);
-    } else if (event.type === 'session-completed') {
+      // Each account's rows show as soon as it is done, even while another still waits for a code.
+    } else if (event.type === 'account-scrape-done' || event.type === 'session-completed') {
       void refreshSyncedData();
     }
   }

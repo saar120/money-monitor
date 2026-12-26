@@ -174,6 +174,7 @@ export function HomeColumn({
           {visibleFailed.map((failure) => (
             <div
               key={failure.id}
+              data-home-failed-check=""
               role="alert"
               className="-mx-3 flex h-11 items-center gap-2.5 rounded-control px-3"
             >
@@ -191,6 +192,8 @@ export function HomeColumn({
           {visibleAttention.map((item) => (
             <Link
               key={item.id}
+              data-home-attention={item.kind}
+              data-name={item.name}
               {...(item.target === 'budgets'
                 ? linkOptions({ to: '/budgets', search: { month: state.month } })
                 : linkOptions({ to: '/accounts' }))}
@@ -248,8 +251,8 @@ export function HomeColumn({
             )}
             {newSinceVisit !== null && newSinceVisit > 0 && (
               <Link
+                // What was added can carry any date.
                 to="/transactions"
-                search={{ startDate: range.startDate, endDate: range.endDate }}
                 data-home-new-since=""
                 className="focus-ring rounded-small text-small font-medium text-muted hover:text-ink"
               >
@@ -355,6 +358,8 @@ export function HomeColumn({
                 return (
                   <Link
                     key={tx.id}
+                    data-home-recent={tx.description}
+                    data-amount={tx.chargedAmount}
                     to="/transactions"
                     search={{
                       month: tx.reportingDate.slice(0, 7),
@@ -362,7 +367,7 @@ export function HomeColumn({
                     }}
                     className={cn(
                       'row-hover focus-ring -mx-3 flex h-11 items-center gap-3 rounded-control px-3',
-                      tx.ignored && 'opacity-55',
+                      (tx.ignored || tx.status !== 'completed') && 'opacity-55',
                     )}
                   >
                     <MerchantMark
@@ -374,6 +379,9 @@ export function HomeColumn({
                     <Name className="grow text-body font-medium text-ink">
                       {merchantName(tx.description)}
                     </Name>
+                    {tx.status !== 'completed' && (
+                      <span className="shrink-0 text-small">{text.pending}</span>
+                    )}
                     <span className="ms-3 shrink-0">
                       <Amount
                         value={tx.chargedAmount}
@@ -457,7 +465,7 @@ export function HomeColumn({
             >
               {text.comingUp}
             </Link>
-            {state.stillComing > 0 && (
+            {state.stillComing !== null && state.stillComing > 0 && (
               <Amount value={-state.stillComing} currency="ILS" size="small" tone="muted" />
             )}
           </div>

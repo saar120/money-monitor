@@ -71,7 +71,6 @@ export function installDesktopBridge(options: DesktopOptions): void {
   const inFiveMinutes = () => new Date(Date.now() + 300_000).toISOString();
   let { failedUpdateCheck, tailscaleMissing } = options;
   let onUpdate: ((status: UpdateSnapshot) => void) | undefined;
-  const openSettingsListeners = new Set<() => void>();
   const commandListeners = new Set<(command: AppCommand) => void>();
   const appearanceListeners = new Set<(appearance: Appearance) => void>();
   const resolveDark = (theme: ThemeChoice) =>
@@ -169,7 +168,6 @@ export function installDesktopBridge(options: DesktopOptions): void {
     },
     sendCommand: (command) => {
       for (const listener of commandListeners) listener(command);
-      if (command === 'settings') for (const listener of openSettingsListeners) listener();
     },
     installed: false,
   };
@@ -199,12 +197,6 @@ export function installDesktopBridge(options: DesktopOptions): void {
       commandListeners.add(listener);
       return () => {
         commandListeners.delete(listener);
-      };
-    },
-    onOpenSettings: (listener) => {
-      openSettingsListeners.add(listener);
-      return () => {
-        openSettingsListeners.delete(listener);
       };
     },
     showContextMenu: async () => null,

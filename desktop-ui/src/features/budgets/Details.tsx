@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { Ellipsis, Trash2, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { deleteBudget } from '@/api/budgets';
 import type { Category } from '@/api/categories';
 import { CategoryMark } from '@/domain/CategoryMark';
@@ -22,6 +22,9 @@ import { texts } from './texts';
 
 interface Props {
   drawer: boolean;
+  /** The budget whose deletion is being confirmed; the page's right-click menu asks too. */
+  confirm: Item['budget'] | null;
+  setConfirm: (budget: Item['budget'] | null) => void;
   onMove?: () => void;
   item: Item;
   categories: Category[];
@@ -29,10 +32,19 @@ interface Props {
   onEdit: () => void;
   onClose: (instant?: boolean) => void;
 }
-export function Details({ drawer, onMove, item, categories, instant, onEdit, onClose }: Props) {
+export function Details({
+  drawer,
+  confirm,
+  setConfirm,
+  onMove,
+  item,
+  categories,
+  instant,
+  onEdit,
+  onClose,
+}: Props) {
   const text = useText(texts);
   const { budget, look, remaining, spent, percentage, isAlertTriggered } = item;
-  const [confirm, setConfirm] = useState<typeof budget | null>(null);
   const remove = useMutation({
     ...deleteBudget,
     onMutate: () => (confirm ? checkCurrent(confirm) : undefined),
@@ -144,12 +156,14 @@ export function Details({ drawer, onMove, item, categories, instant, onEdit, onC
         })}
       </div>
       <Section shows={budget.id} loading={<SkeletonRow />}>
-        <Purchases key={budget.id} item={item} />
+        <Purchases key={budget.id} item={item} categories={categories} />
       </Section>
       <ConfirmDialog
-        open={!!confirm}
+        open={confirm?.id === budget.id}
         onOpenChange={(open) => {
-          if (!remove.isPending && !open) setConfirm(null);
+          if (remove.isPending || open) return;
+          remove.reset();
+          setConfirm(null);
         }}
         title={text.confirm(budget.name)}
         consequence={

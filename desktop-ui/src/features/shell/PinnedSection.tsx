@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { accountQueries, type Account } from '@/api/accounts';
 import { categoryQueries, type Category } from '@/api/categories';
@@ -8,7 +8,7 @@ import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { useContextMenu, type ContextMenuEntry } from '@/platform/context-menu';
 import { Name } from '@/ui/Name';
-import { pinKey, type Pin } from './pins';
+import { pinKey, type Pin } from '@/domain/pins';
 import type { ShellMarkProps } from './ShellMarks';
 import { ShellMark } from './sidebar-data';
 import { shellTexts } from './texts';
@@ -37,8 +37,8 @@ export default function PinnedSection({
   onRemove,
 }: PinnedSectionProps) {
   const text = useText(shellTexts);
-  const categoriesQuery = useQuery(categoryQueries.all());
-  const accountsQuery = useQuery(accountQueries.all());
+  const categoriesQuery = useQuery({ ...categoryQueries.all(), retryOnMount: false });
+  const accountsQuery = useQuery({ ...accountQueries.all(), retryOnMount: false });
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
@@ -80,12 +80,12 @@ export default function PinnedSection({
 
       {/* Eight rows fit without scrolling; more than eight scroll inside the section. */}
       <div className="flex max-h-[calc(8*var(--shell-nav-h)+14px)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
-        {visible.map(({ pin, index }) => (
+        {visible.map(({ pin, index }, position) => (
           <PinnedRow
             key={pinKey(pin)}
             pin={pin}
-            index={index}
-            totalCount={pins.length}
+            index={position}
+            totalCount={visible.length}
             isRail={isRail}
             pathname={pathname}
             category={pin.kind === 'category' ? categoryBySlug.get(pin.id) : undefined}
@@ -107,8 +107,8 @@ export default function PinnedSection({
               setDragIndex(null);
               setOverIndex(null);
             }}
-            onMoveUp={() => onMove(index, index - 1)}
-            onMoveDown={() => onMove(index, index + 1)}
+            onMoveUp={() => onMove(index, visible[position - 1]?.index ?? index)}
+            onMoveDown={() => onMove(index, visible[position + 1]?.index ?? index)}
             onUnpin={() => onRemove(pin.kind, pin.id)}
           />
         ))}
@@ -198,12 +198,10 @@ function PinnedRow({
             categoryColor: pin.category ? (categoryBySlug.get(pin.category)?.color ?? null) : null,
           };
 
+  // The router's own parameter is decoded, whatever the name holds.
+  const name = useParams({ strict: false, select: (params) => params.name });
   const active =
-    pin.kind === 'category'
-      ? pathname === `/explore/category/${encodeURIComponent(pin.id)}`
-      : pin.kind === 'merchant'
-        ? pathname === `/explore/merchant/${encodeURIComponent(pin.id)}`
-        : false;
+    pin.kind !== 'account' && pathname.startsWith(`/explore/${pin.kind}/`) && name === pin.id;
 
   const rowClass = cn(
     'relative z-10 flex h-(--shell-nav-h) shrink-0 items-center rounded-item text-body focus-ring-inset',
@@ -237,6 +235,7 @@ function PinnedRow({
       if (event.detail !== 0) onPointerNav();
     },
     'aria-label': ariaLabel,
+    'aria-current': active ? ('page' as const) : undefined,
     className: rowClass,
   };
 

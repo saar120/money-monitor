@@ -1,4 +1,4 @@
-import { isShekel } from '@shared/currency';
+import { canonicalCurrency, isShekel } from '@shared/currency';
 import { todayInIsrael } from '@shared/dates';
 import type { Category } from '@/api/categories';
 import type { Transaction } from '@/api/transactions';
@@ -45,6 +45,13 @@ export interface RailMosaicCategory {
   label: string;
   value: number;
   color: string;
+}
+
+export function merchantSearch(description: string): string {
+  const name = merchantName(description);
+  if (description.includes(name)) return name;
+  const prefix = description.split(/\d{5,}/u)[0]?.trim();
+  return prefix && prefix !== description.trim() ? merchantName(prefix) : name;
 }
 
 /** Same merchant equivalence as recurring payments: cleaned name, NFKC, lowercase. */
@@ -100,8 +107,9 @@ export function groupTransactionsByDay(
     }
     bucket.group.transactions.push(transaction);
     if (countsInTotals(transaction)) {
-      const prev = bucket.sums.get(transaction.chargedCurrency) ?? 0;
-      bucket.sums.set(transaction.chargedCurrency, prev + transaction.chargedAmount);
+      const currency = canonicalCurrency(transaction.chargedCurrency);
+      const prev = bucket.sums.get(currency) ?? 0;
+      bucket.sums.set(currency, prev + transaction.chargedAmount);
     }
   }
 
@@ -115,8 +123,10 @@ export function groupTransactionsByDay(
 export function sumSelectedByCurrency(transactions: readonly Transaction[]): CurrencySum[] {
   const totals = new Map<string, number>();
   for (const transaction of transactions) {
-    const prev = totals.get(transaction.chargedCurrency) ?? 0;
-    totals.set(transaction.chargedCurrency, prev + transaction.chargedAmount);
+    if (!countsInTotals(transaction)) continue;
+    const currency = canonicalCurrency(transaction.chargedCurrency);
+    const prev = totals.get(currency) ?? 0;
+    totals.set(currency, prev + transaction.chargedAmount);
   }
   return sortCurrencySums(totals.entries());
 }
@@ -147,25 +157,26 @@ export function summarizeMerchantHistory(
   const targetKey = activityMerchantKey(target.description);
   const { months } = merchantHistoryRange(target.reportingDate);
   const currentMonth = months.at(-1)!;
-  const isIncomeMerchant = target.chargedAmount > 0;
+  const currency = canonicalCurrency(target.chargedCurrency);
   const monthIndex = new Map(months.map((m, i) => [m, i]));
   const sums = months.map(() => 0);
   const counts = months.map(() => 0);
 
   for (const tx of transactions) {
     if (!countsInTotals(tx)) continue;
-    if (tx.chargedCurrency !== target.chargedCurrency) continue;
+    if (canonicalCurrency(tx.chargedCurrency) !== currency) continue;
     if (activityMerchantKey(tx.description) !== targetKey) continue;
     const idx = monthIndex.get(tx.reportingDate.slice(0, 7));
     if (idx === undefined) continue;
-    sums[idx]! += isIncomeMerchant ? tx.chargedAmount : -tx.chargedAmount;
+    sums[idx] = (sums[idx] ?? 0) + tx.chargedAmount;
     counts[idx]! += 1;
   }
 
+  const direction = sums.reduce((sum, amount) => sum + amount, 0) > 0 ? 1 : -1;
   let maxAmount = 0;
   let totalCount = 0;
   const points: MerchantMonthPoint[] = months.map((month, idx) => {
-    const amount = Math.max(0, round2(sums[idx]!));
+    const amount = Math.max(0, round2((sums[idx] ?? 0) * direction));
     const count = counts[idx]!;
     if (amount > maxAmount) maxAmount = amount;
     totalCount += count;
@@ -176,7 +187,7 @@ export function summarizeMerchantHistory(
     months: points,
     maxAmount,
     totalCount,
-    currency: target.chargedCurrency,
+    currency,
   };
 }
 

@@ -220,3 +220,31 @@ async function include(app: App, name: string, included: boolean) {
   await app.categories.save();
   await expect.poll(() => row(app, name)).toMatchObject({ included });
 }
+
+test('rejects an invalid category identifier before saving', async ({ app }, info) => {
+  test.skip(info.project.name !== 'react');
+  await app.categories.open();
+  await app.categories.startNew();
+  await app.categories.fill({ ...hobbies, identifier: 'bad/id' });
+  expect(await app.categories.canSave()).toBe(false);
+});
+
+test('staying keeps a category draft and leaving discards it', async ({ app, page, network }) => {
+  await app.categories.open();
+  await app.categories.startNew();
+  await app.categories.fill({ name: hobbies.name });
+  const dialog = page.getByRole('alertdialog');
+  await app.shell.goTo('home');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const name = page.getByLabel('Display name', { exact: true });
+  await expect(name).toHaveValue(hobbies.name);
+  // Back works even while the next page is still loading.
+  const slow = await network.holdResponse('GET', /\/api\/net-worth/);
+  await app.shell.goTo('net-worth');
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await slow.arrived;
+  await page.goBack();
+  await slow.release();
+  await expect(page.getByRole('button', { name: 'New category', exact: true })).toBeVisible();
+  await expect(dialog).toBeHidden();
+});

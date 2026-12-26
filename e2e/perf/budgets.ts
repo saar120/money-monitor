@@ -1,5 +1,3 @@
-import type { UiName } from '../drivers/index.ts';
-
 export type Unit = 'kB' | 'ms';
 
 export interface Budget {
@@ -9,7 +7,7 @@ export interface Budget {
 }
 
 /**
- * Speed ceilings for both UIs. Never raise a budget to hide a regression;
+ * Speed ceilings. Never raise a budget to hide a regression;
  * investigate the cause and report it.
  */
 export const BUDGETS = {
@@ -74,7 +72,6 @@ export interface MeasureResult {
 }
 
 export interface PerfReport {
-  ui: UiName;
   recordedAt: string;
   loadAvg: [number, number, number];
   passed: boolean;

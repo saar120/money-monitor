@@ -573,8 +573,8 @@ export function seedDemoData(
       },
       {
         assetId: brokerage.id,
-        name: 'אג"ח ממשלתי 0526',
-        type: 'bond',
+        name: 'קרן סל אג"ח ממשלתי',
+        type: 'etf',
         currency: 'ILS',
         quantity: 50000,
         costBasis: 48500,
@@ -584,7 +584,7 @@ export function seedDemoData(
       {
         assetId: brokerage.id,
         name: 'קרן כספית',
-        type: 'fund',
+        type: 'fund_units',
         currency: 'ILS',
         quantity: 30000,
         costBasis: 30000,
@@ -624,14 +624,12 @@ export function seedDemoData(
     for (let monthBack = 0; monthBack < 6; monthBack++) {
       const snapDate = new Date(now.getFullYear(), now.getMonth() - monthBack, 1);
       const dateStr = formatDate(snapDate);
-      const brokerageGrowth = 1 + (5 - monthBack) * 0.015;
-      const realEstateGrowth = 1 + (5 - monthBack) * 0.005;
 
       db.insert(schema.assetSnapshots)
         .values({
           assetId: brokerage.id,
           date: dateStr,
-          totalValueIls: Math.round(140000 * brokerageGrowth),
+          totalValueIls: Math.round(308000 * (1 - monthBack * 0.015)),
         })
         .run();
 
@@ -639,7 +637,7 @@ export function seedDemoData(
         .values({
           assetId: realEstate.id,
           date: dateStr,
-          totalValueIls: Math.round(1100000 * realEstateGrowth),
+          totalValueIls: Math.round(1147000 * (1 - monthBack * 0.004)),
         })
         .run();
     }
@@ -660,12 +658,12 @@ export function seedDemoData(
 
     // ─── Account Balance History ───
 
-    for (let weekBack = 0; weekBack < 26; weekBack++) {
+    for (let weekBack = 1; weekBack < 26; weekBack++) {
       const date = daysAgo(weekBack * 7);
       const dateStr = formatDate(date);
 
-      const hapoalimBalance = 20000 + seededRandom(weekBack) * 10000;
-      const leumiBalance = 80000 + weekBack * 200;
+      const hapoalimBalance = 24350.8 - weekBack * 90 + (seededRandom(weekBack) - 0.5) * 3000;
+      const leumiBalance = 85200 - weekBack * 200;
 
       db.insert(schema.accountBalanceHistory)
         .values({

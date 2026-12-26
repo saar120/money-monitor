@@ -13,7 +13,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       .filter({ has: page.locator('[data-row-open] bdi', { hasText: description }) });
   const filterButton = page.getByRole('button', { name: /^Filter/ });
   const popover = page.getByRole('dialog', { name: 'Filter' });
-  const inspector = page.getByRole('complementary', { name: 'Details' });
+  const inspector = page.locator('[data-transaction-details]');
   const ledgerFooter = main.locator('footer span').first();
   const emptyState = main.locator('p:not(aside p)');
   const ledgerAlerts = page.locator('main [role="alert"]:not(aside [role="alert"])');
@@ -93,7 +93,7 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
         const pick = (label: string, value: string | undefined) =>
           value === undefined
             ? undefined
-            : choose(page, popover.getByRole('combobox', { name: label }), value);
+            : choose(page, popover.getByRole('combobox', { name: label, exact: true }), value);
         await pick('Category', filters.category);
         await pick('Account', filters.account);
         await pick('Owner', filters.owner);

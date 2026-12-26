@@ -17,7 +17,8 @@ export interface HomeAttention {
   /** How many accounts have not been synced for too long. */
   staleAccounts: number;
   /** What was added since Home was last opened. */
-  sinceLastVisit: { transactions: number; spent: number } | null;
+  /** `spent` is `null` where Home shows only the count. */
+  sinceLastVisit: { transactions: number; spent: number | null } | null;
   /** Home could not check everything, so an empty list does not mean all is well. */
   incomplete: boolean;
 }
@@ -41,9 +42,11 @@ export interface HomeDriver {
   /** Spending so far on the day of the month, as read from the month's chart. */
   spendingByDay(day: number): Promise<number>;
 
-  /** Monthly budgets together, or `null` when hidden or unavailable. */
-  budgetPace(): Promise<{ percent: number; planned: number; remaining: number } | null>;
   openBudgets(): Promise<void>;
+  /** What the monthly budgets still allow, or `null` when Home does not show it. */
+  leftInBudgets(): Promise<number | null>;
+  /** What the month still expects to be charged, or `null` when unknown. */
+  stillComing(): Promise<number | null>;
 
   openFigure(figure: keyof HomeFigures): Promise<void>;
   openCategory(category: string): Promise<void>;

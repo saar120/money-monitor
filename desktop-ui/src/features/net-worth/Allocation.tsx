@@ -45,7 +45,7 @@ export function Allocation({
       </span>
     ) : null;
   return (
-    <div className="mt-9">
+    <div id="chart-networth-allocation" className="mt-9">
       {groups.length > 0 && (
         <ul aria-label={t.split} className="flex h-24 gap-1.5">
           {groups.map(({ type, value }) => {

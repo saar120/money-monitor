@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { Button } from './Button';
@@ -16,7 +16,7 @@ interface ConfirmDialogProps {
   /** Names the thing being acted on (for example "Delete Isracard •••• 4580?"). */
   title: string;
   /** Explains what is lost or cannot be undone. */
-  consequence: string;
+  consequence: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   /** `critical` uses the solid critical button reserved for destructive confirmations. */

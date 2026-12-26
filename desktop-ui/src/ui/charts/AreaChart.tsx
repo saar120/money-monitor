@@ -35,6 +35,7 @@ export interface AreaChartProps {
   stretch?: readonly [number, number] | null;
   onStretch?: (range: readonly [number, number] | null) => void;
   onScrub?: (index: number | null) => void;
+  showAxisLabels?: boolean;
   formatValue?: (value: number, point: AreaPoint) => string;
   className?: string;
 }
@@ -164,6 +165,7 @@ export function AreaChart(props: AreaChartProps) {
             axisLine: { show: false },
             axisTick: { show: false },
             axisLabel: {
+              show: props.showAxisLabels ?? true,
               color: theme.faint,
               fontFamily: theme.fontText,
               fontSize: 11,

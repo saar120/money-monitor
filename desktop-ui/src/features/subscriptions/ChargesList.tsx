@@ -13,6 +13,7 @@ import { Name } from '@/ui/Name';
 import { paymentKey } from './model';
 import { PaymentMark } from './PaymentMark';
 import { subscriptionsTexts } from './texts';
+import type { SubscriptionMenu } from './use-subscription-menu';
 import { prefersReducedMotion } from '@/lib/motion';
 
 interface ChargesListProps {
@@ -23,6 +24,7 @@ interface ChargesListProps {
   onClearDay: () => void;
   onOpen: (payment: RecurringPayment) => void;
   instant: boolean;
+  menu: SubscriptionMenu;
 }
 
 export function ChargesList({
@@ -32,6 +34,7 @@ export function ChargesList({
   selectedDay,
   onClearDay,
   onOpen,
+  menu,
   instant,
 }: ChargesListProps) {
   const format = useFormat();
@@ -89,6 +92,7 @@ export function ChargesList({
               <li
                 key={key}
                 data-charge-row=""
+                onContextMenu={menu(entry.payment, onOpen, entry.amount)}
                 data-charge-date={entry.date}
                 data-charge-status={entry.status}
               >

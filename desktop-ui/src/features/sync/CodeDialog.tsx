@@ -141,6 +141,7 @@ function OtpDialog({
           dir="ltr"
           type="text"
           inputMode="numeric"
+          data-code-account={accountName}
           autoComplete="one-time-code"
           maxLength={20}
           autoFocus

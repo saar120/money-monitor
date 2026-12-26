@@ -3,7 +3,7 @@ import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOW } from '../backend/world.ts';
-import { uis, type UiName } from '../drivers/index.ts';
+import { uiDir } from '../drivers/index.ts';
 import { startBackend } from '../support/backend.ts';
 import { measureBrowser } from './browser.ts';
 import { round1, type MeasureResult, type PerfReport } from './budgets.ts';
@@ -11,35 +11,33 @@ import { measureBundle } from './bundle.ts';
 import { measureDesktopStart } from './shell.ts';
 
 interface CliOptions {
-  ui: UiName;
   shell: boolean;
 }
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 async function main(): Promise<void> {
-  const { ui, shell } = parseArgs(process.argv.slice(2));
+  const { shell } = parseArgs(process.argv.slice(2));
   const loadBefore = loadavg().map(round1) as [number, number, number];
-  const measures: MeasureResult[] = [...measureBundle(uis[ui].dir)];
+  const measures: MeasureResult[] = [...measureBundle(uiDir)];
 
   const backend = await startBackend({
     world: 'large',
-    uiDir: uis[ui].dir,
+    uiDir,
     clockOffsetMs: Date.parse(NOW) - Date.now(),
   });
   try {
-    measures.push(...(await measureBrowser(ui, backend.origin)));
+    measures.push(...(await measureBrowser(backend.origin)));
   } finally {
     await backend.stop();
   }
 
   if (shell) {
-    measures.push(await measureDesktopStart(ui));
+    measures.push(await measureDesktopStart());
   }
 
   const loadAfter = loadavg().map(round1) as [number, number, number];
   const report: PerfReport = {
-    ui,
     recordedAt: new Date().toISOString(),
     loadAvg: loadAfter,
     passed: measures.every((measure) => measure.ok),
@@ -48,7 +46,7 @@ async function main(): Promise<void> {
 
   const outDir = join(repoRoot, '.e2e/perf');
   await mkdir(outDir, { recursive: true });
-  const outPath = join(outDir, `${ui}.json`);
+  const outPath = join(outDir, 'react.json');
   await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`);
 
   printReport(report, loadBefore, outPath);
@@ -56,14 +54,12 @@ async function main(): Promise<void> {
 }
 
 function parseArgs(argv: readonly string[]): CliOptions {
-  let ui: UiName = 'react';
   let shell = false;
   for (const arg of argv) {
-    if (arg === 'react' || arg === 'vue') ui = arg;
-    else if (arg === '--shell') shell = true;
-    else throw new Error(`Unknown argument "${arg}". Usage: npm run perf -- [react|vue] [--shell]`);
+    if (arg === '--shell') shell = true;
+    else throw new Error(`Unknown argument "${arg}". Usage: npm run perf -- [--shell]`);
   }
-  return { ui, shell };
+  return { shell };
 }
 
 function printReport(
@@ -115,7 +111,7 @@ function printReport(
   ].join('  ');
 
   console.log(
-    `\nSpeed (${report.ui}) | loadavg start: ${loadBefore.join(', ')} | end: ${report.loadAvg.join(', ')}\n`,
+    `\nSpeed | loadavg start: ${loadBefore.join(', ')} | end: ${report.loadAvg.join(', ')}\n`,
   );
   console.log(line(headers));
   console.log(divider);

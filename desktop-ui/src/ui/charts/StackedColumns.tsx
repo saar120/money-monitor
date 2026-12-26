@@ -88,6 +88,10 @@ export function StackedColumns(props: StackedColumnsProps) {
     series.reduce((sum, s) => sum + (s.values[colIdx] ?? 0), 0),
   );
 
+  // The gap is cut out of a part itself. The thinnest parts would vanish, so theirs keeps their colour.
+  const perPixel = Math.max(...totals, 0) / Math.max(1, height - GRID_TOP - GRID_BOTTOM);
+  const isThin = (value: number) => value <= perPixel * SEGMENT_GAP * 4;
+
   const option: EChartsCoreOption | null =
     colCount > 0 && series.length > 0
       ? {
@@ -164,7 +168,7 @@ export function StackedColumns(props: StackedColumnsProps) {
                   value,
                   itemStyle: {
                     color: withAlpha(solid, opacity),
-                    borderColor: value > 0 ? surfaceColor : 'transparent',
+                    borderColor: isThin(value) ? withAlpha(solid, opacity) : surfaceColor,
                     borderWidth: value > 0 ? SEGMENT_GAP : 0,
                     borderRadius,
                   },

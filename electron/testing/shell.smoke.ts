@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { supportsWindowsMica } from '../window-chrome.js';
+import { colors } from '../../dist/shared/design/tokens.js';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -43,8 +45,8 @@ test.afterEach(async () => {
 
 test('opens the UI on isolated data, keeps secrets encrypted and quits cleanly', async () => {
   const { page, quit } = await open();
-  await expect(page).toHaveTitle('Money Monitor');
-  await expect(page.locator('#app')).not.toBeEmpty();
+  await expect(page).toHaveTitle(/Money Monitor$/);
+  await expect(page.locator('#root')).not.toBeEmpty();
 
   const bridge = await page.evaluate(() => ({
     dataPath: window.electronAPI.getDataPath(),
@@ -107,7 +109,8 @@ test('gives the page its theme, accent and language before the first script and 
     const background = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].getBackgroundColor(),
     );
-    expect(background.toLowerCase()).toContain('171e2c');
+    const expected = supportsWindowsMica(process.platform) ? '#00000000' : colors.dark.frame;
+    expect(background.toLowerCase()).toBe(expected);
   }
 });
 
@@ -137,6 +140,16 @@ test('reopens maximised', async () => {
   const isMaximized = () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized());
   await expect.poll(isMaximized).toBe(true);
+});
+
+test('packs only the built app', async () => {
+  test.skip(!process.env.MM_SHELL_EXECUTABLE, 'Needs a packaged app');
+  const { app } = await open();
+  const packed = await app.evaluate(({ app: electron }) =>
+    process.getBuiltinModule('node:fs').readdirSync(electron.getAppPath()),
+  );
+  // A platform `files` list with only exclusions makes electron-builder pack the whole folder, `data/` included.
+  expect(packed.sort()).toEqual(['desktop-ui', 'dist', 'electron', 'node_modules', 'package.json']);
 });
 
 test('blocks remote content', async () => {
@@ -199,8 +212,7 @@ test('hands a second launch over to the running window', async () => {
 });
 
 test('drives the page from the menu and follows its theme and language', async () => {
-  test.skip(!!process.env.MM_SHELL_EXECUTABLE, 'packaged builds cannot select the React UI yet');
-  const { app, page } = await open({ ui: 'react' });
+  const { app, page } = await open();
   await page.evaluate(() => {
     window.seen = [];
     window.electronAPI.onCommand((command: AppCommand) => window.seen.push(command));

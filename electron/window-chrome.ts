@@ -2,9 +2,6 @@ import type { BrowserWindowConstructorOptions, TitleBarOverlayOptions } from 'el
 import { release as osRelease } from 'node:os';
 import { colors } from '../dist/shared/design/tokens.js';
 
-/** Legacy Vue canvas values (kept until `dashboard/` is removed). */
-const VUE_CANVAS = { light: '#f4f6fa', dark: '#171e2c' };
-
 /** Height of the Windows 11 / Linux top strip that holds app title, search, and caption controls. */
 const TITLE_BAR_HEIGHT = 44;
 
@@ -25,13 +22,12 @@ export function supportsWindowsMica(
 export function windowBackground(
   platform: NodeJS.Platform,
   dark: boolean,
-  options: { react?: boolean; mica?: boolean } = {},
+  options: { mica?: boolean } = {},
 ): string {
   // macOS vibrancy and Windows 11 Mica draw behind a transparent window.
   if (platform === 'darwin') return '#00000000';
-  if (options.react && options.mica) return '#00000000';
-  if (options.react) return dark ? colors.dark.frame : colors.light.frame;
-  return dark ? VUE_CANVAS.dark : VUE_CANVAS.light;
+  if (options.mica) return '#00000000';
+  return dark ? colors.dark.frame : colors.light.frame;
 }
 
 /** Transparent, so the 44px strip shows through behind the native caption buttons. */
@@ -46,19 +42,18 @@ export function titleBarOverlay(dark: boolean): TitleBarOverlayOptions {
 export function windowChrome(options: {
   platform: NodeJS.Platform;
   dark: boolean;
-  customTitleBar: boolean;
   windowsRelease?: string;
 }): BrowserWindowConstructorOptions {
-  const { platform, dark, customTitleBar, windowsRelease } = options;
-  const mica = customTitleBar && supportsWindowsMica(platform, windowsRelease);
-  const backgroundColor = windowBackground(platform, dark, { react: customTitleBar, mica });
+  const { platform, dark, windowsRelease } = options;
+  const mica = supportsWindowsMica(platform, windowsRelease);
+  const backgroundColor = windowBackground(platform, dark, { mica });
 
   if (platform === 'darwin') {
     return {
       backgroundColor,
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x: 20, y: 19 },
-      vibrancy: customTitleBar ? 'sidebar' : 'under-window',
+      vibrancy: 'sidebar',
       visualEffectState: 'followWindow',
       acceptFirstMouse: true, // respond to the first click on an unfocused window
     };
@@ -69,8 +64,7 @@ export function windowChrome(options: {
     backgroundColor,
     autoHideMenuBar: true,
     ...(mica ? { backgroundMaterial: 'mica' as const } : {}),
-    ...(customTitleBar
-      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarOverlay(dark) }
-      : {}),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlay(dark),
   };
 }

@@ -132,6 +132,15 @@ describe('transactions service', () => {
       expect(result.transactions[0].category).toBe('food');
     });
 
+    it('returns both shekel spellings as one currency in rows and totals', () => {
+      const account = insertAccount(testDb.db);
+      for (const chargedCurrency of ['ILS', '₪'])
+        insertTransaction(testDb.db, account.id, { chargedCurrency, chargedAmount: -10 });
+      const result = listTransactions({});
+      expect(result.transactions.map((row) => row.chargedCurrency)).toEqual(['ILS', 'ILS']);
+      expect(result.totals).toEqual([{ currency: 'ILS', expense: 20, income: 0 }]);
+    });
+
     it('filters by status', () => {
       const account = insertAccount(testDb.db);
       insertTransaction(testDb.db, account.id, { status: 'completed' });

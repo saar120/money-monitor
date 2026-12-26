@@ -35,6 +35,7 @@ import { SubscriptionsSkeleton } from './SubscriptionsSkeleton';
 import { SuggestionsSection } from './SuggestionsSection';
 import { subscriptionsTexts } from './texts';
 import { useSubscriptionDecision } from './useSubscriptionDecision';
+import { useSubscriptionMenu } from './use-subscription-menu';
 
 const route = getRouteApi('/recurring-payments');
 
@@ -65,6 +66,7 @@ function SubscriptionsContent() {
 
   const { data } = useSuspenseQuery(recurringQueries.list());
   const decision = useSubscriptionDecision();
+  const menu = useSubscriptionMenu(decision.isSaving, decision.decide);
 
   const currentMonth: Month = data.asOfDate ? data.asOfDate.slice(0, 7) : thisMonth();
   const [viewedMonth, setViewedMonth] = useState<Month>(() => search.month ?? currentMonth);
@@ -320,6 +322,7 @@ function SubscriptionsContent() {
                       onClearDay={() => handleSelectDay(null)}
                       onOpen={handleOpenFromCalendar}
                       instant={turnInstant}
+                      menu={menu}
                     />
                   </div>
                 )}
@@ -356,6 +359,7 @@ function SubscriptionsContent() {
           busy={decision.isSaving}
           onOpen={handleOpenFromList}
           onDecide={decision.decide}
+          menu={menu}
         />
 
         <ExcludedSection
@@ -363,6 +367,7 @@ function SubscriptionsContent() {
           busy={decision.isSaving}
           onOpen={handleOpenFromList}
           onDecide={decision.decide}
+          menu={menu}
         />
       </div>
 

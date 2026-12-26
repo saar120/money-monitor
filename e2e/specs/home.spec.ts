@@ -47,7 +47,6 @@ test.describe('the month at a glance', () => {
 
   test('every figure leads to what is behind it', async ({ app, backend }) => {
     const behind = await reported(backend, lastMonth);
-    const { total: netWorth } = await backend.get<{ total: number }>('/net-worth');
 
     await app.home.open({ month: LAST_MONTH });
     await expect
@@ -56,7 +55,8 @@ test.describe('the month at a glance', () => {
         spending: behind.spending,
         income: behind.income,
         cashFlow: expect.closeTo(behind.income - behind.spending, 2),
-        netWorth: expect.closeTo(netWorth, 2),
+        // The React Home leaves net worth to its own page.
+        netWorth: null,
       });
 
     const received = await reported(backend, { ...lastMonth, minAmount: '0.01' });
@@ -68,10 +68,6 @@ test.describe('the month at a glance', () => {
     await app.home.openFigure('cashFlow');
     await expect.poll(() => app.shell.location().pathname).toBe('/cash-flow');
     expect(app.shell.location().searchParams.get('month')).toBe(LAST_MONTH);
-
-    await app.home.open({ month: LAST_MONTH });
-    await app.home.openFigure('netWorth');
-    await expect.poll(() => app.shell.currentDestination()).toBe('net-worth');
   });
 
   test('another month changes the numbers', async ({ app, backend }) => {
@@ -125,31 +121,14 @@ test.describe('the month at a glance', () => {
     });
   });
 
-  test('monthly budget pace agrees with the Budgets page', async ({ app, backend }) => {
-    // A yearly budget must stay out of Home's monthly pace totals.
-    await backend.send('POST', '/budgets', {
-      name: 'Annual travel',
-      amount: 12_000,
-      period: 'yearly',
-      categoryNames: ['travel'],
-      alertThreshold: 80,
-      alertEnabled: true,
-    });
-
+  test('left in budgets agrees with the Budgets page', async ({ app }) => {
     await app.home.open();
-    await expect.poll(() => app.home.budgetPace()).not.toBeNull();
-    const pace = (await app.home.budgetPace())!;
+    const left = await app.home.leftInBudgets();
 
     await app.home.openBudgets();
     await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
-    expect(app.shell.location().searchParams.get('month')).toBe(THIS_MONTH);
-    await expect.poll(() => app.shell.busy()).toBe(false);
     await expect.poll(async () => (await app.budgets.rows()).length).toBeGreaterThan(0);
-
-    const totals = await app.budgets.totals();
-    expect(pace.planned).toBeCloseTo(totals.limit, 2);
-    expect(pace.remaining).toBeCloseTo(totals.left, 2);
-    expect(pace.percent).toBe(Math.round((totals.spent / totals.limit) * 100));
+    expect(left).toBeCloseTo((await app.budgets.totals()).left, 2);
   });
 
   test("one person's money and everyone else's add up", async ({ app }) => {
@@ -174,8 +153,9 @@ test.describe('the month at a glance', () => {
   });
 
   test('reads how much was spent by any day of the month', async ({ app, backend }) => {
-    const byThe11th = await reported(backend, { ...soFar, endDate: market.date });
-    await app.home.open();
+    // While budgets run, the React line shows what is left of them, so it is read a month back.
+    const byThe11th = await reported(backend, { ...lastMonth, endDate: `${LAST_MONTH}-11` });
+    await app.home.open({ month: LAST_MONTH });
     expect(await app.home.spendingByDay(11)).toBeCloseTo(byThe11th.spending, 2);
   });
 
@@ -197,7 +177,7 @@ test.describe('the month at a glance', () => {
       spending: null,
       income: null,
       cashFlow: null,
-      netWorth: expect.any(Number),
+      netWorth: null,
     });
     expect(await app.home.recentTransactions()).not.toEqual([]);
 
@@ -205,6 +185,17 @@ test.describe('the month at a glance', () => {
     await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
     expect(await app.home.failedToLoad()).toBe(false);
   });
+});
+
+test('does not pass off unknown coming charges as none', async ({ app, network }) => {
+  await network.failNextRequest('GET', /\/api\/recurring-payments$/, 500);
+  await app.home.open();
+
+  expect(await app.home.failedToLoad()).toBe(true);
+  expect(await app.home.stillComing()).toBeNull();
+
+  await app.home.retryLoading();
+  await expect.poll(() => app.home.stillComing()).toBeGreaterThan(0);
 });
 
 test.describe('what needs attention', () => {
@@ -253,6 +244,16 @@ test.describe('what needs attention', () => {
     await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
   });
 
+  test('reports a failed review list even when the count loads', async ({ app, network, page }) => {
+    await network.failNextRequest('GET', /\/api\/transactions$/, 500);
+    await page.route(
+      (url) => url.pathname === '/api/transactions' && !url.searchParams.has('needsReview'),
+      (route) => route.continue(),
+    );
+    await app.home.open();
+    await expect(page.getByText('Could not check reviews')).toBeVisible();
+  });
+
   test('does not say all is well when it could not check', async ({ app, network }) => {
     // The navigation asks for the same count, so both requests fail.
     for (let request = 0; request < 2; request++)
@@ -277,9 +278,14 @@ test.describe('what needs attention', () => {
     await app.home.open();
     await expect
       .poll(async () => (await app.home.attention()).sinceLastVisit)
-      .toEqual({ transactions: added.transactions, spent: expect.closeTo(added.spent, 2) });
+      .toEqual({
+        transactions: added.transactions,
+        spent: null,
+      });
     await app.home.resolve('sinceLastVisit');
     await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+    // What was added can carry any date, so the link must not narrow them to the month.
+    expect(app.shell.location().searchParams.get('startDate')).toBeNull();
   });
 });
 
@@ -308,7 +314,8 @@ test.describe(() => {
     await expect.poll(() => app.home.asksForFirstAccount()).toBe(true);
 
     await app.home.addFirstAccount();
-    await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
+    // By address: the add dialog that opens there covers the navigation.
+    await expect.poll(() => app.shell.location().pathname).toBe('/accounts');
   });
 });
 

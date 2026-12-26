@@ -1,4 +1,4 @@
-import { todayInIsrael } from '@shared/dates';
+import { useToday } from '@/lib/use-today';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
@@ -29,10 +29,10 @@ import {
 import {
   computeBudgetSign,
   computeSubscriptionSign,
-  shortWeekday,
+  subscriptionDateLabel,
   type BudgetRingTone,
 } from './live-signs';
-import { usePins } from './pins';
+import { usePins } from '@/domain/pins';
 import type { ShellMarkProps } from './ShellMarks';
 import { PinnedSection, ShellMark, sidebarQueries } from './sidebar-data';
 import { shellTexts } from './texts';
@@ -68,12 +68,12 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const isRail = useIsRail();
 
-  const today = todayInIsrael();
-  const reviewQuery = useQuery(sidebarQueries.review());
-  const budgetsQuery = useQuery(sidebarQueries.budgets());
-  const recurringQuery = useQuery(sidebarQueries.subscriptions());
-  const categoriesQuery = useQuery(sidebarQueries.categories());
-  const settings = useQuery(settingsQuery);
+  const today = useToday();
+  const reviewQuery = useQuery({ ...sidebarQueries.review(), retryOnMount: false });
+  const budgetsQuery = useQuery({ ...sidebarQueries.budgets(), retryOnMount: false });
+  const recurringQuery = useQuery({ ...sidebarQueries.subscriptions(), retryOnMount: false });
+  const categoriesQuery = useQuery({ ...sidebarQueries.categories(), retryOnMount: false });
+  const settings = useQuery({ ...settingsQuery, retryOnMount: false });
 
   const { pins, remove: removePin, move: movePin } = usePins();
 
@@ -187,7 +187,7 @@ export function Sidebar({ onOpenSearch, consumeInstantNav, onPointerNav, syncDoc
         );
       }
     } else if (item.id === 'subscriptions' && subscriptionSign) {
-      const weekday = shortWeekday(subscriptionSign.date, language);
+      const weekday = subscriptionDateLabel(subscriptionSign.date, language, today);
       ariaLabel = text.subscriptionsAria(label, subscriptionSign.name, weekday);
       sign = (
         <span

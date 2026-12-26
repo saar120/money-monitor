@@ -9,6 +9,23 @@ const [flight] = bank.newTransactions;
 test.describe('syncing everything', () => {
   test.beforeEach(async ({ backend }) => switchOffDemoAccounts(backend));
 
+  test('refreshes Home while the second account still needs a code', async ({ app, backend }) => {
+    await connectAccount(backend, 'leumi', CHECKING);
+    await connectAccount(backend, 'oneZero', ONE);
+    await app.home.open();
+    const before = (await app.home.figures()).spending;
+    if (before === null) throw new Error('Missing spending');
+    await backend.send('POST', '/scrape/all');
+    await expect.poll(() => app.sync.codeRequest()).toBe(ONE);
+    const purchases = bank.newTransactions.reduce((sum, { amount }) => sum - amount, 0);
+    await expect
+      .poll(async () => (await app.home.figures()).spending)
+      .toBeCloseTo(before + purchases, 2);
+    expect(await app.sync.codeRequest()).toBe(ONE);
+    await app.sync.enterCode(bank.otp);
+    await expect.poll(() => app.sync.state()).toBe('completed');
+  });
+
   test('follows every account to the end and keeps the result', async ({ app, backend }) => {
     await connectAccount(backend, 'leumi', CHECKING);
     await connectAccount(backend, 'oneZero', ONE);

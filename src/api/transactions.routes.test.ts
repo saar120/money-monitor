@@ -101,6 +101,58 @@ describe('transactions routes', () => {
     expect(noMatches.json().totals).toEqual([]);
   });
 
+  it('returns distinct merchant matches beyond the first page', async () => {
+    const account = insertAccount(testDb.db);
+    for (const [date, description] of [
+      ['2024-01-01', 'Old Books'],
+      ['2026-01-01', 'New Books'],
+      ['2026-02-01', 'New Books'],
+      ['2023-01-01', 'Cafe'],
+    ]) {
+      insertTransaction(testDb.db, account.id, { date, description });
+    }
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/transactions?search=books&limit=1&includeMerchants=true',
+      headers: authHeaders(),
+    });
+    expect(response.json()).toMatchObject({
+      transactions: [{ description: 'New Books' }],
+      merchants: ['New Books', 'Old Books'],
+    });
+  });
+
+  it('allows review to retain an inactive owner but refuses a new assignment', async () => {
+    const account = insertAccount(testDb.db);
+    const member = insertMember(testDb.db, { isActive: false });
+    for (const retain of [true, false]) {
+      const tx = insertTransaction(testDb.db, account.id, {
+        needsReview: true,
+        expenseOwnerType: retain ? 'member' : 'shared',
+        expenseOwnerMemberId: retain ? member.id : null,
+      });
+      const response = await server.inject({
+        method: 'PATCH',
+        url: `/api/transactions/${tx.id}/review`,
+        headers: authHeaders(),
+        payload: {
+          commandId: randomUUID(),
+          expectedVersion: tx.resourceVersion,
+          expected: reviewState(tx),
+          category: 'food',
+          ownerType: 'member',
+          ownerMemberId: member.id,
+        },
+      });
+      expect(response.statusCode).toBe(retain ? 200 : 400);
+      if (retain)
+        expect(response.json().transaction).toMatchObject({
+          expenseOwnerMemberId: member.id,
+          needsReview: false,
+        });
+    }
+  });
+
   it('commits and undoes a complete review without changing bank data', async () => {
     const account = insertAccount(testDb.db);
     const tx = insertTransaction(testDb.db, account.id, {

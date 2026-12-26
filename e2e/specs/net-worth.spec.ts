@@ -175,6 +175,17 @@ test.describe('investments', () => {
     await app.netWorth.openAsset(PORTFOLIO);
   }
 
+  test('asks before leaving a changed holding price', async ({ app, backend, page }) => {
+    await openPortfolio(app, backend);
+    await page.getByRole('button', { name: 'Update values', exact: true }).click();
+    const price = page.getByLabel(`Price per unit: ${FUND}`, { exact: true });
+    await price.fill('120');
+    await app.shell.goTo('home');
+    await expect(page.getByText('Discard unsaved changes?', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(price).toHaveValue('120');
+  });
+
   test('new prices and quantities are worth the right amount in shekels', async ({
     app,
     backend,
@@ -483,17 +494,18 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-test('a selected stretch explains the change to the agora', async ({ ui, app, page }) => {
-  test.skip(ui !== 'react', 'Stretch selection is available on the new desktop chart.');
+test('a selected stretch explains the change to the agora', async ({ app, page }) => {
   const { selectStretch } = await import('../drivers/react/net-worth.ts');
   await app.netWorth.open();
   const read = await selectStretch(page);
+  const cents = (value: number) => Math.round(value * 100);
   await expect
     .poll(async () => {
-      const { change, rows } = await read();
-      return rows.length && change !== 0
-        ? Math.round(change * 100) - sum(rows.map((value) => Math.round(value * 100)))
-        : null;
+      const { change, rows, start, end, added } = await read();
+      return [
+        cents(change) - sum(rows.map(cents)),
+        cents(end) - cents(start) - cents(change) - sum(added.map(cents)),
+      ];
     })
-    .toBe(0);
+    .toEqual([0, 0]);
 });

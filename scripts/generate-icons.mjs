@@ -11,7 +11,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(new URL(import.meta.url)));
 const ROOT = join(__dirname, '..');
 const ICONS_DIR = join(ROOT, 'electron/icons');
-const PUBLIC_DIR = join(ROOT, 'dashboard/public');
+const PUBLIC_DIR = join(ROOT, 'desktop-ui/public');
 const MOBILE_ASSETS_DIR = join(ROOT, 'mobile/assets');
 
 function appIconSvg({ dark, mac }) {

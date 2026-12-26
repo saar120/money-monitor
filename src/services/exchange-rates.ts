@@ -52,7 +52,12 @@ async function fetchBtcRate(): Promise<number> {
 
 export async function getExchangeRates(): Promise<ExchangeRateResult> {
   // Return cached if fresh
-  if (cachedRates && lastFetched && Date.now() - lastFetched.getTime() < CACHE_TTL_MS) {
+  if (
+    lastFailedAt === null &&
+    cachedRates &&
+    lastFetched &&
+    Date.now() - lastFetched.getTime() < CACHE_TTL_MS
+  ) {
     return {
       rates: { ...cachedRates },
       stale: false,
@@ -75,40 +80,24 @@ export async function getExchangeRates(): Promise<ExchangeRateResult> {
 
   inflightFetch = (async () => {
     try {
-      const [fiatRates, btcIls] = await Promise.all([fetchFiatRates(), fetchBtcRate()]);
-
-      const rates: Record<string, number> = {
-        ILS: 1,
-        ...fiatRates,
-        BTC: btcIls,
-      };
-
-      cachedRates = rates;
-      lastFailedAt = null;
-      lastFetched = new Date();
-
-      return {
-        rates: { ...rates },
-        stale: false,
-        fetchedAt: lastFetched.toISOString(),
-      };
-    } catch (err) {
-      lastFailedAt = Date.now();
-      if (cachedRates && lastFetched) {
-        console.error('Exchange rate fetch failed, returning stale cache:', err);
-        return {
-          rates: { ...cachedRates },
-          stale: true,
-          fetchedAt: lastFetched.toISOString(),
+      const [fiat, bitcoin] = await Promise.allSettled([fetchFiatRates(), fetchBtcRate()]);
+      const stale = fiat.status === 'rejected' || bitcoin.status === 'rejected';
+      lastFailedAt = stale ? Date.now() : null;
+      if (fiat.status === 'rejected') console.error('Fiat rates unavailable:', fiat.reason);
+      if (bitcoin.status === 'rejected') console.error('Bitcoin rate unavailable:', bitcoin.reason);
+      if (fiat.status === 'fulfilled' || bitcoin.status === 'fulfilled') {
+        const rates: Record<string, number> = {
+          ILS: 1,
+          ...(fiat.status === 'fulfilled' ? fiat.value : cachedRates),
         };
+        const btc = bitcoin.status === 'fulfilled' ? bitcoin.value : cachedRates?.BTC;
+        if (btc !== undefined) rates.BTC = btc;
+        cachedRates = rates;
+        lastFetched = new Date();
       }
-      console.error('Exchange rate fetch failed with no cache — using fallback (ILS only):', err);
-      return {
-        rates: { ILS: 1 },
-        stale: true,
-        fetchedAt: '',
-        status: 'unavailable',
-      };
+      if (!cachedRates || !lastFetched)
+        return { rates: { ILS: 1 }, stale: true, fetchedAt: '', status: 'unavailable' as const };
+      return { rates: { ...cachedRates }, stale, fetchedAt: lastFetched.toISOString() };
     } finally {
       inflightFetch = null;
     }

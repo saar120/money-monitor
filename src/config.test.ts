@@ -97,12 +97,13 @@ describe('Electron config environment loading', () => {
 });
 
 describe('boolean config flags', () => {
-  it('parses saved false and true strings for SCRAPE_SHOW_BROWSER and AUTO_UPDATE_ENABLED', () => {
+  it('parses saved false and true strings for SCRAPE_SHOW_BROWSER, AUTO_UPDATE_ENABLED and ISRACARD_SECTORS', () => {
     const directory = mkdtempSync(join(tmpdir(), 'money-bool-flags-'));
     const {
       CREDENTIALS_MASTER_KEY: _masterKey,
       SCRAPE_SHOW_BROWSER: _showBrowser,
       AUTO_UPDATE_ENABLED: _autoUpdate,
+      ISRACARD_SECTORS: _sectors,
       ...baseEnv
     } = process.env;
     const run = (source = '') =>
@@ -112,7 +113,7 @@ describe('boolean config flags', () => {
           '--import',
           'tsx',
           '-e',
-          `import('./src/safe-storage.ts').then(s => { s.registerSafeStorage({ encrypt: v => Buffer.from(v), decrypt: v => v.toString() }); return import('./src/config.ts'); }).then(m => { ${source}; console.log(JSON.stringify({ showBrowser: m.config.SCRAPE_SHOW_BROWSER, autoUpdate: m.config.AUTO_UPDATE_ENABLED })); })`,
+          `import('./src/safe-storage.ts').then(s => { s.registerSafeStorage({ encrypt: v => Buffer.from(v), decrypt: v => v.toString() }); return import('./src/config.ts'); }).then(m => { ${source}; console.log(JSON.stringify({ showBrowser: m.config.SCRAPE_SHOW_BROWSER, autoUpdate: m.config.AUTO_UPDATE_ENABLED, sectors: m.config.ISRACARD_SECTORS })); })`,
         ],
         {
           cwd: process.cwd(),
@@ -126,12 +127,13 @@ describe('boolean config flags', () => {
       );
     try {
       const savedFalse = run(
-        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'false', AUTO_UPDATE_ENABLED: 'false' })",
+        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'false', AUTO_UPDATE_ENABLED: 'false', ISRACARD_SECTORS: 'false' })",
       );
       expect(savedFalse.status, savedFalse.stderr).toBe(0);
       expect(JSON.parse(savedFalse.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
         showBrowser: false,
         autoUpdate: false,
+        sectors: false,
       });
 
       const reloadedFalse = run();
@@ -139,15 +141,17 @@ describe('boolean config flags', () => {
       expect(JSON.parse(reloadedFalse.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
         showBrowser: false,
         autoUpdate: false,
+        sectors: false,
       });
 
       const savedTrue = run(
-        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'true', AUTO_UPDATE_ENABLED: 'true' })",
+        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'true', AUTO_UPDATE_ENABLED: 'true', ISRACARD_SECTORS: 'true' })",
       );
       expect(savedTrue.status, savedTrue.stderr).toBe(0);
       expect(JSON.parse(savedTrue.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
         showBrowser: true,
         autoUpdate: true,
+        sectors: true,
       });
     } finally {
       rmSync(directory, { recursive: true, force: true });

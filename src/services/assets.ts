@@ -132,6 +132,33 @@ export function batchMovementAggregates(assetIds: number[]): Map<number, Movemen
   return map;
 }
 
+function missingRate(rows: HoldingRow[], rates: Record<string, number>) {
+  return rows.some(
+    (row) =>
+      row.currency !== 'ILS' &&
+      rates[row.currency] === undefined &&
+      !(row.type === 'crypto' && row.lastPrice != null),
+  );
+}
+
+export function assetValueWithFallback(
+  assetId: number,
+  rows: HoldingRow[],
+  rates: Record<string, number>,
+  live: number,
+) {
+  if (!missingRate(rows, rates)) return live;
+  return (
+    db
+      .select({ value: assetSnapshots.totalValueIls })
+      .from(assetSnapshots)
+      .where(and(eq(assetSnapshots.assetId, assetId), lte(assetSnapshots.date, todayInIsrael())))
+      .orderBy(desc(assetSnapshots.date))
+      .limit(1)
+      .get()?.value ?? live
+  );
+}
+
 export function buildAssetResponse(
   assetRow: AssetRow,
   rates: Record<string, number>,
@@ -139,7 +166,12 @@ export function buildAssetResponse(
 ) {
   const holdingRows = db.select().from(holdings).where(eq(holdings.assetId, assetRow.id)).all();
   const computedHoldings = holdingRows.map((h) => computeHoldingValues(h, rates));
-  const totalValueIls = computedHoldings.reduce((sum, h) => sum + h.currentValueIls, 0);
+  const totalValueIls = assetValueWithFallback(
+    assetRow.id,
+    holdingRows,
+    rates,
+    computedHoldings.reduce((sum, h) => sum + h.currentValueIls, 0),
+  );
 
   let linkedAccountName: string | null = null;
   if (assetRow.linkedAccountId) {
@@ -211,16 +243,11 @@ async function generateAssetSnapshot(assetId: number): Promise<void> {
 function generateAssetSnapshotWithRates(assetId: number, rates: Record<string, number>) {
   const holdingRows = db.select().from(holdings).where(eq(holdings.assetId, assetId)).all();
 
+  if (missingRate(holdingRows, rates)) return;
   let totalValueIls = 0;
   let totalValue = 0;
   const holdingsSnapshot = holdingRows.map((h) => {
-    const needsPrice = holdingNeedsPrice(h.type, h.currency, rates);
-    const currentValue = needsPrice
-      ? h.lastPrice != null
-        ? h.quantity * h.lastPrice
-        : 0
-      : h.quantity;
-    const valueIls = convertToIls(currentValue, h.currency, rates);
+    const { currentValue, currentValueIls: valueIls } = computeHoldingValues(h, rates);
     totalValueIls += valueIls;
     totalValue += currentValue;
     return {
@@ -275,6 +302,8 @@ async function replayMovementSnapshots(assetId: number, excludeMovementId?: numb
   if (allMovements.length === 0) return;
 
   const holdingRows = db.select().from(holdings).where(eq(holdings.assetId, assetId)).all();
+  if (holdingRows.some((row) => row.currency !== 'ILS' && rates[row.currency] === undefined))
+    return;
   const holdingMeta = new Map(
     holdingRows.map((h) => [h.id, { name: h.name, type: h.type, currency: h.currency }]),
   );
@@ -470,8 +499,9 @@ export async function findAssetByName(name: string) {
   return { error: `No asset found matching "${name}"` };
 }
 
-export function getSnapshots(assetId: number, startDate?: string, endDate?: string) {
-  const end = endDate ?? todayInIsrael();
+export async function getSnapshots(assetId: number, startDate?: string, endDate?: string) {
+  const today = todayInIsrael();
+  const end = endDate ?? today;
   const start =
     startDate ??
     (() => {
@@ -480,7 +510,7 @@ export function getSnapshots(assetId: number, startDate?: string, endDate?: stri
       return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
     })();
 
-  return db
+  const rows = db
     .select({
       date: assetSnapshots.date,
       totalValue: assetSnapshots.totalValue,
@@ -496,6 +526,18 @@ export function getSnapshots(assetId: number, startDate?: string, endDate?: stri
     )
     .orderBy(assetSnapshots.date)
     .all();
+  if (end < today || start > today) return rows;
+  const holdingRows = db.select().from(holdings).where(eq(holdings.assetId, assetId)).all();
+  if (!holdingRows.length) return rows;
+  const { rates } = await getExchangeRates();
+  let totalValue = 0;
+  let totalValueIls = 0;
+  for (const holding of holdingRows) {
+    const computed = computeHoldingValues(holding, rates);
+    totalValue += computed.currentValue;
+    totalValueIls += computed.currentValueIls;
+  }
+  return [...rows.filter((row) => row.date < today), { date: today, totalValue, totalValueIls }];
 }
 
 export function listMovements(
@@ -965,7 +1007,10 @@ export async function createMovement(
 
   if ((type === 'buy' || type === 'sell') && holding) {
     if (
-      (holding.type === 'stock' || holding.type === 'etf' || holding.type === 'crypto') &&
+      (holding.type === 'stock' ||
+        holding.type === 'etf' ||
+        holding.type === 'fund_units' ||
+        holding.type === 'crypto') &&
       !data.pricePerUnit
     ) {
       return {

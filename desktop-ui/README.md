@@ -1,6 +1,6 @@
 # Desktop UI
 
-The React app that runs in the Electron window and is served by Fastify. It replaces `dashboard/` (Vue) once it covers everything in it.
+The React app that runs in the Electron window and is served by Fastify.
 
 ```bash
 npm run dev        # the backend, on port 3000 (see docs/development.md for test data)

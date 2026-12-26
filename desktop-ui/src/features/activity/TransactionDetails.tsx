@@ -48,7 +48,8 @@ export interface TransactionDetailsProps {
   onPrevious: (instant: boolean) => void;
   onNext: (instant: boolean) => void;
   onClose: () => void;
-  focusNoteToken?: number;
+  onReviewed: (id: number) => void;
+  onFocusNote?: () => void;
 }
 
 /** Everything about one transaction, styled as the details object washed in its category's colour. */
@@ -61,7 +62,8 @@ export function TransactionDetails({
   onPrevious,
   onNext,
   onClose,
-  focusNoteToken = 0,
+  onReviewed,
+  onFocusNote,
 }: TransactionDetailsProps) {
   const text = useText(activityTexts);
   const format = useFormat();
@@ -161,6 +163,7 @@ export function TransactionDetails({
       setTouchedFields((prev) => [...new Set([...prev, ...added])]);
     }
     editTransaction(transaction, patch);
+    if (patch.reviewed) onReviewed(transaction.id);
   }
 
   const name = merchantName(transaction.description);
@@ -263,7 +266,7 @@ export function TransactionDetails({
           categories={categoryOptionsWithDots}
           owners={owners}
           savedMarks={savedMarks}
-          focusNoteToken={focusNoteToken}
+          onFocusNote={onFocusNote}
           onEdit={edit}
         />
 
@@ -356,7 +359,7 @@ interface DetailsFieldsProps {
   categories: { value: string; label: string; icon?: ReactNode }[];
   owners: { value: ReturnType<typeof ownerKey>; label: string }[];
   savedMarks: Partial<Record<SavedField, number>>;
-  focusNoteToken: number;
+  onFocusNote?: () => void;
   onEdit: (patch: TransactionPatch) => void;
 }
 
@@ -367,7 +370,7 @@ function DetailsFields({
   categories,
   owners,
   savedMarks,
-  focusNoteToken,
+  onFocusNote,
   onEdit,
 }: DetailsFieldsProps) {
   const text = useText(activityTexts);
@@ -375,9 +378,10 @@ function DetailsFields({
   const noteContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (focusNoteToken === 0) return;
+    if (!onFocusNote) return;
     noteContainerRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-  }, [focusNoteToken]);
+    onFocusNote();
+  }, [onFocusNote]);
 
   return (
     <div className="grid grid-cols-1 gap-0.5">
@@ -435,7 +439,11 @@ function DetailsFields({
               min="2000-01-01"
               aria-label={text.effectiveDate}
               value={transaction.effectiveDate ?? ''}
-              onCommit={(effectiveDate) => onEdit({ effectiveDate: effectiveDate || null })}
+              onCommit={(effectiveDate) => {
+                // A year before 2000 is one still being typed.
+                if (effectiveDate && effectiveDate < '2000-01-01') return;
+                onEdit({ effectiveDate: effectiveDate || null });
+              }}
               className={cn(
                 'h-7 w-[132px] bg-transparent px-1.5 text-end text-body font-[550] text-ink tabular-nums hover:bg-transparent focus:bg-canvas',
                 !transaction.effectiveDate && 'not-focus:text-transparent',

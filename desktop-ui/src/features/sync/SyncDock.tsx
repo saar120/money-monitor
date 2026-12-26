@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react
 import { accountQueries } from '@/api/accounts';
 import { settingsQuery } from '@/api/settings';
 import { startSyncAll, syncQueries } from '@/api/sync';
+import { syncedAgo, syncedTexts } from '@/domain/synced';
 import { useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
 import { syncTexts } from './texts';
@@ -22,24 +23,6 @@ function useIsRail(): boolean {
     () => railMedia?.matches ?? false,
     () => false,
   );
-}
-
-type SyncText = (typeof syncTexts)['en'];
-
-function formatRelativeSync(
-  isoDate: string | null | undefined,
-  nowMs: number,
-  text: SyncText,
-): string {
-  if (!isoDate) return text.accountSync;
-  const diffMs = Math.max(0, nowMs - Date.parse(isoDate));
-  if (Number.isNaN(diffMs)) return text.accountSync;
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return text.syncedJustNow;
-  if (minutes < 60) return text.syncedMinutes(minutes);
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return text.syncedHours(hours);
-  return text.syncedDays(Math.floor(hours / 24));
 }
 
 export interface SyncDockProps {
@@ -73,6 +56,7 @@ export function SyncDock({ onOpenChallenge }: SyncDockProps) {
   const settings = useQuery(settingsQuery);
   const syncAll = useMutation(startSyncAll);
 
+  const relative = useText(syncedTexts);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -103,7 +87,7 @@ export function SyncDock({ onOpenChallenge }: SyncDockProps) {
 
   const latestSession = sessionsQuery.data?.sessions[0];
   const latestCompleted = latestSession?.completedAt ?? latestSession?.startedAt ?? null;
-  const label = formatRelativeSync(latestCompleted, nowMs, text);
+  const label = syncedAgo(latestCompleted, nowMs, relative) ?? text.accountSync;
   const accounts = accountsQuery.data ?? [];
   const canSync =
     settings.data?.demoMode !== true &&

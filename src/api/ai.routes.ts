@@ -79,6 +79,18 @@ export async function aiRoutes(app: FastifyInstance) {
     const operation = advisorReplies.read(request.params.id, request.params.replyId);
     return operation ? { reply: operation } : reply.code(404).send({ error: 'Reply not found' });
   });
+  app.post<{
+    Params: { id: string; replyId: string };
+    Reply: { 200: AdvisorReplyResponse; '4xx': ErrorBody };
+  }>('/api/ai/sessions/:id/replies/:replyId/cancel', async (request, reply) => {
+    if (
+      !z.uuid().safeParse(request.params.id).success ||
+      !z.uuid().safeParse(request.params.replyId).success
+    )
+      return reply.code(400).send({ error: 'Invalid reply ID' });
+    const operation = await advisorReplies.cancel(request.params.id, request.params.replyId);
+    return operation ? { reply: operation } : reply.code(404).send({ error: 'Reply not found' });
+  });
   app.post('/api/ai/chat', async (request, reply) => {
     const data = validateBody(sessionChatSchema, request.body, reply);
     if (!data) return;

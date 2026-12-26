@@ -1,3 +1,4 @@
+import { validTimeZone } from '../shared/schedule.js';
 import cron, { type ScheduledTask } from 'node-cron';
 import { CronExpressionParser } from 'cron-parser';
 import { config } from '../config.js';
@@ -51,55 +52,58 @@ function mostRecentOccurrence(): Date {
 }
 
 export function startScheduler(): void {
-  if (scheduledTask) {
+  if (scheduledTask || monthlyTask) {
     console.log('[Scheduler] Already running, skipping start');
     return;
   }
 
   const cronExpression = config.SCRAPE_CRON;
-  const timezone = config.SCRAPE_TIMEZONE;
+  const validZone = validTimeZone(config.SCRAPE_TIMEZONE);
+  const timezone = validZone ? config.SCRAPE_TIMEZONE : 'Asia/Jerusalem';
+  try {
+    if (!validZone) throw new Error(`Invalid time zone: ${config.SCRAPE_TIMEZONE}`);
+    if (!cron.validate(cronExpression))
+      throw new Error(`Invalid cron expression: ${cronExpression}`);
+    if (!lastHandledOccurrence) {
+      lastHandledOccurrence = new Date();
+    }
 
-  if (!cron.validate(cronExpression)) {
-    console.error(`[Scheduler] Invalid cron expression: ${cronExpression}`);
-    return;
+    scheduledTask = cron.schedule(
+      cronExpression,
+      () => {
+        admitOccurrence(mostRecentOccurrence());
+      },
+      { timezone },
+    );
+  } catch (error) {
+    console.error('[Scheduler] Automatic sync disabled:', error);
   }
+  try {
+    // Monthly summary: runs daily at 9 AM, sends only on the configured day
+    monthlyTask = cron.schedule(
+      '0 9 * * *',
+      async () => {
+        const { monthlySummary } = loadAlertSettings();
+        const todayDay = new Date(
+          new Date().toLocaleString('en-US', { timeZone: timezone }),
+        ).getDate();
+        if (todayDay !== monthlySummary.dayOfMonth) return;
 
-  console.log(`[Scheduler] Starting with schedule "${cronExpression}" (timezone: ${timezone})`);
-
-  if (!lastHandledOccurrence) {
-    lastHandledOccurrence = new Date();
+        console.log(`[Scheduler] Monthly summary triggered at ${new Date().toISOString()}`);
+        try {
+          await sendMonthlySummary();
+        } catch (err) {
+          console.error(
+            '[Scheduler] Monthly summary failed:',
+            err instanceof Error ? err.message : err,
+          );
+        }
+      },
+      { timezone },
+    );
+  } catch (error) {
+    console.error('[Scheduler] Monthly summary disabled:', error);
   }
-
-  scheduledTask = cron.schedule(
-    cronExpression,
-    () => {
-      admitOccurrence(mostRecentOccurrence());
-    },
-    { timezone },
-  );
-
-  // Monthly summary: runs daily at 9 AM, sends only on the configured day
-  monthlyTask = cron.schedule(
-    '0 9 * * *',
-    async () => {
-      const { monthlySummary } = loadAlertSettings();
-      const todayDay = new Date(
-        new Date().toLocaleString('en-US', { timeZone: timezone }),
-      ).getDate();
-      if (todayDay !== monthlySummary.dayOfMonth) return;
-
-      console.log(`[Scheduler] Monthly summary triggered at ${new Date().toISOString()}`);
-      try {
-        await sendMonthlySummary();
-      } catch (err) {
-        console.error(
-          '[Scheduler] Monthly summary failed:',
-          err instanceof Error ? err.message : err,
-        );
-      }
-    },
-    { timezone },
-  );
 }
 
 export function stopScheduler(): void {

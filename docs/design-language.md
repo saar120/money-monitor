@@ -1,12 +1,12 @@
 # Money Monitor design language
 
-Current visual and interaction conventions for the desktop app. Use the [desktop guide](../dashboard/README.md) and [iPhone guide](../mobile/README.md) for platform behavior and implementation.
+Current visual and interaction conventions for the desktop app. Use the [desktop guide](../desktop-ui/README.md) and [iPhone guide](../mobile/README.md) for platform behavior and implementation.
 
 ## Visual foundations
 
 Anchor the desktop with navy navigation and a cobalt selection. Use a pale, cool canvas with white surfaces in light mode and layered blue-gray surfaces in dark mode. Keep the palette consistent across charts, controls, and keyboard focus. Merchants show their bundled logo, or their initial on a soft pastel. Categories show a pictogram, or their initial, on the category's own color. The same merchant or category looks the same everywhere.
 
-Desktop color roles follow the tokens in [style.css](../dashboard/src/style.css).
+Desktop color roles follow the tokens in [styles.css](../desktop-ui/src/styles.css).
 
 | Role                    | Light     | Dark      |
 | ----------------------- | --------- | --------- |
@@ -103,7 +103,7 @@ Totals, charts, and lists must describe the same filters and financial scope. Ke
 
 ## Establishing the system in code
 
-Extend the shared tokens in [desktop styles](../dashboard/src/style.css) and the semantic roles in the [iPhone theme](../mobile/src/theme.ts). Keep role names and intent aligned while using native navigation, sheets, focus, and gestures on each platform. Prefer extending the current shared components over a new UI framework or a second component family.
+Extend the shared tokens in [desktop styles](../desktop-ui/src/styles.css) and the semantic roles in the [iPhone theme](../mobile/src/theme.ts). Keep role names and intent aligned while using native navigation, sheets, focus, and gestures on each platform. Prefer extending the current shared components over a new UI framework or a second component family.
 
 Validate shared components across Home, Activity, and Review together: overview, dense data, and repeated decisions. Cover light/dark and Hebrew/English states, including a narrow desktop window. Update the platform guides alongside behavior changes.
 

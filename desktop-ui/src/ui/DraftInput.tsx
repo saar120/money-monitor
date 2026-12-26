@@ -41,6 +41,7 @@ function useDraft({ value, onCommit }: Draft, finishes: (event: KeyboardEvent) =
       if (finishes(event)) commit();
       if (event.key === 'Escape' && draft !== null && draft !== value) {
         event.preventDefault();
+        event.stopPropagation();
         setDraft(null);
       }
     },

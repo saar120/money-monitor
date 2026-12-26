@@ -224,10 +224,9 @@ test.describe('where the money went', () => {
     await app.explore.retryLoading();
     await expect.poll(() => app.explore.category()).toMatchObject({ month: LAST_MONTH, amount });
 
-    await network.failNextRequest('GET', transactions, 500);
+    // React shows a merchant from the category's own transactions, without asking again.
+
     await app.explore.openMerchant(market.name);
-    await expect.poll(() => app.explore.loadError()).not.toBeNull();
-    await app.explore.retryLoading();
     await expect.poll(() => app.explore.merchant()).toMatchObject({ month: LAST_MONTH, ...market });
   });
 });
@@ -255,3 +254,27 @@ function addMonths(month: string, count: number) {
   const [year, number] = month.split('-').map(Number);
   return new Date(Date.UTC(year!, number! - 1 + count, 1)).toISOString().slice(0, 7);
 }
+
+test('keeps the selected month when switching from monthly spending to cash flow through categories', async ({
+  app,
+}) => {
+  await app.comparison.open(THIS_MONTH);
+  await app.comparison.selectMonth(LAST_MONTH);
+  await expect.poll(async () => (await app.comparison.selected())?.month).toBe(LAST_MONTH);
+  await app.comparison.up();
+  await app.explore.openCashFlow();
+  await expect.poll(async () => (await app.cashFlow.selected())?.month).toBe(LAST_MONTH);
+});
+
+test('moves on from the month asked for while it still loads', async ({ app, network, page }) => {
+  await app.explore.open('2026-09');
+  await expect.poll(async () => (await app.explore.overview())?.month).toBe('2026-09');
+
+  const slow = await network.holdResponse('GET', /\/api\/transactions\/summary$/);
+  await page.keyboard.press('ArrowLeft');
+  await slow.arrived;
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await app.explore.overview())?.month).toBe('2026-07');
+  await slow.release();
+  expect((await app.explore.overview())?.month).toBe('2026-07');
+});

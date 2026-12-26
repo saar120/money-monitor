@@ -49,7 +49,7 @@ export function NetWorthPage() {
               variant={months === n ? 'primary' : 'secondary'}
               onClick={() => setMonths(n)}
             >
-              {n === 12 ? '1Y' : `${n}M`}
+              {t.span(n)}
             </Button>
           ))}
           <Menu
@@ -80,7 +80,9 @@ export function NetWorthPage() {
             </Strip>
           )}
           <Section loading={<Skeleton className="h-[420px]" />}>
-            <Trend key={months} worth={worth} months={months} />
+            <div id="chart-networth-trend">
+              <Trend key={months} worth={worth} months={months} />
+            </div>
           </Section>
           {!worth.assets.length && worth.total === 0 && (
             <div className="text-center">

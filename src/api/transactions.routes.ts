@@ -23,6 +23,8 @@ import {
   getActivitySince,
   getNeedsReviewCount,
 } from '../services/transactions.js';
+import { sql } from 'drizzle-orm';
+import { transactions } from '../db/schema.js';
 import { db } from '../db/connection.js';
 import { getDbContextToken } from '../db/context-token.js';
 import { FinancialCommandError } from '../services/financial-command.js';
@@ -121,7 +123,17 @@ export async function transactionsRoutes(app: FastifyInstance) {
       },
       { offset, limit, sortBy, sortOrder },
     );
-    return reply.send({ ...result, contextToken: getDbContextToken(db) });
+    const merchants =
+      data.includeMerchants && search
+        ? db
+            .selectDistinct({ name: transactions.description })
+            .from(transactions)
+            .where(sql`instr(lower(${transactions.description}), lower(${search})) > 0`)
+            .orderBy(transactions.description)
+            .all()
+            .map(({ name }) => name)
+        : undefined;
+    return reply.send({ ...result, merchants, contextToken: getDbContextToken(db) });
   });
 
   app.get<{ Reply: ReviewCountResponse }>(
