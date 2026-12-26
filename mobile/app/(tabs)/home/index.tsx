@@ -1,4 +1,4 @@
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { GlassButton, GlassChrome } from '@/design/GlassButton';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -7,12 +7,10 @@ import {
   ActionSheetIOS,
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -116,39 +114,6 @@ function resolveHomeMonthTransactions(
     return fixtureHomeMonthTransactions(scenario, monthKey);
   }
   return apiTransactions;
-}
-
-function GlassChrome({ children, style }: { children: React.ReactNode; style: object }) {
-  const colors = useAppColors();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const supportsGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
-
-  if (supportsGlass) {
-    return (
-      <GlassView
-        colorScheme={scheme}
-        glassEffectStyle="regular"
-        tintColor={colors.glass}
-        style={style}
-      >
-        {children}
-      </GlassView>
-    );
-  }
-  return (
-    <View
-      style={[
-        style,
-        {
-          backgroundColor: colors.glass,
-          borderColor: colors.glassBorder,
-          borderWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      {children}
-    </View>
-  );
 }
 
 export default function HomeScreen() {
@@ -473,8 +438,7 @@ export default function HomeScreen() {
         {/* Transparent floating glass header over PageLight */}
         <View style={styles.header}>
           {primaryAttention ? (
-            <Pressable
-              accessibilityRole="button"
+            <GlassButton
               onPress={() => {
                 if (extraAttentionCount === 0 && primaryAttention.kind === 'review') {
                   router.push('/review');
@@ -482,102 +446,92 @@ export default function HomeScreen() {
                   setAttentionOpen(true);
                 }
               }}
-              style={({ pressed }) => [{ opacity: pressed ? 0.72 : 1 }]}
+
               testID={
                 extraAttentionCount === 0 && primaryAttention.kind === 'review'
                   ? 'start-review'
                   : 'home-attention'
               }
             >
-              <GlassChrome style={styles.attentionPill}>
-                {primaryAttention.kind === 'review' ? (
-                  <>
-                    {model.reviewMarks.length > 0 ? (
-                      <View style={styles.fan}>
-                        {model.reviewMarks.map((item, idx) => (
-                          <View
-                            key={`${item.name}-${idx}`}
-                            style={[
-                              idx > 0 && styles.fanOverlap,
-                              { transform: [{ rotate: idx === 1 ? '6deg' : '0deg' }] },
-                            ]}
-                          >
-                            <Sticker
-                              name={item.name}
-                              category={item.category}
-                              categoryColor={item.categoryColor}
-                              size={24}
-                              surface="raised"
-                              ringWidth={1.8}
-                              flat
-                            />
-                          </View>
-                        ))}
-                      </View>
-                    ) : (
-                      <SymbolView name="checkmark.circle" size={16} tintColor={colors.ink} />
-                    )}
-                    <Text
-                      maxFontSizeMultiplier={1.3}
-                      numberOfLines={1}
-                      style={[styles.pillText, { color: colors.ink }]}
-                    >
-                      {t('reviewCount', { count: primaryAttention.count ?? home.reviewCount })}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <SymbolView
-                      name="exclamationmark.triangle.fill"
-                      size={15}
-                      tintColor={
-                        primaryAttention.tone === 'critical' ? colors.critical : colors.warning
-                      }
-                    />
-                    <Text
-                      maxFontSizeMultiplier={1.3}
-                      numberOfLines={1}
-                      style={[styles.pillText, { color: colors.ink }]}
-                    >
-                      {primaryAttention.kind === 'stale-account'
-                        ? t('accountsNeedAttention', { count: primaryAttention.count ?? 1 })
-                        : (primaryAttention.name ?? t('attentionSheetTitle'))}
-                    </Text>
-                  </>
-                )}
-                {extraAttentionCount > 0 ? (
-                  <View style={[styles.plusBadge, { backgroundColor: colors.fill }]}>
-                    <Text
-                      allowFontScaling={false}
-                      style={[styles.plusBadgeText, { color: colors.muted }]}
-                    >
-                      {t('plusMoreCount', { count: extraAttentionCount })}
-                    </Text>
-                  </View>
-                ) : null}
-              </GlassChrome>
-            </Pressable>
+              {primaryAttention.kind === 'review' ? (
+                <>
+                  {model.reviewMarks.length > 0 ? (
+                    <View style={styles.fan}>
+                      {model.reviewMarks.map((item, idx) => (
+                        <View
+                          key={`${item.name}-${idx}`}
+                          style={[
+                            idx > 0 && styles.fanOverlap,
+                            { transform: [{ rotate: idx === 1 ? '6deg' : '0deg' }] },
+                          ]}
+                        >
+                          <Sticker
+                            name={item.name}
+                            category={item.category}
+                            categoryColor={item.categoryColor}
+                            size={24}
+                            surface="raised"
+                            ringWidth={1.8}
+                            flat
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <SymbolView name="checkmark.circle" size={16} tintColor={colors.ink} />
+                  )}
+                  <Text
+                    maxFontSizeMultiplier={1.3}
+                    numberOfLines={1}
+                    style={[styles.pillText, { color: colors.ink }]}
+                  >
+                    {t('reviewCount', { count: primaryAttention.count ?? home.reviewCount })}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <SymbolView
+                    name="exclamationmark.triangle.fill"
+                    size={15}
+                    tintColor={
+                      primaryAttention.tone === 'critical' ? colors.critical : colors.warning
+                    }
+                  />
+                  <Text
+                    maxFontSizeMultiplier={1.3}
+                    numberOfLines={1}
+                    style={[styles.pillText, { color: colors.ink }]}
+                  >
+                    {primaryAttention.kind === 'stale-account'
+                      ? t('accountsNeedAttention', { count: primaryAttention.count ?? 1 })
+                      : (primaryAttention.name ?? t('attentionSheetTitle'))}
+                  </Text>
+                </>
+              )}
+              {extraAttentionCount > 0 ? (
+                <View style={[styles.plusBadge, { backgroundColor: colors.fill }]}>
+                  <Text
+                    allowFontScaling={false}
+                    style={[styles.plusBadgeText, { color: colors.muted }]}
+                  >
+                    {t('plusMoreCount', { count: extraAttentionCount })}
+                  </Text>
+                </View>
+              ) : null}
+            </GlassButton>
           ) : (
             <View testID="home-calm-state" />
           )}
 
-          <Pressable
-            accessibilityRole="button"
+          <GlassButton
             accessibilityLabel={scope ? `${ownerLabel(scope)}, ${t('settings')}` : t('settings')}
             hitSlop={8}
+            icon={scope ? 'person.fill' : 'person.2'}
             onPress={openScopeMenu}
             onLongPress={() => router.push('/settings')}
-            style={({ pressed }) => [{ opacity: pressed ? 0.72 : 1 }]}
+
             testID="open-settings"
-          >
-            <GlassChrome style={styles.roundGlassBtn}>
-              <SymbolView
-                name={scope ? 'person.fill' : 'person.2'}
-                size={19}
-                tintColor={colors.ink}
-              />
-            </GlassChrome>
-          </Pressable>
+          ></GlassButton>
         </View>
 
         {isSavedView && savedWhen ? (
@@ -1208,15 +1162,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     zIndex: 6,
   },
-  attentionPill: {
-    height: 44,
-    borderRadius: 22,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    overflow: 'hidden',
-  },
   fan: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1239,14 +1184,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 15,
     fontWeight: '600',
-  },
-  roundGlassBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
   },
   savedStripWrap: {
     paddingHorizontal: 16,

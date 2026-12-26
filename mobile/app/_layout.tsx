@@ -64,7 +64,7 @@ function AppLayout() {
             border: colors.separator,
             card: colors.background,
             notification: colors.danger,
-            primary: colors.accent,
+            primary: colors.ink,
             text: colors.text,
           },
         }}
@@ -79,7 +79,7 @@ function AppLayout() {
                 headerBackButtonDisplayMode: 'minimal',
                 headerStyle: { backgroundColor: colors.background },
                 title: '',
-                headerTintColor: colors.accent,
+                headerTintColor: colors.ink,
                 headerShadowVisible: false,
               }}
             >
@@ -100,7 +100,18 @@ function AppLayout() {
                 })}
               />
               <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
-              <Stack.Screen name="transaction/[id]" options={{ title: t('transaction') }} />
+              <Stack.Screen
+                name="transaction/[id]"
+                options={{
+                  headerShown: false,
+                  presentation: 'formSheet',
+                  sheetAllowedDetents: [0.5, 1],
+                  sheetInitialDetentIndex: 1,
+                  sheetGrabberVisible: true,
+                  sheetCornerRadius: 40,
+                  contentStyle: { backgroundColor: colors.raised },
+                }}
+              />
               <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
               <Stack.Screen name="budgets" options={{ title: t('budgets') }} />
               <Stack.Screen name="settings" options={{ title: t('settings') }} />
@@ -153,7 +164,7 @@ function SavedViewNotice() {
         {t(availability === 'stale-saved-view' ? 'staleSavedView' : 'savedView')}
       </Text>
       <Pressable accessibilityRole="button" onPress={() => void reload()} style={{ padding: 12 }}>
-        <Text style={{ color: colors.accent }}>{t('tryAgain')}</Text>
+        <Text style={{ color: colors.ink }}>{t('tryAgain')}</Text>
       </Pressable>
     </View>
   );
