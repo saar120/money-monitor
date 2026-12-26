@@ -10,7 +10,7 @@ import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/R
 import { SymbolView } from 'expo-symbols';
 import { Mark } from '@/design/Mark';
 import { Figure } from '@/design/Figure';
-import { LARGE_TEXT } from '@/ListRow';
+import { BACK_EDGE, LARGE_TEXT } from '@/ListRow';
 import { Text } from '@/LocalizedText';
 import { t } from '@/localization';
 import { useAppColors } from '@/theme';
@@ -107,6 +107,7 @@ export function TransactionRow({
       enabled={enabled}
       friction={1}
       overshootFriction={8}
+      hitSlop={BACK_EDGE}
       leftThreshold={rtl ? 44 : 120}
       rightThreshold={rtl ? 120 : 44}
       renderLeftActions={rtl ? end : start}

@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { I18nManager, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './LocalizedText';
 import { useAppColors } from './theme';
 
 /** From this font scale on, one line or one third of the width no longer holds a name or amount. */
 export const LARGE_TEXT = 1.4;
+
+/** Hit slop for rows that swipe: the screen's edge stays free for swiping back. */
+export const BACK_EDGE = I18nManager.isRTL ? { right: -24 } : { left: -24 };
 
 /** The app's one list row: mark, name over a quiet line, amount. Rows are parted by space alone. */
 export function ListRow({

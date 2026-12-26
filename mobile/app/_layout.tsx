@@ -17,6 +17,7 @@ import { AuthGate } from '@/security/AuthGate';
 import { selectFixtureScenario } from '@/fixture-selection';
 import { Text } from '@/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SubscriptionsProvider } from '@/subscriptions/SubscriptionsProvider';
 import { MoneyDataProvider, useMoneyData } from '@/MoneyData';
 import { LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
 import { useAppColors } from '@/theme';
@@ -71,63 +72,65 @@ function AppLayout() {
       >
         <AuthGate previewLocked={previewLocked}>
           <MoneyDataProvider>
-            <SavedViewNotice />
-            <NavigationPersistence />
-            <Stack
-              screenOptions={{
-                contentStyle: { backgroundColor: colors.background },
-                headerBackButtonDisplayMode: 'minimal',
-                headerStyle: { backgroundColor: colors.background },
-                title: '',
-                headerTintColor: colors.ink,
-                headerShadowVisible: false,
-              }}
-            >
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-              {/* The launch redirect replaces index with the tabs; without this they slide in sideways. */}
-              <Stack.Screen name="(tabs)" options={{ animation: 'none', headerShown: false }} />
-              <Stack.Screen
-                name="scanner"
-                options={{ headerShown: false, presentation: 'fullScreenModal' }}
-              />
-              <Stack.Screen name="foundation" options={{ title: t('foundationChecks') }} />
-              <Stack.Screen name="review" options={{ title: t('review') }} />
-              <Stack.Screen name="category/[name]" options={{ title: '' }} />
-              <Stack.Screen
-                name="merchant/[name]"
-                options={({ route }) => ({
-                  title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
-                })}
-              />
-              <Stack.Screen
-                name="monthly-activity"
-                options={{
-                  title: t('transactions'),
-                  headerTransparent: false,
-                  headerStyle: { backgroundColor: colors.canvas },
+            <SubscriptionsProvider>
+              <SavedViewNotice />
+              <NavigationPersistence />
+              <Stack
+                screenOptions={{
+                  contentStyle: { backgroundColor: colors.background },
+                  headerBackButtonDisplayMode: 'minimal',
+                  headerStyle: { backgroundColor: colors.background },
+                  title: '',
                   headerTintColor: colors.ink,
+                  headerShadowVisible: false,
                 }}
-              />
-              <Stack.Screen
-                name="transaction/[id]"
-                options={{
-                  headerShown: false,
-                  presentation: 'formSheet',
-                  sheetAllowedDetents: [0.5, 1],
-                  sheetInitialDetentIndex: 1,
-                  sheetGrabberVisible: true,
-                  sheetCornerRadius: 40,
-                  contentStyle: { backgroundColor: colors.raised },
-                }}
-              />
-              <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
-              <Stack.Screen name="budgets" options={{ title: t('budgets') }} />
-              <Stack.Screen name="settings" options={{ title: t('settings') }} />
-              <Stack.Screen
-                name="accounts-attention"
-                options={{ title: t('accounts'), headerBackTitle: t('home') }}
-              />
-            </Stack>
+              >
+                <Stack.Screen name="index" options={{ headerShown: false }} />
+                {/* The launch redirect replaces index with the tabs; without this they slide in sideways. */}
+                <Stack.Screen name="(tabs)" options={{ animation: 'none', headerShown: false }} />
+                <Stack.Screen
+                  name="scanner"
+                  options={{ headerShown: false, presentation: 'fullScreenModal' }}
+                />
+                <Stack.Screen name="foundation" options={{ title: t('foundationChecks') }} />
+                <Stack.Screen name="review" options={{ title: t('review') }} />
+                <Stack.Screen name="category/[name]" options={{ title: '' }} />
+                <Stack.Screen
+                  name="merchant/[name]"
+                  options={({ route }) => ({
+                    title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
+                  })}
+                />
+                <Stack.Screen
+                  name="monthly-activity"
+                  options={{
+                    title: t('transactions'),
+                    headerTransparent: false,
+                    headerStyle: { backgroundColor: colors.canvas },
+                    headerTintColor: colors.ink,
+                  }}
+                />
+                <Stack.Screen
+                  name="transaction/[id]"
+                  options={{
+                    headerShown: false,
+                    presentation: 'formSheet',
+                    sheetAllowedDetents: [0.5, 1],
+                    sheetInitialDetentIndex: 1,
+                    sheetGrabberVisible: true,
+                    sheetCornerRadius: 40,
+                    contentStyle: { backgroundColor: colors.raised },
+                  }}
+                />
+                <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
+                <Stack.Screen name="budgets" options={{ title: t('budgets') }} />
+                <Stack.Screen name="settings" options={{ title: t('settings') }} />
+                <Stack.Screen
+                  name="accounts-attention"
+                  options={{ title: t('accounts'), headerBackTitle: t('home') }}
+                />
+              </Stack>
+            </SubscriptionsProvider>
           </MoneyDataProvider>
         </AuthGate>
       </ThemeProvider>

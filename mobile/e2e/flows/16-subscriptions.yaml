@@ -1,0 +1,68 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Subscriptions calendar and decisions
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn: 'Explore, tab, 3 of 4'
+- assertVisible:
+    id: explore-category-legend
+- scroll
+- tapOn:
+    id: explore-card-recurring
+- assertVisible: 'Remaining this month'
+- assertVisible: '.*₪9,919 a year'
+- tapOn:
+    id: calendar-next
+- assertVisible: 'Due in October'
+- tapOn:
+    id: calendar-previous
+- assertVisible: 'Remaining this month'
+- tapOn:
+    id: subscription-day-11
+- assertVisible: 'Friday, 11 September'
+- assertNotVisible: 'Coming up'
+- tapOn:
+    id: subscription-day-11
+- assertVisible: 'Coming up'
+# A suggestion becomes a subscription.
+- scrollUntilVisible:
+    element: 'Subscription, Headspace'
+    direction: DOWN
+    centerElement: true
+- tapOn: 'Subscription, Headspace'
+- assertNotVisible: 'Subscription, Headspace'
+- scrollUntilVisible:
+    element:
+      id: subscription-Headspace
+    direction: DOWN
+    centerElement: true
+# Swiping a row excludes it; Undo brings it back.
+- swipe:
+    from:
+      id: subscription-Headspace
+    direction: LEFT
+# VoiceOver gets an action instead of the button, so it has no name to find here.
+- tapOn:
+    point: 89%, 55%
+- assertNotVisible:
+    id: subscription-Headspace
+- scrollUntilVisible:
+    element: 'Excluded \(2\)'
+    direction: DOWN
+- scroll
+- tapOn: 'Excluded \(2\)'
+- scroll
+- tapOn: 'Undo, Headspace'
+- scrollUntilVisible:
+    element: 'Excluded \(1\)'
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: subscription-Netflix
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: subscription-Netflix
+- assertVisible: '.*Netflix.*'

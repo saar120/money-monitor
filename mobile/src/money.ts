@@ -47,7 +47,9 @@ export function formatMoney(value: number, currencyCode = 'ILS', precise = false
     currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: precise ? 2 : 0,
     maximumFractionDigits: precise ? 2 : 0,
-  }).format(Math.abs(value));
+  })
+    .format(Math.abs(value))
+    .replace('US$', '$'); // Hermes on iOS ignores narrowSymbol.
   if (value > 0) return `+${formatted}`;
   if (value < 0) return `−${formatted}`;
   return formatted;

@@ -1,3 +1,4 @@
+import { fixtureSubscriptionTransaction } from './subscriptions/fixtures.ts';
 import { AppState } from 'react-native';
 import { savedViewIdentity, savedViewStore } from './security/saved-view-storage';
 import { savedViewState } from './saved-view-store';
@@ -1091,7 +1092,11 @@ async function fetchVisibleTransactionPage(
 
 export function useTransaction(id: string | undefined) {
   const money = useMoneyData();
-  const fixtureTransaction = money.fixtureTransactions.find((item) => item.id === id) ?? null;
+  const fixtureTransaction =
+    money.fixtureTransactions.find((item) => item.id === id) ??
+    (money.source === 'fixture' && id
+      ? fixtureSubscriptionTransaction(getFixtureScenario(), id)
+      : null);
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
