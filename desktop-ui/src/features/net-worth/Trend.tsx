@@ -90,14 +90,16 @@ export function Trend({ worth, months }: { worth: NetWorth; months: number }) {
             {from && change !== null && (selected || !hovered) && (
               <>
                 {!selected && (
-                  <Amount value={change} sign="always" tone={positive ? 'positive' : 'default'} />
+                  <>
+                    <Amount value={change} sign="always" tone={positive ? 'positive' : 'default'} />
+                    {from.value !== 0 && ' · '}
+                  </>
                 )}
                 {from.value !== 0 && (
                   <strong
                     dir="ltr"
                     className={selected ? 'text-ink' : positive ? 'text-positive' : 'text-ink'}
                   >
-                    {!selected && ' · '}
                     {((change / Math.abs(from.value)) * 100).toFixed(1)}%
                   </strong>
                 )}{' '}

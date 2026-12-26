@@ -49,7 +49,7 @@ export function NetWorthPage() {
               variant={months === n ? 'primary' : 'secondary'}
               onClick={() => setMonths(n)}
             >
-              {n === 12 ? '1Y' : `${n}M`}
+              {t.span(n)}
             </Button>
           ))}
           <Menu
