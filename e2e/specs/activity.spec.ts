@@ -310,9 +310,7 @@ test.describe('editing one transaction', () => {
     app,
     backend,
     network,
-    ui,
   }) => {
-    test.skip(ui === 'vue', 'Vue has no Discard button');
     await app.activity.open();
     const before = await savedTransaction(backend, coffee.description);
     const beforeCategory = await categoryOf(app, coffee.description);
@@ -563,8 +561,7 @@ test.describe('categorizing several transactions', () => {
     expect(await categoryOf(app, bakery.description)).toBe('Uncategorized');
   });
 
-  test('holds the selection still while AI works', async ({ app, network, ui }) => {
-    test.skip(ui === 'vue', 'React keeps the rows clickable and ignores them');
+  test('holds the selection still while AI works', async ({ app, network }) => {
     await app.activity.open();
     await app.activity.select(bakery.description);
     const answer = await network.holdResponse('POST', /\/api\/ai\/recategorize$/);
@@ -579,8 +576,7 @@ test.describe('categorizing several transactions', () => {
     await expect.poll(() => app.activity.selectedCount()).toBe(0);
   });
 
-  test('keeps net cash flow on screen in a narrow window', async ({ app, page, ui }) => {
-    test.skip(ui === 'vue', 'React shows it in the header when the rail is gone');
+  test('keeps net cash flow on screen in a narrow window', async ({ app, page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await app.activity.open();
     await expect(page.locator('[data-total="net ILS"]').filter({ visible: true })).toBeVisible();

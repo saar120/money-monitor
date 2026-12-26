@@ -14,7 +14,11 @@ const docs = execFileSync(
   .filter((file) => file && existsSync(resolve(root, file)));
 const scripts = (directory) =>
   JSON.parse(readFileSync(resolve(root, directory, 'package.json'), 'utf8')).scripts;
-const packages = { '.': scripts('.'), mobile: scripts('mobile'), dashboard: scripts('dashboard') };
+const packages = {
+  '.': scripts('.'),
+  mobile: scripts('mobile'),
+  'desktop-ui': scripts('desktop-ui'),
+};
 const errors = [];
 for (const file of docs) {
   const source = readFileSync(resolve(root, file), 'utf8');
@@ -24,7 +28,7 @@ for (const file of docs) {
       errors.push(`${file}: missing link ${target}`);
   }
   for (const [, prefix, name] of source.matchAll(
-    /npm(?: --prefix (mobile|dashboard))? run ([\w:-]+)/g,
+    /npm(?: --prefix (mobile|desktop-ui))? run ([\w:-]+)/g,
   )) {
     const directory = prefix ?? (file === 'mobile/README.md' ? 'mobile' : '.');
     if (!packages[directory][name]) errors.push(`${file}: missing ${directory} script ${name}`);

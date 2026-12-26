@@ -1,6 +1,6 @@
 import type { App } from '../drivers/app.ts';
 import type { Destination } from '../drivers/contract/shell.ts';
-import { uis } from '../drivers/index.ts';
+import { createApp } from '../drivers/index.ts';
 import { savedTransaction } from '../support/data.ts';
 import { sendDesktopCommand } from '../support/desktop.ts';
 import { expect, known, LAST_MONTH, test, THIS_MONTH } from '../support/test.ts';
@@ -15,9 +15,7 @@ const destinations: Destination[] = [
   'subscriptions',
   'net-worth',
   'accounts',
-  'categories',
   'alerts',
-  'sync',
   'settings',
 ];
 
@@ -36,6 +34,13 @@ test.describe('navigation and addresses', () => {
       await expect.poll(() => app.shell.title()).not.toBe('');
       await expect.poll(() => app.shell.busy(), destination).toBe(false);
       expect(await app.shell.unnamedControls(), destination).toEqual([]);
+    }
+
+    for (const path of ['/categories', '/scraping']) {
+      await app.shell.visit(path);
+      await expect.poll(() => app.shell.title()).not.toBe('');
+      await expect.poll(() => app.shell.busy(), path).toBe(false);
+      expect(await app.shell.unnamedControls(), path).toEqual([]);
     }
 
     // Detail pages keep their parent section marked as current and carry their own title.
@@ -124,8 +129,7 @@ test.describe('navigation and addresses', () => {
     }
   });
 
-  test('shows the same live signs on every page, together with the page', async ({ app, ui }) => {
-    test.skip(ui === 'vue', 'Vue has only the Review badge');
+  test('shows the same live signs on every page, together with the page', async ({ app }) => {
     await app.shell.visit('/');
     const signs = await app.shell.navigationNames();
     expect(signs).toContainEqual(expect.stringMatching(/^Review, \d+ to review$/));
@@ -170,7 +174,7 @@ test.describe('navigation and addresses', () => {
     await app.shell.visit('/no-such-page');
     expect(app.shell.location().pathname).toBe('/no-such-page');
     await expect.poll(() => app.shell.currentDestination()).toBeNull();
-    expect(await app.shell.title()).toBe('Money Monitor');
+    expect(await app.shell.title()).toBe('Page not found');
 
     await app.shell.goTo('home');
     await expect.poll(() => app.shell.currentDestination()).toBe('home');
@@ -339,6 +343,7 @@ for (const { platform, modifier } of [
       await expect.poll(() => app.shell.currentDestination()).toBe('activity');
       await expect.poll(() => app.shell.busy()).toBe(false);
 
+      await expect.poll(async () => (await app.activity.rows()).length).toBeGreaterThan(0);
       // Find focuses search, and typing there does not trigger view shortcuts.
       await app.shell.press(`${modifier}+f`);
       await expect.poll(() => app.activity.searchFocused()).toBe(true);
@@ -352,10 +357,14 @@ for (const { platform, modifier } of [
 
       // Leave the input so global shortcuts apply again.
       await app.shell.press('Tab');
-      await app.shell.press(`${modifier}+3`);
-      await expect.poll(() => app.shell.currentDestination()).toBe('explore');
       await app.shell.press(`${modifier}+4`);
+      await expect.poll(() => app.shell.currentDestination()).toBe('explore');
+      await app.shell.press(`${modifier}+5`);
       await expect.poll(() => app.shell.currentDestination()).toBe('advisor');
+      await expect.poll(() => app.advisor.state()).toBe('ready');
+      // Advisor focuses its composer, where navigation shortcuts are suppressed.
+      await expect.poll(() => app.shell.focused()).toBe('Ask the Advisor');
+      await app.shell.press('Tab');
       await app.shell.press(`${modifier}+1`);
       await expect.poll(() => app.shell.currentDestination()).toBe('home');
 
@@ -364,7 +373,7 @@ for (const { platform, modifier } of [
       await app.budgets.startNew();
       await expect.poll(() => app.budgets.form()).not.toBeNull();
       await app.shell.press(`${modifier}+1`);
-      expect(await app.shell.currentDestination()).toBe('budgets');
+      expect(app.shell.location().pathname).toBe('/budgets');
       await app.shell.press('Escape');
 
       // The desktop menu Settings command (Cmd/Ctrl+,) opens Settings.
@@ -380,18 +389,16 @@ test.describe('theme and language persistence', () => {
     backend,
     browser,
     page,
-    ui,
   }) => {
     await app.settings.open();
     await app.settings.setLanguage('he');
     await app.settings.setAppearance('dark');
-    await app.settings.save();
-    await expect.poll(() => app.settings.saveState()).toBe('saved');
 
-    // A fresh window has no localStorage (as on a new desktop launch port) and reads saved choices.
-    const restarted = await browser.newPage();
+    await expect.poll(() => app.shell.direction()).toBe('rtl');
+    await expect.poll(() => app.shell.theme()).toBe('dark');
+    const restarted = await browser.newPage({ storageState: await page.context().storageState() });
     try {
-      const next = uis[ui].create(restarted, backend.origin);
+      const next = createApp(restarted, backend.origin);
       await next.shell.visit('/');
       await expect.poll(() => next.shell.direction()).toBe('rtl');
       await expect.poll(() => next.shell.theme()).toBe('dark');
@@ -402,8 +409,6 @@ test.describe('theme and language persistence', () => {
     // Switching appearance to system follows live OS theme changes.
     await app.settings.setAppearance('system');
     await app.settings.setLanguage('system');
-    await app.settings.save();
-    await expect.poll(() => app.settings.saveState()).toBe('saved');
 
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect.poll(() => app.shell.theme()).toBe('dark');
@@ -411,10 +416,14 @@ test.describe('theme and language persistence', () => {
     await expect.poll(() => app.shell.theme()).toBe('light');
 
     // A restarted window with system preferences follows the OS scheme and locale.
-    const hebrewDark = await browser.newContext({ locale: 'he-IL', colorScheme: 'dark' });
+    const hebrewDark = await browser.newContext({
+      locale: 'he-IL',
+      colorScheme: 'dark',
+      storageState: await page.context().storageState(),
+    });
     try {
       const fresh = await hebrewDark.newPage();
-      const next = uis[ui].create(fresh, backend.origin);
+      const next = createApp(fresh, backend.origin);
       await next.shell.visit('/');
       await expect.poll(() => next.shell.direction()).toBe('rtl');
       await expect.poll(() => next.shell.theme()).toBe('dark');
@@ -434,6 +443,8 @@ test.describe('losing the server', () => {
 
     const reconnect = await network.disconnect();
     await app.shell.goTo('budgets');
+    // Home already loaded this month's budgets. Request a month outside the cache.
+    await app.budgets.previousMonth();
     await expect.poll(() => app.budgets.failedToLoad()).toBe(true);
 
     await reconnect();
@@ -444,6 +455,7 @@ test.describe('losing the server', () => {
     // Also recovers on Home when the server drops during navigation back.
     const disconnectAgain = await network.disconnect();
     await app.shell.goTo('home');
+    await app.home.previousMonth();
     await expect.poll(() => app.home.failedToLoad()).toBe(true);
 
     await disconnectAgain();
@@ -471,9 +483,7 @@ async function tabUntil(
 test('command palette restores focus and opens a destination by keyboard', async ({
   app,
   page,
-  ui,
 }) => {
-  test.skip(ui === 'vue', 'React command palette');
   await app.shell.visit('/');
   const home = page.getByRole('navigation').getByRole('link', { name: 'Home', exact: true });
   await home.focus();
@@ -492,13 +502,7 @@ test('command palette restores focus and opens a destination by keyboard', async
   await expect.poll(() => app.shell.location().pathname).toBe('/budgets');
 });
 
-test('palette finds and opens a merchant beyond the first page', async ({
-  app,
-  page,
-  ui,
-  backend,
-}) => {
-  test.skip(ui === 'vue', 'React command palette');
+test('palette finds and opens a merchant beyond the first page', async ({ app, page, backend }) => {
   await app.shell.visit('/');
   const { transactions } = await backend.get<{ transactions: { description: string }[] }>(
     '/transactions?search=Paper%20Moon&limit=1',

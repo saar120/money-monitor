@@ -205,12 +205,7 @@ test.describe('where the money went', () => {
     await expect.poll(async () => (await app.cashFlow.selected())?.month).toBe(LAST_MONTH);
   });
 
-  test('recovers at every step when the data cannot load', async ({
-    app,
-    backend,
-    network,
-    ui,
-  }) => {
+  test('recovers at every step when the data cannot load', async ({ app, backend, network }) => {
     const transactions = /\/api\/transactions(\/summary)?$/;
     const amount = await spentOn(backend, 'groceries', LAST_MONTH);
     const market = { name: lastMonthMarket.description, amount: lastMonthMarket.amount };
@@ -230,17 +225,8 @@ test.describe('where the money went', () => {
     await expect.poll(() => app.explore.category()).toMatchObject({ month: LAST_MONTH, amount });
 
     // React shows a merchant from the category's own transactions, without asking again.
-    if (ui === 'react') {
-      await app.explore.openMerchant(market.name);
-      await expect
-        .poll(() => app.explore.merchant())
-        .toMatchObject({ month: LAST_MONTH, ...market });
-      return;
-    }
-    await network.failNextRequest('GET', transactions, 500);
+
     await app.explore.openMerchant(market.name);
-    await expect.poll(() => app.explore.loadError()).not.toBeNull();
-    await app.explore.retryLoading();
     await expect.poll(() => app.explore.merchant()).toMatchObject({ month: LAST_MONTH, ...market });
   });
 });
@@ -280,13 +266,7 @@ test('keeps the selected month when switching from monthly spending to cash flow
   await expect.poll(async () => (await app.cashFlow.selected())?.month).toBe(LAST_MONTH);
 });
 
-test('moves on from the month asked for while it still loads', async ({
-  app,
-  network,
-  page,
-  ui,
-}) => {
-  test.skip(ui === 'vue', 'The React pages wait for the figures before they change.');
+test('moves on from the month asked for while it still loads', async ({ app, network, page }) => {
   await app.explore.open('2026-09');
   await expect.poll(async () => (await app.explore.overview())?.month).toBe('2026-09');
 

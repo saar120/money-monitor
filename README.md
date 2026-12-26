@@ -26,23 +26,23 @@ A self-hosted personal finance platform that automatically scrapes transaction d
 | ----------------- | ----------------------------------------------------------------------------------- |
 | **Desktop**       | Electron (macOS, Windows, Linux)                                                    |
 | **Backend**       | Node.js + TypeScript, Fastify                                                       |
-| **Desktop UI**    | Vue 3 (Composition API), Vite, Tailwind CSS                                         |
+| **Desktop UI**    | React 19, Vite, Tailwind CSS                                                        |
 | **Database**      | SQLite via better-sqlite3, Drizzle ORM                                              |
 | **Scraping**      | israeli-bank-scrapers, Puppeteer + Stealth Plugin                                   |
 | **AI**            | Pi AI multi-provider framework (Anthropic, OpenAI, OpenCode Go, Google, OpenRouter) |
 | **MCP**           | Model Context Protocol SDK (stdio transport)                                        |
 | **Telegram**      | grammy                                                                              |
 | **Scheduling**    | node-cron (Israel timezone)                                                         |
-| **Charts**        | ECharts + vue-echarts (desktop); Victory Native + Skia (iPhone)                     |
+| **Charts**        | ECharts (desktop); Victory Native + Skia (iPhone)                                   |
 | **UI Components** | Reka UI (headless), Lucide icons                                                    |
 | **Testing**       | Vitest                                                                              |
 | **Validation**    | Zod                                                                                 |
 
 ## Development and architecture
 
-Read [docs/development.md](docs/development.md) for feature ownership, shared financial services, Advisor streaming, setup, native dependency recovery, validation, and synthetic UI QA. Desktop UI guidance is in [dashboard/README.md](dashboard/README.md); iPhone setup, fixtures, and pairing are in [mobile/README.md](mobile/README.md). [CONTEXT.md](CONTEXT.md) defines financial and synchronization terminology.
+Read [docs/development.md](docs/development.md) for feature ownership, shared financial services, Advisor streaming, setup, native dependency recovery, validation, and synthetic UI QA. Desktop UI guidance is in [desktop-ui/README.md](desktop-ui/README.md); iPhone setup, fixtures, and pairing are in [mobile/README.md](mobile/README.md). [CONTEXT.md](CONTEXT.md) defines financial and synchronization terminology.
 
-The desktop is Electron with a Vue dashboard and Fastify backend. The Mac owns calculations, credentials, scraping, and administration; the Expo/React Native iPhone client consumes a separate authenticated mobile API.
+The desktop is Electron with a React dashboard and Fastify backend. The Mac owns calculations, credentials, scraping, and administration; the Expo/React Native iPhone client consumes a separate authenticated mobile API.
 
 ## Supported Institutions
 
@@ -103,16 +103,16 @@ npm run dev:all
 
 # Or separately:
 npm run dev              # Backend (auto-reloads)
-npm run dashboard:dev    # Frontend (Vite dev server)
+npm run ui:dev    # Frontend (Vite dev server)
 ```
 
 - Backend API: http://localhost:3000
-- Dashboard: http://localhost:5173
+- Dashboard: http://localhost:5174
 
 #### 4. Production build
 
 ```bash
-npm run build    # Compiles TypeScript + builds Vue SPA
+npm run build    # Compiles TypeScript + builds React SPA
 npm run start    # Serves API + dashboard from compiled output
 ```
 
@@ -197,7 +197,7 @@ The bot supports AI-powered financial chat, receipt/image scanning, session mana
 | `src/ai/`                                 | Advisor, charts, categorization and saved sessions           |
 | `src/scraper/`, `src/telegram/`           | Bank collection, schedules and messaging                     |
 | `electron/`                               | Desktop lifecycle, safe storage and Tailscale access         |
-| `dashboard/`                              | Vue desktop UI; installed by the root npm workspace          |
+| `desktop-ui/`                             | React desktop UI; installed by the root npm workspace        |
 | `mobile/`                                 | Expo iPhone client; separate npm install and lockfile        |
 | `scripts/`, `patches/`                    | Build/QA helpers and scraper compatibility patches           |
 

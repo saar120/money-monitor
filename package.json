@@ -6,13 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "dev:all": "concurrently \"npm run dev\" \"npm run dashboard:dev\"",
-    "build": "shx rm -rf dist && tsc && shx cp -r src/db/migrations dist/db/migrations && npm run dashboard:build && npm run ui:build",
+    "dev:all": "concurrently \"npm run dev\" \"npm run ui:dev\"",
+    "build": "shx rm -rf dist && tsc && shx cp -r src/db/migrations dist/db/migrations && npm run ui:build",
     "start": "node dist/index.js",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
-    "dashboard:dev": "cd dashboard && npm run dev",
-    "dashboard:build": "cd dashboard && npm run build",
     "ui:dev": "npm run dev --workspace desktop-ui",
     "ui:build": "npm run build --workspace desktop-ui",
     "mcp": "tsx src/mcp-server.ts",
@@ -35,7 +33,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "postinstall": "patch-package",
-    "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm exec --workspace dashboard -- vue-tsc -b --noEmit && npm run typecheck --workspace desktop-ui && tsc -p e2e && tsc -p electron/testing",
+    "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm run typecheck --workspace desktop-ui && tsc -p e2e && tsc -p electron/testing",
     "test:electron": "vitest run --config electron/mobile-access/vitest.config.ts",
     "test:shell": "install-electron && playwright test -c electron/testing",
     "check": "node scripts/check.mjs",
@@ -49,10 +47,6 @@
       "eslint --fix",
       "prettier --write"
     ],
-    "*.vue": [
-      "eslint --fix",
-      "prettier --write"
-    ],
     "*.{css,json,md,yaml,yml}": [
       "prettier --write"
     ]
@@ -62,7 +56,6 @@
     "url": "http://local_proxy@127.0.0.1:36222/git/saar120/money-monitor"
   },
   "workspaces": [
-    "dashboard",
     "desktop-ui"
   ],
   "keywords": [],
@@ -123,7 +116,7 @@
       "dist/**/*.js",
       "dist/ai/categorization/merchants.json",
       "dist/db/migrations/**/*",
-      "dashboard/dist/**/*",
+      "desktop-ui/dist/**/*",
       "electron/**/*.js",
       "electron/**/*.mjs",
       "electron/icons/**/*",
@@ -182,7 +175,6 @@
     "electron-builder": "^26.15.3",
     "eslint": "^10.0.3",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-vue": "^10.8.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.3.3",
     "prettier": "^3.8.1",
@@ -191,8 +183,7 @@
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.57.0",
-    "vitest": "^4.0.18",
-    "vue-eslint-parser": "^10.4.0"
+    "vitest": "^4.0.18"
   },
   "engines": {
     "node": ">=22.22.2"

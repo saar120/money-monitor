@@ -28,7 +28,6 @@ import type {
   UpdateSnapshot,
 } from '../dist/shared/desktop-bridge.js';
 import { createAppearance } from './appearance.js';
-import { resolveDesktopUi } from './desktop-ui.js';
 import { menuLabels } from './menu-labels.js';
 import { applicationMenu } from './menu-template.js';
 import { MobileAccessControl } from './mobile-access/mobile-access-control.js';
@@ -95,11 +94,6 @@ const authToken = randomBytes(32).toString('hex');
 process.env.API_TOKEN = authToken;
 
 // ── 3. UI, theme and language, known before the window opens ────────────────
-const desktopUi = resolveDesktopUi({
-  appRoot: join(__dirname, '..'),
-  isPackaged: app.isPackaged,
-  override: process.env.MM_DESKTOP_UI,
-});
 const preferences = parsePreferences(readTextFile(join(dataDir, 'config.json')));
 let appearance: ReturnType<typeof createAppearance> | null = null;
 const windowStateFile = join(dataDir, 'window-state.json');
@@ -133,7 +127,6 @@ function buildMenus(): void {
   const template = applicationMenu({
     platform: process.platform,
     isPackaged: app.isPackaged,
-    appCommands: desktopUi.isReact,
     labels,
     send: sendCommand,
   });
@@ -405,14 +398,13 @@ function broadcastAppearance(): void {
   updateDockIcon();
   if (!appearance || !mainWindow) return;
   const current = appearance.current();
-  const usesMica = desktopUi.isReact && supportsWindowsMica(process.platform);
+  const usesMica = supportsWindowsMica(process.platform);
   mainWindow.setBackgroundColor(
     windowBackground(process.platform, current.dark, {
-      react: desktopUi.isReact,
       mica: usesMica,
     }),
   );
-  if (desktopUi.isReact && !isMac) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
+  if (!isMac) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
   mainWindow.webContents.send('shell:appearance', current);
 }
 
@@ -449,7 +441,7 @@ ipcMain.on('renderer:bootstrap', (event) => {
       version: app.getVersion(),
       dataPath: dataDir,
       appearance: appearance?.current(),
-      material: desktopUi.isReact && supportsWindowsMica(process.platform) ? 'mica' : null,
+      material: supportsWindowsMica(process.platform) ? 'mica' : null,
       fullscreen: mainWindow?.isFullScreen() ?? false,
     };
   } catch {
@@ -474,7 +466,6 @@ function createWindow(port: number) {
     ...windowChrome({
       platform: process.platform,
       dark: appearance?.current().dark ?? nativeTheme.shouldUseDarkColors,
-      customTitleBar: desktopUi.isReact,
     }),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -845,7 +836,6 @@ app.whenReady().then(async () => {
     if (isHiddenRun) app.dock?.hide();
     appearance = createAppearance({
       preferences,
-      ownsTheme: desktopUi.isReact,
       onChange: broadcastAppearance,
     });
     buildMenus();
@@ -876,9 +866,7 @@ app.whenReady().then(async () => {
 
     // Start server import
     const { createServer } = await import('../dist/server.js');
-    const { start, shutdown, onResume } = await createServer({
-      dashboardDir: desktopUi.dir,
-    });
+    const { start, shutdown, onResume } = await createServer();
     const port = await startDesktopServer(start);
     serverPort = port;
 

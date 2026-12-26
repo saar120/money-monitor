@@ -26,29 +26,5 @@ export default defineConfig<Options>({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [
-    { name: 'vue', use: { ui: 'vue' } },
-    // Stage 3 removes this list as areas get their React drivers.
-    {
-      name: 'react',
-      use: { ui: 'react' },
-      grep: [
-        /activity\.spec/,
-        /home\.spec/,
-        /budgets\.spec/,
-        /(categories|alerts)\.spec/,
-        /review\.spec/,
-        /(explore|comparison|cash-flow)\.spec/,
-        /net-worth\.spec/,
-        /accounts\.spec/,
-        /sync\.spec/,
-        /settings\.spec/,
-        /setup\.spec/,
-        /subscriptions\.spec/,
-        /advisor\.spec/,
-        /menus\.spec/,
-        /shell\.spec.*(live signs|old addresses|Hebrew layout|reaches Activity|palette finds)/,
-      ],
-    },
-  ],
+  projects: [{ name: 'react' }],
 });

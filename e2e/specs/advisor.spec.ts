@@ -38,7 +38,7 @@ test.describe('asking', () => {
     expect(await savedQuestions(backend)).toEqual([QUESTION, 'And last month?']);
   });
 
-  test('draws this month by category from the saved data', async ({ app, backend, ui, page }) => {
+  test('draws this month by category from the saved data', async ({ app, backend, page }) => {
     const { summary } = await backend.get<{ summary: { category: string; totalAmount: number }[] }>(
       `/transactions/summary?groupBy=category&expensesOnly=true&startDate=${THIS_MONTH}-01&endDate=${THIS_MONTH}-31`,
     );
@@ -49,7 +49,7 @@ test.describe('asking', () => {
     labels.set('uncategorized', 'Uncategorized');
     const largest = summary
       .map(({ category, totalAmount }) => ({
-        label: ui === 'react' ? (labels.get(category) ?? category) : category,
+        label: labels.get(category) ?? category,
         value: Math.abs(totalAmount),
       }))
       .sort((a, b) => b.value - a.value)
@@ -67,9 +67,8 @@ test.describe('asking', () => {
         },
       });
     await expect.poll(() => app.advisor.state()).toBe('ready');
-    if (ui === 'react')
-      for (const { label } of largest)
-        await expect(page.locator('figure').getByText(label, { exact: true }).last()).toBeVisible();
+    for (const { label } of largest)
+      await expect(page.locator('figure').getByText(label, { exact: true }).last()).toBeVisible();
     const drawn = await app.advisor.messages();
 
     await app.shell.reload();
@@ -77,7 +76,7 @@ test.describe('asking', () => {
     await expect.poll(() => app.advisor.messages()).toEqual(drawn);
   });
 
-  test('draws spending month by month', async ({ app, backend, ui }) => {
+  test('draws spending month by month', async ({ app, backend }) => {
     const { summary } = await backend.get<{ summary: { totalAmount: number }[] }>(
       `/transactions/summary?groupBy=month&expensesOnly=true&startDate=${LAST_MONTH}-01&endDate=${LAST_MONTH}-31`,
     );
@@ -85,11 +84,14 @@ test.describe('asking', () => {
     await app.advisor.ask('What is the trend?');
     await expect
       .poll(async () => (await app.advisor.messages()).at(-1)?.chart?.points.map((p) => p.label))
-      .toEqual(
-        ui === 'react'
-          ? ['April 2026', 'May 2026', 'June 2026', 'July 2026', 'August 2026', 'September 2026']
-          : ['2026-04', '2026-05', '2026-06', '2026-07', LAST_MONTH, THIS_MONTH],
-      );
+      .toEqual([
+        'April 2026',
+        'May 2026',
+        'June 2026',
+        'July 2026',
+        'August 2026',
+        'September 2026',
+      ]);
     const { chart } = (await app.advisor.messages()).at(-1)!;
     expect(chart!.points.at(-2)!.value).toBeCloseTo(Math.abs(summary[0]!.totalAmount), 2);
   });

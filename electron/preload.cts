@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
-  AppCommand,
   Appearance,
   DesktopBridge,
   Unsubscribe,
@@ -110,10 +109,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setLanguage: (language) => ipcRenderer.invoke('shell:set-language', language),
 
   onCommand: (callback) => subscribe('shell:command', callback),
-  onOpenSettings: (callback) =>
-    subscribe<AppCommand>('shell:command', (command) => {
-      if (command === 'settings') callback();
-    }),
 
   showContextMenu: (items, position) =>
     ipcRenderer.invoke('shell:context-menu', { items, position }),

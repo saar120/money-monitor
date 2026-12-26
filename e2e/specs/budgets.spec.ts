@@ -259,8 +259,7 @@ function sum(amounts: number[]) {
   return amounts.reduce((total, amount) => total + amount, 0);
 }
 
-test('palette opens creation forms and Back skips closed forms', async ({ app, page, ui }) => {
-  test.skip(ui === 'vue', 'React command palette');
+test('palette opens creation forms and Back skips closed forms', async ({ app, page }) => {
   await app.shell.visit('/');
   for (const [action, path] of [
     ['New budget', '/budgets'],

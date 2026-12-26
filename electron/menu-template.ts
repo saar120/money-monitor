@@ -11,24 +11,21 @@ const DESTINATIONS = APP_DESTINATIONS;
 export function applicationMenu(options: {
   platform: NodeJS.Platform;
   isPackaged: boolean;
-  /** Vue only handles `settings`, so the other commands wait for the React UI. */
-  appCommands: boolean;
   labels: MenuLabels;
   send(command: AppCommand): void;
 }): Item[] {
-  const { isPackaged, appCommands, labels, send } = options;
+  const { isPackaged, labels, send } = options;
   const isMac = options.platform === 'darwin';
   const command = (label: string, name: AppCommand, accelerator?: string): Item => ({
     label,
     accelerator,
     click: () => send(name),
   });
-  const ifCommands = (...items: Item[]) => (appCommands ? items : []);
 
   const settings = command(labels.settings, 'settings', 'CmdOrCtrl+,');
   // No accelerator: a sync signs in to banks and can send verification codes, so a stray
   // Ctrl+R must not start one.
-  const sync = ifCommands(command(labels.syncAccounts, 'sync-accounts'), separator);
+  const sync = [command(labels.syncAccounts, 'sync-accounts'), separator];
 
   const appMenu: Item = {
     label: 'Money Monitor',
@@ -66,7 +63,8 @@ export function applicationMenu(options: {
       { role: 'pasteAndMatchStyle', label: labels.pastePlain },
       { role: 'delete', label: labels.delete },
       { role: 'selectAll', label: labels.selectAll },
-      ...ifCommands(separator, command(labels.find, 'find', 'CmdOrCtrl+F')),
+      separator,
+      command(labels.find, 'find', 'CmdOrCtrl+F'),
     ],
   };
 
@@ -121,15 +119,7 @@ export function applicationMenu(options: {
     submenu: [{ role: 'about', label: labels.about }],
   };
 
-  return [
-    ...(isMac ? [appMenu] : []),
-    file,
-    edit,
-    view,
-    ...ifCommands(go),
-    window,
-    ...(isMac ? [] : [help]),
-  ];
+  return [...(isMac ? [appMenu] : []), file, edit, view, go, window, ...(isMac ? [] : [help])];
 }
 
 /** The menu for text: spelling and editing in fields, Copy on a selection, nothing elsewhere. */

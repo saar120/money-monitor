@@ -137,8 +137,6 @@ export interface DesktopBridge {
   setLanguage(language: LanguageChoice): Promise<void>;
 
   onCommand(callback: (command: AppCommand) => void): Unsubscribe;
-  /** The `settings` command alone, for the Vue UI. */
-  onOpenSettings(callback: () => void): Unsubscribe;
 
   /**
    * Resolves to the chosen id, or null when dismissed. Opens at the pointer unless `position`

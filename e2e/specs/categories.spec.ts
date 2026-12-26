@@ -229,13 +229,7 @@ test('rejects an invalid category identifier before saving', async ({ app }, inf
   expect(await app.categories.canSave()).toBe(false);
 });
 
-test('staying keeps a category draft and leaving discards it', async ({
-  app,
-  page,
-  ui,
-  network,
-}) => {
-  test.skip(ui === 'vue', 'React navigation guard');
+test('staying keeps a category draft and leaving discards it', async ({ app, page, network }) => {
   await app.categories.open();
   await app.categories.startNew();
   await app.categories.fill({ name: hobbies.name });

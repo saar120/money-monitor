@@ -20,7 +20,6 @@ npm run test:electron    # unit tests
 
 | Variable              | Effect                                                                      |
 | --------------------- | --------------------------------------------------------------------------- |
-| `MM_DESKTOP_UI`       | `vue` or `react`. Unpackaged runs only.                                     |
 | `MM_SHELL_HIDDEN=1`   | No window and no Dock icon. `test:shell` sets it outside CI.                |
 | `MM_SHELL_EXECUTABLE` | Runs `test:shell` against a packaged app, given the path of its executable. |
 
@@ -50,9 +49,3 @@ The menu sends an `AppCommand` to the page; the page decides what it does. Go to
 ## File dialogs
 
 `<input type="file">` and blob downloads open the native dialogs. The request and navigation rules in `main.ts` let both through, and `test:shell` covers it, so the bridge has no file calls.
-
-## Switching to the React UI
-
-1. Set `DEFAULT_DESKTOP_UI` in `desktop-ui.ts` to `react`. This also turns on the custom title bar on Windows and Linux, the theme owned by the shell, and the app command menu items.
-2. In `package.json`, replace `dashboard/dist` with `desktop-ui/dist` in `build.files`.
-3. Delete `update-state.ts` together with `dashboard/`.

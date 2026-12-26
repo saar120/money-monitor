@@ -14,17 +14,13 @@ function accentColor(): string {
 /**
  * Theme, accent and language as the window and the page see them. `preferences` is shared with
  * the caller, so there is one copy of the choices.
- *
- * `ownsTheme` is false for Vue, which never reports later theme changes: pinning `themeSource`
- * for it would leave `prefers-color-scheme` stuck on the choice from launch.
  */
 export function createAppearance(options: {
   preferences: { theme: ThemeChoice; language: LanguageChoice };
-  ownsTheme: boolean;
   onChange(): void;
 }) {
   const { preferences } = options;
-  if (options.ownsTheme) nativeTheme.themeSource = preferences.theme;
+  nativeTheme.themeSource = preferences.theme;
 
   nativeTheme.on('updated', options.onChange);
   if (process.platform === 'darwin') {

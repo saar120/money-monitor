@@ -34,16 +34,14 @@ export async function removeDataDir(dataDir: string): Promise<void> {
 
 export interface LaunchOptions {
   dataDir: string;
-  ui?: 'vue' | 'react';
   /** Hidden by default on a developer's machine, visible in CI. */
   visible?: boolean;
 }
 
 /** The command line that isolates the shell. `MM_SHELL_EXECUTABLE` tests a packaged app instead. */
-export function shellCommand({ dataDir, ui = 'vue', visible = !!process.env.CI }: LaunchOptions) {
+export function shellCommand({ dataDir, visible = !!process.env.CI }: LaunchOptions) {
   const executablePath = process.env.MM_SHELL_EXECUTABLE;
   const env: Record<string, string> = {
-    MM_DESKTOP_UI: ui,
     MM_SHELL_HIDDEN: visible ? '0' : '1',
   };
   for (const [name, value] of Object.entries(process.env)) {

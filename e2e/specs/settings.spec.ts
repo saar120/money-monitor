@@ -27,8 +27,7 @@ test.describe('language and appearance', () => {
 });
 
 test.describe('saving', () => {
-  test('keeps a rejected custom schedule for correction', async ({ app, ui, page, guard }) => {
-    test.skip(ui !== 'react', 'The React form displays the schedule error inline.');
+  test('keeps a rejected custom schedule for correction', async ({ app, page, guard }) => {
     await app.settings.open();
     await app.settings.change({ refreshSchedule: 'Every day at 18:00' });
     await app.settings.change({ refreshSchedule: 'Custom schedule' });
@@ -133,14 +132,12 @@ test.describe('saving', () => {
     expect(await savedSettings(backend)).toMatchObject({ SCRAPE_START_DATE_MONTHS_BACK: 9 });
   });
 
-  test('is not offered when the settings did not load', async ({ app, network, ui }) => {
+  test('is not offered when the settings did not load', async ({ app, network }) => {
     await app.accounts.open();
     await network.failNextRequest('GET', /\/api\/settings$/, 500);
-    if (ui === 'react') {
-      // The window already holds the settings here. A new one reads them twice while it starts.
-      await network.failNextRequest('GET', /\/api\/settings$/, 500);
-      await app.settings.open();
-    } else await app.shell.goTo('settings');
+    // The window already holds the settings here. A new one reads them twice while it starts.
+    await network.failNextRequest('GET', /\/api\/settings$/, 500);
+    await app.settings.open();
     await expect.poll(() => app.settings.loadError()).not.toBeNull();
     await app.settings.retryLoading();
     await expect.poll(() => app.settings.loadError()).toBeNull();
@@ -434,12 +431,7 @@ async function savedRules(backend: Backend) {
   return rules.map(({ name }) => name);
 }
 
-test('refreshes the key hint and preserves it when typing is undone', async ({
-  app,
-  ui,
-  backend,
-}) => {
-  test.skip(ui !== 'react', 'Immediate key hints are part of the React settings page.');
+test('refreshes the key hint and preserves it when typing is undone', async ({ app, backend }) => {
   await app.settings.open();
   await app.settings.enterSecret('Anthropic key', 'synthetic-secret-7744');
   await saveSettings(app);

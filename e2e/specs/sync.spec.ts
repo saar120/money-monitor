@@ -9,12 +9,7 @@ const [flight] = bank.newTransactions;
 test.describe('syncing everything', () => {
   test.beforeEach(async ({ backend }) => switchOffDemoAccounts(backend));
 
-  test('refreshes Home while the second account still needs a code', async ({
-    app,
-    backend,
-    ui,
-  }) => {
-    test.skip(ui === 'vue', 'React refreshes after each account');
+  test('refreshes Home while the second account still needs a code', async ({ app, backend }) => {
     await connectAccount(backend, 'leumi', CHECKING);
     await connectAccount(backend, 'oneZero', ONE);
     await app.home.open();

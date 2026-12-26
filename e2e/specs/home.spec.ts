@@ -45,9 +45,8 @@ test.describe('the month at a glance', () => {
     });
   });
 
-  test('every figure leads to what is behind it', async ({ app, backend, ui }) => {
+  test('every figure leads to what is behind it', async ({ app, backend }) => {
     const behind = await reported(backend, lastMonth);
-    const { total: netWorth } = await backend.get<{ total: number }>('/net-worth');
 
     await app.home.open({ month: LAST_MONTH });
     await expect
@@ -57,7 +56,7 @@ test.describe('the month at a glance', () => {
         income: behind.income,
         cashFlow: expect.closeTo(behind.income - behind.spending, 2),
         // The React Home leaves net worth to its own page.
-        netWorth: ui === 'vue' ? expect.closeTo(netWorth, 2) : null,
+        netWorth: null,
       });
 
     const received = await reported(backend, { ...lastMonth, minAmount: '0.01' });
@@ -69,11 +68,6 @@ test.describe('the month at a glance', () => {
     await app.home.openFigure('cashFlow');
     await expect.poll(() => app.shell.location().pathname).toBe('/cash-flow');
     expect(app.shell.location().searchParams.get('month')).toBe(LAST_MONTH);
-
-    if (ui === 'react') return;
-    await app.home.open({ month: LAST_MONTH });
-    await app.home.openFigure('netWorth');
-    await expect.poll(() => app.shell.currentDestination()).toBe('net-worth');
   });
 
   test('another month changes the numbers', async ({ app, backend }) => {
@@ -127,34 +121,6 @@ test.describe('the month at a glance', () => {
     });
   });
 
-  test('monthly budget pace agrees with the Budgets page', async ({ app, backend, ui }) => {
-    test.skip(ui === 'react', 'The React Home has no budgets panel, only what is left.');
-    // A yearly budget must stay out of Home's monthly pace totals.
-    await backend.send('POST', '/budgets', {
-      name: 'Annual travel',
-      amount: 12_000,
-      period: 'yearly',
-      categoryNames: ['travel'],
-      alertThreshold: 80,
-      alertEnabled: true,
-    });
-
-    await app.home.open();
-    await expect.poll(() => app.home.budgetPace()).not.toBeNull();
-    const pace = (await app.home.budgetPace())!;
-
-    await app.home.openBudgets();
-    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
-    expect(app.shell.location().searchParams.get('month')).toBe(THIS_MONTH);
-    await expect.poll(() => app.shell.busy()).toBe(false);
-    await expect.poll(async () => (await app.budgets.rows()).length).toBeGreaterThan(0);
-
-    const totals = await app.budgets.totals();
-    expect(pace.planned).toBeCloseTo(totals.limit, 2);
-    expect(pace.remaining).toBeCloseTo(totals.left, 2);
-    expect(pace.percent).toBe(Math.round((totals.spent / totals.limit) * 100));
-  });
-
   test('left in budgets agrees with the Budgets page', async ({ app }) => {
     await app.home.open();
     const left = await app.home.leftInBudgets();
@@ -186,14 +152,10 @@ test.describe('the month at a glance', () => {
     expect((await app.activity.totals()).spending).toBe(spending);
   });
 
-  test('reads how much was spent by any day of the month', async ({ app, backend, ui }) => {
+  test('reads how much was spent by any day of the month', async ({ app, backend }) => {
     // While budgets run, the React line shows what is left of them, so it is read a month back.
-    const vue = ui === 'vue';
-    const byThe11th = await reported(
-      backend,
-      vue ? { ...soFar, endDate: market.date } : { ...lastMonth, endDate: `${LAST_MONTH}-11` },
-    );
-    await app.home.open(vue ? {} : { month: LAST_MONTH });
+    const byThe11th = await reported(backend, { ...lastMonth, endDate: `${LAST_MONTH}-11` });
+    await app.home.open({ month: LAST_MONTH });
     expect(await app.home.spendingByDay(11)).toBeCloseTo(byThe11th.spending, 2);
   });
 
@@ -205,7 +167,7 @@ test.describe('the month at a glance', () => {
       .toMatchObject({ description: books.description, amount: books.amount });
   });
 
-  test('keeps what loaded when part of the data fails', async ({ app, network, ui }) => {
+  test('keeps what loaded when part of the data fails', async ({ app, network }) => {
     await network.failNextRequest('GET', /\/api\/transactions\/summary$/, 500);
     await app.home.open();
 
@@ -215,7 +177,7 @@ test.describe('the month at a glance', () => {
       spending: null,
       income: null,
       cashFlow: null,
-      netWorth: ui === 'vue' ? expect.any(Number) : null,
+      netWorth: null,
     });
     expect(await app.home.recentTransactions()).not.toEqual([]);
 
@@ -225,8 +187,7 @@ test.describe('the month at a glance', () => {
   });
 });
 
-test('does not pass off unknown coming charges as none', async ({ app, network, ui }) => {
-  test.skip(ui === 'vue', 'The Vue Home has no such figure.');
+test('does not pass off unknown coming charges as none', async ({ app, network }) => {
   await network.failNextRequest('GET', /\/api\/recurring-payments$/, 500);
   await app.home.open();
 
@@ -283,13 +244,7 @@ test.describe('what needs attention', () => {
     await expect.poll(() => app.shell.currentDestination()).toBe('accounts');
   });
 
-  test('reports a failed review list even when the count loads', async ({
-    app,
-    network,
-    page,
-    ui,
-  }) => {
-    test.skip(ui === 'vue', 'Only React loads the review list on Home');
+  test('reports a failed review list even when the count loads', async ({ app, network, page }) => {
     await network.failNextRequest('GET', /\/api\/transactions$/, 500);
     await page.route(
       (url) => url.pathname === '/api/transactions' && !url.searchParams.has('needsReview'),
@@ -312,7 +267,7 @@ test.describe('what needs attention', () => {
       .toMatchObject({ toReview: review.length + 1, incomplete: false });
   });
 
-  test('tells what was added since the last visit', async ({ app, backend, ui }) => {
+  test('tells what was added since the last visit', async ({ app, backend }) => {
     // SQLite stamps new rows with the real time, so everything counts as added after the first visit.
     const added = await backend.get<{ transactions: number; spent: number }>(
       `/transactions/since?since=${TODAY}T07:00:00.000Z`,
@@ -325,7 +280,7 @@ test.describe('what needs attention', () => {
       .poll(async () => (await app.home.attention()).sinceLastVisit)
       .toEqual({
         transactions: added.transactions,
-        spent: ui === 'vue' ? expect.closeTo(added.spent, 2) : null,
+        spent: null,
       });
     await app.home.resolve('sinceLastVisit');
     await expect.poll(() => app.shell.currentDestination()).toBe('activity');

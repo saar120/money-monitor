@@ -7,7 +7,6 @@ import {
   removeDataDir,
   repoRoot,
 } from '../../electron/testing/launch.ts';
-import type { UiName } from '../drivers/index.ts';
 import { waitPaintedAndIdle } from './browser.ts';
 import { checkTimed, type MeasureResult } from './budgets.ts';
 
@@ -18,7 +17,7 @@ const SHELL_RUNS = 3;
  * using the isolated launcher in electron/testing/launch.ts.
  * Requires `npm run electron:prebuild` (or `MM_SHELL_EXECUTABLE`) beforehand.
  */
-export async function measureDesktopStart(ui: UiName): Promise<MeasureResult> {
+export async function measureDesktopStart(): Promise<MeasureResult> {
   if (!process.env.MM_SHELL_EXECUTABLE && !existsSync(join(repoRoot, 'electron/main.js'))) {
     throw new Error(
       'Missing compiled Electron main process (electron/main.js). Run "npm run electron:prebuild" first.',
@@ -36,7 +35,7 @@ export async function measureDesktopStart(ui: UiName): Promise<MeasureResult> {
     let shell: Awaited<ReturnType<typeof launchShell>> | undefined;
     try {
       const startedAt = performance.now();
-      shell = await launchShell({ dataDir, ui });
+      shell = await launchShell({ dataDir });
       await shell.page
         .locator('main h1, .setup-shell, #root > *, #app > *')
         .first()

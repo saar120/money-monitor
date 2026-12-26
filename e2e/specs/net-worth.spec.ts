@@ -175,8 +175,7 @@ test.describe('investments', () => {
     await app.netWorth.openAsset(PORTFOLIO);
   }
 
-  test('asks before leaving a changed holding price', async ({ app, backend, page, ui }) => {
-    test.skip(ui !== 'react', 'The React price editor guards navigation.');
+  test('asks before leaving a changed holding price', async ({ app, backend, page }) => {
     await openPortfolio(app, backend);
     await page.getByRole('button', { name: 'Update values', exact: true }).click();
     const price = page.getByLabel(`Price per unit: ${FUND}`, { exact: true });
@@ -495,8 +494,7 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-test('a selected stretch explains the change to the agora', async ({ ui, app, page }) => {
-  test.skip(ui !== 'react', 'Stretch selection is available on the new desktop chart.');
+test('a selected stretch explains the change to the agora', async ({ app, page }) => {
   const { selectStretch } = await import('../drivers/react/net-worth.ts');
   await app.netWorth.open();
   const read = await selectStretch(page);

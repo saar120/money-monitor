@@ -42,8 +42,6 @@ export interface HomeDriver {
   /** Spending so far on the day of the month, as read from the month's chart. */
   spendingByDay(day: number): Promise<number>;
 
-  /** Monthly budgets together, or `null` when hidden or unavailable. */
-  budgetPace(): Promise<{ percent: number; planned: number; remaining: number } | null>;
   openBudgets(): Promise<void>;
   /** What the monthly budgets still allow, or `null` when Home does not show it. */
   leftInBudgets(): Promise<number | null>;

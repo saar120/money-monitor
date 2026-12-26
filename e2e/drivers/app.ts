@@ -17,7 +17,7 @@ import type { SubscriptionsDriver } from './contract/subscriptions.ts';
 import type { SyncDriver } from './contract/sync.ts';
 
 /**
- * The app in the user's words. Specs use only this; each UI implements it once.
+ * The app in the user's words. Specs use only this.
  * Reads return plain values, so specs can wait on them with `expect.poll`.
  */
 export interface App {

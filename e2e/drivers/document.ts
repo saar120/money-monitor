@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Destination, ShellDriver } from './contract/shell.ts';
 
-/** The address of each destination. Both UIs keep them. */
+/** The address of each destination. */
 export const addresses: Record<Destination, string> = {
   home: '/',
   activity: '/transactions',
@@ -18,7 +18,7 @@ export const addresses: Record<Destination, string> = {
   settings: '/settings',
 };
 
-/** What can be asked of any web page, whichever UI drew it. */
+/** What can be asked of any web page. */
 export function documentDriver(page: Page) {
   return {
     location: () => new URL(page.url()),
@@ -169,17 +169,9 @@ export function documentDriver(page: Page) {
               )) ||
             tag === 'textarea' ||
             tag === 'select' ||
-            [
-              'textbox',
-              'searchbox',
-              'combobox',
-              'listbox',
-              'spinbutton',
-              'switch',
-              'checkbox',
-              'radio',
-              'slider',
-            ].includes(role ?? '');
+            ['textbox', 'searchbox', 'combobox', 'listbox', 'spinbutton', 'slider'].includes(
+              role ?? '',
+            );
           if (!isField) {
             const content = visibleText(el);
             if (content) return content;

@@ -99,7 +99,6 @@ test.describe('sample data after setup', () => {
   test('shows sample data and the banner on every page, then restores empty real data', async ({
     app,
     backend,
-    ui,
   }) => {
     await app.shell.visit('/');
     await expect.poll(() => app.setup.isOpen()).toBe(true);
@@ -134,7 +133,7 @@ test.describe('sample data after setup', () => {
     ];
     for (const destination of destinations) {
       // React opens Categories from Explore and Settings; it has no place of its own in the sidebar.
-      if (ui === 'react' && destination === 'categories') continue;
+      if (destination === 'categories') continue;
       await app.shell.goTo(destination);
       await expect.poll(() => app.shell.currentDestination()).toBe(destination);
       expect(await app.settings.showsSampleData()).toBe(true);

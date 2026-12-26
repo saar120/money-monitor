@@ -2,7 +2,7 @@ import { test as base, expect } from '@playwright/test';
 import { shiftClock } from '../backend/clock.ts';
 import { NOW, type World } from '../backend/world.ts';
 import type { App } from '../drivers/app.ts';
-import { uis, type UiName } from '../drivers/index.ts';
+import { createApp, uiDir } from '../drivers/index.ts';
 import { startBackend, type Backend } from './backend.ts';
 import { installDesktopBridge, type DesktopOptions } from './desktop.ts';
 import { watchPage, type PageGuard } from './guard.ts';
@@ -12,8 +12,6 @@ export { expect };
 export * from '../backend/world.ts';
 
 export interface Options {
-  /** Which UI to drive; set per Playwright project. */
-  ui: UiName;
   /** The data the app starts with. */
   world: World;
   language: 'en' | 'he';
@@ -34,14 +32,13 @@ interface Fixtures {
 }
 
 export const test = base.extend<Options & Fixtures>({
-  ui: ['vue', { option: true }],
   world: ['seeded', { option: true }],
   language: ['en', { option: true }],
   theme: ['light', { option: true }],
   desktop: [null, { option: true }],
 
-  backend: async ({ ui, world }, use, testInfo) => {
-    const backend = await startBackend({ world, uiDir: uis[ui].dir, clockOffsetMs: clockOffset() });
+  backend: async ({ world }, use, testInfo) => {
+    const backend = await startBackend({ world, uiDir, clockOffsetMs: clockOffset() });
     await use(backend);
     await backend.stop();
     if (testInfo.status !== testInfo.expectedStatus)
@@ -56,7 +53,7 @@ export const test = base.extend<Options & Fixtures>({
 
   network: ({ page, guard }, use) => use(controlNetwork(page, guard)),
 
-  app: async ({ page, ui, backend, guard: _guard, language, theme, desktop }, use) => {
+  app: async ({ page, backend, guard: _guard, language, theme, desktop }, use) => {
     await page.addInitScript(shiftClock, clockOffset());
     await page.addInitScript(
       (choice) => {
@@ -66,7 +63,7 @@ export const test = base.extend<Options & Fixtures>({
       { 'money-monitor-language': language, 'money-monitor-theme': theme },
     );
     if (desktop) await page.addInitScript(installDesktopBridge, desktop);
-    await use(uis[ui].create(page, backend.origin));
+    await use(createApp(page, backend.origin));
   },
 });
 

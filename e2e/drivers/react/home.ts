@@ -102,7 +102,6 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
     },
 
     // The design has no budgets panel.
-    budgetPace: async () => null,
     openBudgets: () => main.locator('[data-home-hero-link]').click(),
     async leftInBudgets() {
       await hero.first().waitFor();

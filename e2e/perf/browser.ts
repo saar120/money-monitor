@@ -10,7 +10,7 @@ import { known, NOW, TIMEZONE } from '../backend/world.ts';
 import type { App } from '../drivers/app.ts';
 import type { Destination } from '../drivers/contract/shell.ts';
 import { addresses } from '../drivers/document.ts';
-import { uis, type UiName } from '../drivers/index.ts';
+import { createApp } from '../drivers/index.ts';
 import { checkTimed, type MeasureResult } from './budgets.ts';
 import { launchpadFor, perfPages, type PerfPage } from './pages.ts';
 
@@ -40,23 +40,21 @@ declare global {
   }
 }
 
-export async function measureBrowser(ui: UiName, origin: string): Promise<MeasureResult[]> {
+export async function measureBrowser(origin: string): Promise<MeasureResult[]> {
   const browser = await chromium.launch();
   try {
     // One untimed load warms the Chromium binary, fonts, and SQLite OS page cache.
-    await runColdStart(browser, ui, origin, 1);
+    await runColdStart(browser, origin, 1);
 
-    const coldNormal = await repeat(COLD_RUNS, () => runColdStart(browser, ui, origin, 1));
-    const coldSlow = await repeat(COLD_RUNS, () =>
-      runColdStart(browser, ui, origin, SLOW_CPU_RATE),
-    );
+    const coldNormal = await repeat(COLD_RUNS, () => runColdStart(browser, origin, 1));
+    const coldSlow = await repeat(COLD_RUNS, () => runColdStart(browser, origin, SLOW_CPU_RATE));
 
-    const pages = perfPages[ui];
-    const pageNormal = await runPageChanges(browser, ui, origin, pages, 1);
-    const pageSlow = await runPageChanges(browser, ui, origin, pages, SLOW_CPU_RATE);
+    const pages = perfPages;
+    const pageNormal = await runPageChanges(browser, origin, pages, 1);
+    const pageSlow = await runPageChanges(browser, origin, pages, SLOW_CPU_RATE);
 
-    const inputNormal = await runInputLatency(browser, ui, origin, 1);
-    const inputSlow = await runInputLatency(browser, ui, origin, SLOW_CPU_RATE);
+    const inputNormal = await runInputLatency(browser, origin, 1);
+    const inputSlow = await runInputLatency(browser, origin, SLOW_CPU_RATE);
 
     return [
       checkTimed('cold:normal', 'Cold start to usable', coldNormal, 'coldStartMs'),
@@ -121,7 +119,6 @@ interface Session {
 
 async function openSession(
   browser: Browser,
-  ui: UiName,
   origin: string,
   options: { cpuRate: number; disableCache?: boolean; observeEvents?: boolean },
 ): Promise<Session> {
@@ -154,7 +151,7 @@ async function openSession(
     await page.addInitScript(installEventTimingObserver);
   }
 
-  const app = uis[ui].create(page, origin);
+  const app = createApp(page, origin);
   return {
     context,
     page,
@@ -170,13 +167,8 @@ async function openSession(
  * Measures a fresh browser context with cache disabled from navigation start
  * (`performance.timeOrigin`) until Activity shows rows and the main thread is free.
  */
-async function runColdStart(
-  browser: Browser,
-  ui: UiName,
-  origin: string,
-  cpuRate: number,
-): Promise<number> {
-  const session = await openSession(browser, ui, origin, { cpuRate, disableCache: true });
+async function runColdStart(browser: Browser, origin: string, cpuRate: number): Promise<number> {
+  const session = await openSession(browser, origin, { cpuRate, disableCache: true });
   try {
     await session.app.activity.open();
     await waitUntil(
@@ -195,7 +187,6 @@ type PageSamples = Record<'first' | 'return', Map<Destination, number[]>>;
 
 async function runPageChanges(
   browser: Browser,
-  ui: UiName,
   origin: string,
   pages: readonly PerfPage[],
   cpuRate: number,
@@ -206,7 +197,7 @@ async function runPageChanges(
 
   for (let run = 0; run < PAGE_RUNS; run++) {
     // Fresh context per run keeps HTTP/module cache empty for the first-visit pass.
-    const session = await openSession(browser, ui, origin, { cpuRate, disableCache: true });
+    const session = await openSession(browser, origin, { cpuRate, disableCache: true });
     try {
       await session.app.shell.visit(addresses[launchpad]);
       await waitUntil(
@@ -282,11 +273,10 @@ interface InputSamples {
 
 async function runInputLatency(
   browser: Browser,
-  ui: UiName,
   origin: string,
   cpuRate: number,
 ): Promise<InputSamples> {
-  const session = await openSession(browser, ui, origin, { cpuRate, observeEvents: true });
+  const session = await openSession(browser, origin, { cpuRate, observeEvents: true });
   try {
     const { page, app } = session;
     await app.activity.open();

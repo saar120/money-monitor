@@ -6,8 +6,7 @@ For the approved app-wide visual and interaction direction, see [the design lang
 
 | Change                                     | Entry points                                                                                                                  |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Desktop pages and routing                  | `dashboard/src/main.ts`, `dashboard/src/components/`, `dashboard/README.md`                                                   |
-| New desktop UI in React                    | `desktop-ui/`, `desktop-ui/README.md` for its structure and rules                                                             |
+| Desktop pages and routing                  | `desktop-ui/`, `desktop-ui/README.md` for its structure and rules                                                             |
 | HTTP contract of the desktop API           | `src/shared/api/`, used by the routes and by `desktop-ui`                                                                     |
 | Desktop end-to-end journeys                | `e2e/`, `e2e/README.md`                                                                                                       |
 | iPhone screens and navigation              | `mobile/app/`, `mobile/src/navigation-state.ts`, `mobile/README.md`                                                           |
@@ -28,7 +27,7 @@ The Mac owns financial calculations, credentials, scraping, and administration. 
 
 `src/ai/agent.ts` emits text and chart events. `src/ai/chart-data.ts` calculates points; `src/ai/advisor-chart.ts` validates the chart contract; `src/ai/sessions.ts` stores replies and charts.
 
-- Desktop: `src/api/ai.routes.ts` → `dashboard/src/api/client.ts` → `dashboard/src/components/AiChat.vue` and `AdvisorChartView.vue`.
+- Desktop: `src/api/ai.routes.ts` → `desktop-ui/src/features/advisor/`.
 - iPhone: `src/mobile/advisor-routes.ts` → `mobile/src/mobile-api.ts` → `mobile/app/(tabs)/advisor.tsx`. `electron/main.ts` supplies the mobile read-only agent.
 - API regressions: `src/api/ai.routes.test.ts` and `src/mobile/advisor-routes.test.ts` cover streaming and reopening saved charts. Run both when changing Advisor events or persistence.
 
@@ -43,7 +42,7 @@ npm --prefix mobile ci
 
 Keep dependencies local to each checkout. Normal installs run patch-package and native package setup. A mobile install with `--ignore-scripts` lacks the Skia binaries; rerun the normal install before a native build. Scraper upgrades also need the matching patch in `patches/`.
 
-Run `npm run dev:all` for backend and dashboard; standalone configuration comes from `.env.example`. `npm run dashboard:dev` is sufficient for the synthetic browser smoke test below. Run `npm run electron:dev` for Electron; its prebuild compiles the backend, dashboard and shell. Read [electron/README.md](../electron/README.md) before running or testing the desktop app: a plain run opens your real data.
+Run `npm run dev:all` for backend and dashboard; standalone configuration comes from `.env.example`. Run `npm run electron:dev` for Electron; its prebuild compiles the backend, dashboard and shell. Read [electron/README.md](../electron/README.md) before running or testing the desktop app: a plain run opens your real data.
 
 ### SQLite runtime
 
@@ -89,15 +88,6 @@ After changing the bootstrap contract, use `npm run mobile:bootstrap-schema:gene
 
 The journeys in `e2e/` run the real backend on disposable data: see [e2e/README.md](../e2e/README.md).
 
-For the older smoke scripts, start `npm run dashboard:dev`, then in another terminal:
-
-```bash
-node scripts/smoke-dashboard-motion.mjs
-node scripts/smoke-dashboard-screens.mjs
-```
-
-The script intercepts API requests with synthetic responses, so it needs no backend or personal database. It exercises desktop/narrow layouts, Hebrew, reduced motion, filters, and detail panels. The screen smoke starts a disposable demo API and checks every production route, asset editor, settings labels, setup, and sign-in dialogs in English/light and Hebrew/dark. It simulates Electron mobile access and updates and blocks external services. Both scripts use Chrome; set `CHROME_PATH` for another installation and `MM_DASHBOARD_URL` for another Vite URL.
-
 ### iPhone
 
 Run `npm --prefix mobile run e2e:ios` for a Release simulator build and the sequential Maestro flows. Fixture launch arguments and the separate real pairing check are documented in `mobile/README.md`.
@@ -124,7 +114,7 @@ The Expo CLI uses the patched Zod 4 override; validate an iOS export after upgra
 Electron uses a sandboxed CommonJS preload (`electron/preload.cts`). Its initial
 configuration comes from main-frame-validated IPC, never renderer environment
 variables. Keep permission checks denied unless a feature explicitly needs one.
-The CSP permits inline styles for Vue/ECharts, but does not permit inline scripts,
+The CSP permits inline styles for React/ECharts, but does not permit inline scripts,
 external images, frames from other origins, or external connections.
 
 Desktop startup requires OS-backed secure storage (Linux `basic_text` is rejected).

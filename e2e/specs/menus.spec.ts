@@ -12,7 +12,6 @@ interface MenuWindow {
 const { books, market, subscription } = known;
 
 test.use({ desktop: { platform: 'darwin' } });
-test.skip(({ ui }) => ui !== 'react', 'Menus and page commands are built in React');
 
 test.beforeEach(async ({ page, app: _app }) => {
   await page.addInitScript(() => {

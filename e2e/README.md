@@ -4,9 +4,8 @@ Playwright tests of what people do with the app, against the real backend and a 
 
 ```bash
 npm run build                          # backend and UI, needed after each change to them
-npm run e2e -- --project=vue           # every journey in the Vue UI
-npm run e2e -- --project=react         # every journey the React UI supports
-npm run e2e -- --project=vue activity -g "note"
+npm run e2e
+npm run e2e -- activity -g "note"
 npx playwright show-report .e2e/report
 ```
 
@@ -18,7 +17,6 @@ Two runs at the same time need their own `--output .e2e/<name>`, or they delete 
 | ------------------ | -------------------------------------------------------------------------------- |
 | `specs/`           | What a person wants and what must be true afterwards. No selectors, no UI names. |
 | `drivers/contract` | One interface per area, in the user's words.                                     |
-| `drivers/vue`      | How to do it in the Vue UI.                                                      |
 | `drivers/react`    | How to do it in the React UI.                                                    |
 | `support/`         | Fixtures: `app`, `backend`, `network`, `guard`.                                  |
 | `backend/`         | The server process, its data, and fakes for services outside the app.            |
@@ -40,11 +38,10 @@ Everything in this repository: routes, services, database, migrations, streaming
 
 ## Speed
 
-Repeatable speed checks against a production build and a synthetic three-year database (~10,000 transactions), run once per UI in a single browser with reduced motion off. Results print as one table, write to `.e2e/perf/<ui>.json`, and exit with 1 if any budget in `perf/budgets.ts` is broken.
+Repeatable speed checks against a production build and a synthetic three-year database (~10,000 transactions), run in a single browser with reduced motion off. Results print as one table, write to `.e2e/perf/react.json`, and exit with 1 if any budget in `perf/budgets.ts` is broken.
 
 ```bash
-npm run perf                  # React UI (default)
-npm run perf -- vue           # Vue UI baseline
+npm run perf
 npm run perf -- --shell       # also measure cold Electron start (needs npm run electron:prebuild)
 ```
 
@@ -56,6 +53,6 @@ What each number means:
 - **Input latency**: Event Timing (`PerformanceObserver` type `event`, `durationThreshold: 16`) from input to next paint on a four-page (~240-row) Activity list for search typing, opening details, ticking a row, and opening a row category select, at normal CPU and 4x throttled.
 - **Desktop start (`--shell`)**: launching the isolated Electron shell (`electron/testing/launch.ts`) until the first page paints and the main thread is free.
 
-Each timed measure repeats several times and reports the median (checked against the budget) alongside the worst sample. To add a newly built React screen to page-change measurements, append one line with its destination and driver-based readiness check to `perfPages.react` in `perf/pages.ts`.
+Each timed measure repeats several times and reports the median (checked against the budget) alongside the worst sample. To add a newly built React screen to page-change measurements, append one line with its destination and driver-based readiness check to `perfPages` in `perf/pages.ts`.
 
 Numbers from a busy machine mean nothing: check the printed `loadavg` and close heavy background work before trusting a regression or comparing runs.

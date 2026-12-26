@@ -37,13 +37,6 @@ export function reactReview(page: Page, shell: ShellDriver): ReviewDriver {
         reviewed: Number(el.getAttribute('data-reviewed')),
         skipped: Number(el.getAttribute('data-skipped')),
       })),
-    page: async () => null,
-    async nextPage() {
-      throw new Error('React loads more while scrolling.');
-    },
-    async previousPage() {
-      throw new Error('React loads more while scrolling.');
-    },
     current: () =>
       whileShown(card, async () => ({
         description: await textOf(card.locator('h2 bdi')),

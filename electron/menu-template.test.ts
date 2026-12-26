@@ -11,13 +11,12 @@ const flatten = (items: Item[]): Item[] =>
     ...(Array.isArray(item.submenu) ? flatten(item.submenu as Item[]) : []),
   ]);
 
-function menu(platform: NodeJS.Platform, options: { appCommands?: boolean } = {}) {
+function menu(platform: NodeJS.Platform) {
   const send = vi.fn();
   const items = flatten(
     applicationMenu({
       platform,
       isPackaged: true,
-      appCommands: options.appCommands ?? true,
       labels,
       send,
     }),
@@ -55,11 +54,6 @@ describe('application menu', () => {
   it('gives a bank sync no shortcut that could start it by accident', () => {
     const sync = menu('win32').items.find((item) => item.label === labels.syncAccounts);
     expect(sync?.accelerator).toBeUndefined();
-  });
-
-  it('offers the Vue UI only the command it handles', () => {
-    const { items } = menu('win32', { appCommands: false });
-    expect(items.filter((item) => item.click).map((item) => item.label)).toEqual([labels.settings]);
   });
 
   it('labels every item, so no English default leaks into the Hebrew menu', () => {
