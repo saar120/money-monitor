@@ -1,9 +1,9 @@
 import { Link, linkOptions } from '@tanstack/react-router';
 import { MonthComparison } from '@/domain/MonthComparison';
-import { formatAmountParts, useFormat } from '@/i18n/format';
+import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import type { OwnerKey } from '@/lib/owner';
-import { monthPeriods } from '@/lib/month';
+import { monthPeriods, shiftMonth, monthRange } from '@/lib/month';
 import { Amount } from '@/ui/Amount';
 import { RollingAmount } from '@/ui/RollingAmount';
 import type { HomeModelState } from './model';
@@ -20,8 +20,6 @@ export interface HomeHeroProps {
   instantRoll: boolean;
   /** True when summary endpoint failed so unknown figures show `—` instead of 0. */
   summaryFailed?: boolean;
-  /** True when budgets endpoint failed in Left mode. */
-  budgetsFailed?: boolean;
 }
 
 export function HomeHero({
@@ -32,43 +30,28 @@ export function HomeHero({
   scrubDay,
   instantRoll,
   summaryFailed = false,
-  budgetsFailed = false,
 }: HomeHeroProps) {
   const format = useFormat();
   const text = useText(homeTexts);
 
   const range = monthPeriods(state.month, today).current;
-  const monthName = format.monthParts(state.month).month;
-  const endDateLong = format.longDate(state.budgetsLeft.lastDate);
-
+  const f = state.finance;
   const isScrubbing = scrubDay !== null;
-  const scrubPoint = isScrubbing
-    ? (state.paceSeries.find((pt) => pt.day === scrubDay) ?? null)
-    : null;
-  const scrubDate = isScrubbing ? `${state.month}-${String(scrubDay).padStart(2, '0')}` : null;
-
-  // Determine hero label, value, tone, and link target.
-  const isLeftMode = state.heroMode === 'left';
-  const rawHeroValue = scrubPoint
-    ? scrubPoint.value
-    : isLeftMode
-      ? state.budgetsLeft.left
-      : state.spent;
-  const isOver = isLeftMode && rawHeroValue < 0;
-  const displayHeroValue = isOver ? Math.abs(rawHeroValue) : rawHeroValue;
-  const heroMissing = isLeftMode ? budgetsFailed : summaryFailed;
-
-  const heroLabel = scrubDate
-    ? format.date(scrubDate)
-    : isLeftMode
-      ? isOver
-        ? text.overBudgets
-        : text.leftInBudgets
-      : text.spentIn(monthName);
-
+  const historical = rewinding || isScrubbing;
+  const point = f?.daily[scrubDay ?? state.day];
+  const value = historical ? point?.value : f?.free;
+  const heroLabel = historical
+    ? format.date(state.month + '-' + String(scrubDay ?? state.day).padStart(2, '0'))
+    : f?.upcoming.length
+      ? text.estimated
+      : text.free;
+  const year = state.month.slice(0, 4);
+  const comparison = state.comparison;
   const counted = {
     startDate: range.startDate,
-    endDate: range.endDate,
+    endDate: historical
+      ? state.month + '-' + String(scrubDay ?? state.day).padStart(2, '0')
+      : range.endDate,
     status: 'completed',
     inclusion: 'included',
     owner: scope ?? undefined,
@@ -77,27 +60,44 @@ export function HomeHero({
     to: '/transactions',
     search: { ...counted, direction: 'expense' },
   });
-  const heroTarget = isLeftMode
-    ? linkOptions({ to: '/budgets', search: { month: state.month } })
-    : spentTarget;
+  const heroTarget = linkOptions({
+    to: '/transactions',
+    search: { ...counted, status: undefined },
+  });
 
-  const perDayAmount =
-    state.budgetsLeft.perDay !== null
-      ? formatAmountParts(state.budgetsLeft.perDay, 'ILS', { sign: 'never', decimals: 0 }).text
-      : null;
-
-  const comparison = !summaryFailed && !isScrubbing ? state.comparison : null;
-
-  const showLeftOver = !isLeftMode && state.monthKind === 'past';
-  const showStillComing = isLeftMode || state.monthKind !== 'past';
-
+  const showLeftOver = state.monthKind === 'past';
+  const showStillComing = !showLeftOver;
+  const figures = [
+    {
+      key: 'saved',
+      label: text.saved,
+      value: historical ? point?.saved : f?.saved,
+      search: { ...counted, category: 'savings' },
+    },
+    {
+      key: 'yearSaved',
+      label: text.yearSaved + ' ' + year,
+      value: historical ? point?.yearSaved : f?.yearSaved,
+      search: { ...counted, startDate: year + '-01-01', category: 'savings' },
+    },
+    {
+      key: 'capacity',
+      label: text.capacity,
+      value: f?.capacity,
+      search: {
+        ...counted,
+        startDate: shiftMonth(state.month, -3) + '-01',
+        endDate: monthRange(shiftMonth(state.month, -1)).endDate,
+      },
+    },
+  ];
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       {/* Primary Hero Figure */}
       <div className="min-w-0">
         <div className="text-body font-medium text-muted">{heroLabel}</div>
         <div className="-ms-[3px]">
-          {heroMissing ? (
+          {value == null ? (
             <span
               data-home-hero-missing=""
               className="font-display text-figure-hero text-faint"
@@ -113,52 +113,55 @@ export function HomeHero({
             >
               <RollingAmount
                 key={String(rewinding)}
-                value={displayHeroValue}
+                value={value}
                 currency="ILS"
                 size="hero"
-                sign={isLeftMode ? 'never' : 'auto'}
-                tone={isOver ? 'critical' : 'default'}
+                sign="auto"
+                tone={value < 0 ? 'critical' : 'default'}
                 instant={instantRoll || isScrubbing}
               />
             </Link>
           )}
         </div>
-
-        {/* Subtitle under hero: per-day allowance in Left mode, or month comparison in Spent mode */}
-        <div
-          className="mt-1 min-h-5 text-body"
-          data-home-comparison={
-            comparison
-              ? { more: comparison.delta, less: -comparison.delta, same: 0 }[comparison.kind]
-              : undefined
-          }
-        >
-          {isLeftMode
-            ? !isOver &&
-              !budgetsFailed &&
-              !isScrubbing &&
-              perDayAmount && (
-                <span>
-                  <strong className="font-[550] text-ink">
-                    <bdi dir="ltr" className="inline-block tabular-nums">
-                      {perDayAmount}
-                    </bdi>{' '}
-                    {text.aDay}
-                  </strong>{' '}
-                  <span className="text-muted">{text.untilDate(endDateLong)}</span>
-                </span>
-              )
-            : comparison && (
-                <span className="text-muted">
-                  <MonthComparison {...comparison} />
-                </span>
-              )}
-        </div>
       </div>
-
-      {/* Side figures (up to 3), bottom-aligned; wrap below hero under 940px */}
-      <div className="flex flex-wrap items-start gap-x-9 gap-y-3 pb-1">
-        {/* Income, once the month has begun */}
+      <div className="flex flex-wrap gap-x-9 gap-y-3 pb-2">
+        {figures.map((fig) => (
+          <Link
+            key={fig.key}
+            to="/transactions"
+            search={fig.search}
+            data-home-figure={fig.key}
+            className="focus-ring rounded-small"
+          >
+            <div className="text-small text-muted">{fig.label}</div>
+            {fig.value == null ? (
+              '—'
+            ) : (
+              <Amount value={fig.value} currency="ILS" size="sm" sign="auto" />
+            )}
+          </Link>
+        ))}
+      </div>
+      <div
+        className="flex w-full flex-wrap items-start gap-x-9 gap-y-2"
+        data-home-comparison={
+          comparison
+            ? { more: comparison.delta, less: -comparison.delta, same: 0 }[comparison.kind]
+            : undefined
+        }
+      >
+        {f?.expected && !historical ? (
+          <div className="opacity-70">
+            <div className="text-small text-muted">{text.salary}</div>
+            <Amount value={f.expected} currency="ILS" size="sm" />
+          </div>
+        ) : null}
+        {f?.pending && !historical ? (
+          <Link to="/transactions" search={{ ...counted, status: 'pending', direction: 'expense' }}>
+            <div className="text-small text-muted">{text.pending}</div>
+            <Amount value={f.pending} currency="ILS" size="sm" />
+          </Link>
+        ) : null}
         {state.monthKind !== 'future' && (
           <Link
             to="/transactions"
@@ -178,8 +181,8 @@ export function HomeHero({
           </Link>
         )}
 
-        {/* Spent (only in Left mode, with its comparison line beneath it) */}
-        {isLeftMode && state.monthKind !== 'future' && (
+        {/* Gross movements link to the same direction filters as Activity. */}
+        {state.monthKind !== 'future' && (
           <Link
             {...spentTarget}
             data-home-figure="spent"

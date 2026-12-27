@@ -60,14 +60,18 @@ export function PaceLine({
 
   const prevMonthLabel = format.monthParts(prevMonth).month;
   const endValueText = endPoint
-    ? formatAmountParts(endPoint.value, 'ILS', { sign: 'auto', decimals: 0 }).text
+    ? formatAmountParts(geometry.projected?.value ?? endPoint.value, 'ILS', {
+        sign: 'auto',
+        decimals: 0,
+      }).text
     : '';
   const startBudgetText =
     heroMode === 'left' && planned > 0
       ? formatAmountParts(planned, 'ILS', { sign: 'never', decimals: 0 }).text
       : '';
 
-  const showTodayLabel = monthKind === 'current' && endPoint && endPoint.day > 0;
+  const showTodayLabel =
+    monthKind === 'current' && endPoint && endPoint.day > 0 && plotRight - endPoint.x > 108;
   // Lift start budget label above the curve if a day-1 sticker sits near the start height.
   const day1Mark = geometry.marks.get(1);
   const startLabelAbove = Boolean(
@@ -242,7 +246,10 @@ export function PaceLine({
           className="absolute text-body font-semibold tabular-nums text-ink"
           style={{
             left: plotRight,
-            top: Math.max(20, Math.min(plotBottom - 16, endPoint.y - 24)),
+            top: Math.max(
+              20,
+              Math.min(plotBottom - 16, (geometry.projected?.y ?? endPoint.y) - 34),
+            ),
             transform: 'translate(-100%, -50%)',
           }}
         >

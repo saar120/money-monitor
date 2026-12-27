@@ -66,6 +66,7 @@ function useLiveMonth({
   prevMonthDaily,
   categories,
   recurring,
+  finance,
   flow,
 }: HomeModelInput) {
   const input = {
@@ -78,6 +79,7 @@ function useLiveMonth({
     prevMonthDaily,
     categories,
     recurring,
+    finance,
     flow,
   };
   return { input, state: computeHomeState(input) };
@@ -142,6 +144,10 @@ export function HomePage() {
     ...budgetQueries.progress({ referenceDate: range.endDate }),
     ...once,
   });
+  const financeQuery = useQuery({
+    ...summaryQueries.home({ startDate: range.startDate, ...whose }),
+    ...once,
+  });
   const flowQuery = useQuery({
     ...summaryQueries.cashflowDetail({
       startDate: range.startDate,
@@ -165,11 +171,6 @@ export function HomePage() {
       ...whose,
     }),
     ...once,
-  });
-  const prevMonthTxQuery = useQuery({
-    ...monthTransactionsQuery(monthRange(prevMonth)),
-    // Only the budget line of a running month is drawn against them.
-    enabled: scope === null && month >= thisMonth(),
   });
   const recurringQuery = useQuery({ ...recurringQueries.list(), ...once });
   const reviewCountQuery = useQuery(transactionQueries.reviewCount());
@@ -228,11 +229,12 @@ export function HomePage() {
     today,
     scope,
     transactions: monthTxQuery.data ?? [],
-    prevTransactions: prevMonthTxQuery.data,
+
     budgets: budgetsQuery.data ?? [],
     prevMonthDaily: prevDailyQuery.data,
     categories: categoriesQuery.data ?? [],
     recurring: recurringQuery.data?.payments,
+    finance: financeQuery.data ?? null,
     flow: flowQuery.data,
   });
   const rewind = useRewind(
@@ -313,6 +315,7 @@ export function HomePage() {
   const budgetsFailed = budgetsQuery.isError;
   const boardFailed = monthTxQuery.isError;
   const figuresFailed =
+    financeQuery.isError ||
     summaryFailed ||
     budgetsFailed ||
     prevDailyQuery.isError ||
@@ -358,7 +361,6 @@ export function HomePage() {
                 scrubDay={rewinding ? null : scrubDay}
                 instantRoll={instantRoll || rewinding}
                 summaryFailed={summaryFailed}
-                budgetsFailed={budgetsFailed}
               />
 
               {/* Category strip */}

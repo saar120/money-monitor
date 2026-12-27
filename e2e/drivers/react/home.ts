@@ -27,9 +27,6 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
     return parseAmount((await rolling.getAttribute('data-amount')) ?? '');
   }
 
-  /** Whether the large figure is what the budgets still allow rather than what was spent. */
-  const leftMode = async () =>
-    (await main.locator('[data-home-hero-link][href^="/budgets"]').count()) > 0;
   const hasSpentFigure = async () => (await figure('spent').count()) > 0;
 
   const dayButton = (day: number) => main.locator(`[data-cal-day="${day}"]`);
@@ -145,7 +142,7 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
         incomplete: (await main.locator('[data-home-failed-check]').count()) > 0,
       };
     },
-    async spendingByDay(day) {
+    async cashByDay(day) {
       await page.getByRole('tab', { name: 'Pace' }).click();
       const chart = main.getByRole('slider');
       await chart.press('Home');
@@ -155,12 +152,8 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
       return parseAmount(amount!);
     },
 
-    // The design has no budgets panel.
-    openBudgets: () => main.locator('[data-home-hero-link]').click(),
-    async leftInBudgets() {
-      await hero.first().waitFor();
-      return (await leftMode()) ? heroAmount() : null;
-    },
+    freeCash: heroAmount,
+    openSavings: () => figure('saved').click(),
     async stillComing() {
       await hero.first().waitFor();
       return amountIn('stillComing');

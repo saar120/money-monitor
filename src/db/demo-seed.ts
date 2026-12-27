@@ -417,7 +417,7 @@ export function seedDemoData(
       { description: 'שכר דירה', category: 'rent', amount: -4500, accountIdx: 0 },
       { description: 'הלוואה - משכנתא', category: 'loans', amount: -3200, accountIdx: 0 },
       { description: 'קרן השתלמות', category: 'savings', amount: -1500, accountIdx: 0 },
-      { description: 'העברה לחסכון', category: 'transfer', amount: -2000, accountIdx: 0 },
+      { description: 'העברה לחסכון', category: 'savings', amount: -2000, accountIdx: 0 },
       { description: 'YouTube Premium', category: 'subscriptions', amount: -29.9, accountIdx: 2 },
     ];
 
@@ -455,6 +455,20 @@ export function seedDemoData(
           .run();
       }
     }
+
+    const refundDate = formatDate(now);
+    db.insert(schema.transactions)
+      .values({
+        accountId: accountIds[2],
+        date: refundDate,
+        processedDate: refundDate,
+        originalAmount: 84.9,
+        chargedAmount: 84.9,
+        description: 'Market refund',
+        category: 'groceries',
+        hash: randomUUID(),
+      })
+      .run();
 
     // Generate variable transactions (~25-35 per month)
     for (let monthBack = 0; monthBack < 6; monthBack++) {

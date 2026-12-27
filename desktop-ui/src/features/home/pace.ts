@@ -7,6 +7,7 @@ export interface PaceGeometryInput {
   readonly heroMode: HeroMode;
   readonly planned: number;
   readonly series: readonly PaceSeriesPoint[];
+  readonly forecast?: readonly PaceSeriesPoint[];
   readonly prevSeries: readonly PaceSeriesPoint[];
   readonly marks: readonly HomeDayMark[];
 }
@@ -28,6 +29,7 @@ export interface PaceGeometry {
   readonly plotBottom: number;
   /** Y coordinate of the zero base line (stays visible even when `left` drops below 0). */
   readonly zeroY: number;
+  readonly projected?: { value: number; y: number };
   readonly linePath: string;
   readonly areaPath: string;
   readonly dottedPath: string;
@@ -91,6 +93,7 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
     for (const pt of prevSeries) activeValues.push(pt.value);
   }
 
+  for (const pt of input.forecast ?? []) activeValues.push(pt.value);
   const rawMax = Math.max(...activeValues);
   const rawMin = Math.min(...activeValues);
 
@@ -126,8 +129,15 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
 
   // Dotted horizontal continuation after today in Left mode (or when upcoming charges exist).
   const hasUpcoming = marks.some((mark) => mark.kind === 'upcoming');
-  const dottedPath =
-    last && last.day < daysTotal && (heroMode === 'left' || hasUpcoming)
+  const dottedPath = input.forecast
+    ? input.forecast
+        .map((pt, i) =>
+          i === 0
+            ? 'M' + String(xForDay(pt.day)) + ',' + String(yForValue(pt.value))
+            : ' H' + String(xForDay(pt.day)) + ' V' + String(yForValue(pt.value)),
+        )
+        .join('')
+    : last && last.day < daysTotal && (heroMode === 'left' || hasUpcoming)
       ? `M${last.x.toFixed(1)},${last.y.toFixed(1)} H${xForDay(daysTotal).toFixed(1)}`
       : '';
 
@@ -161,6 +171,7 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
 
   const bigDays = new Set<number>();
   for (const entry of spentMarks) {
+    if (input.forecast && (entry.mark.day <= 2 || entry.mark.day >= (last?.day ?? 0) - 1)) continue;
     if (bigDays.size >= MAX_BIG_STICKERS) break;
     if (tooClose(entry.x, entry.y, MIN_STICKER_DISTANCE)) continue;
     bigDays.add(entry.mark.day);
@@ -220,7 +231,9 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
     });
   }
 
+  const end = input.forecast?.at(-1);
   return {
+    projected: end ? { value: end.value, y: yForValue(end.value) } : undefined,
     plotLeft,
     plotRight,
     plotTop,

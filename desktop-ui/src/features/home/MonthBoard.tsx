@@ -123,6 +123,7 @@ export function MonthBoard({
     heroMode: state.heroMode,
     planned: state.budgetsLeft.planned,
     series: state.paceSeries,
+    forecast: state.finance?.forecast,
     prevSeries: state.prevPaceSeries,
     marks: state.dayMarks,
   });
@@ -324,7 +325,7 @@ export function MonthBoard({
         }`
       : text.noSpendingYet;
 
-  const hasPaceSpending = state.paceSeries.length > 1 || state.dayMarks.length > 0;
+  const hasPaceSpending = state.paceSeries.length > 1;
 
   return (
     <div
@@ -478,7 +479,7 @@ export function MonthBoard({
               />
             ) : (
               <div className="grid size-full place-items-center text-body text-muted">
-                {text.noSpendingYet}
+                {state.finance?.pair ? text.pair : text.missingFigure}
               </div>
             )}
 

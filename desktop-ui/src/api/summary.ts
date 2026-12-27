@@ -1,3 +1,4 @@
+import type { HomeFinance } from '@shared/api/home';
 import type {
   AccountSummaryItem,
   CashflowDetailData,
@@ -33,6 +34,11 @@ export type {
 export type SummaryFilters = Omit<SummaryQuery, 'groupBy'>;
 
 export const summaryQueries = {
+  home: (filters: SummaryFilters) =>
+    queryOptions({
+      queryKey: ['summary', 'home', filters],
+      queryFn: ({ signal }) => http.get<HomeFinance>('/home-finance', { query: filters, signal }),
+    }),
   byGroup: <G extends SummaryGroupBy>(groupBy: G, filters: SummaryFilters = {}) =>
     queryOptions({
       queryKey: ['summary', groupBy, filters],

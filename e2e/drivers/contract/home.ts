@@ -52,12 +52,9 @@ export interface HomeDriver {
   topCategories(): Promise<{ category: string; amount: number }[]>;
   recentTransactions(): Promise<{ description: string; amount: number }[]>;
   attention(): Promise<HomeAttention>;
-  /** Spending so far on the day of the month, as read from the month's chart. */
-  spendingByDay(day: number): Promise<number>;
-
-  openBudgets(): Promise<void>;
-  /** What the monthly budgets still allow, or `null` when Home does not show it. */
-  leftInBudgets(): Promise<number | null>;
+  cashByDay(day: number): Promise<number>;
+  freeCash(): Promise<number | null>;
+  openSavings(): Promise<void>;
   /** What the month still expects to be charged, or `null` when unknown. */
   stillComing(): Promise<number | null>;
 

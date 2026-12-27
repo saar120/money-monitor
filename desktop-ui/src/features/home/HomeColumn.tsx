@@ -103,6 +103,7 @@ export function HomeColumn({
     });
   }
 
+  const pair = state.finance?.pair;
   const totalAttention = attentionItems.length + failedChecks.length;
   const visibleAttentionLimit = showAllAttention ? totalAttention : 3;
   const visibleFailed = failedChecks.slice(0, visibleAttentionLimit);
@@ -171,8 +172,33 @@ export function HomeColumn({
   return (
     <div className="min-w-0 flex flex-col">
       {/* 1. Attention (only when there is something) */}
-      {totalAttention > 0 && (
+      {(pair || totalAttention > 0) && (
         <section data-home-live="" inert={rewinding} aria-label={text.attention} className="mb-3">
+          {pair && (
+            <div
+              className="flex items-center gap-2 text-warning text-small"
+              data-home-attention="savings"
+            >
+              <AlertTriangle size={15} />
+              <span className="grow">{text.pair}</span>
+              {pair.ids.map((transactionId, index) => (
+                <Link
+                  className="focus-ring underline"
+                  key={transactionId}
+                  to="/transactions"
+                  search={{
+                    category: 'savings',
+                    startDate: pair.from,
+                    endDate: pair.to,
+                    inclusion: 'included',
+                    transactionId,
+                  }}
+                >
+                  {index + 1}
+                </Link>
+              ))}
+            </div>
+          )}
           {visibleFailed.map((failure) => (
             <div
               key={failure.id}
@@ -416,7 +442,13 @@ export function HomeColumn({
                     size={30}
                     ghost
                   />
-                  <Name className="grow text-body font-medium text-ink">{item.name}</Name>
+                  <Name className="grow text-body font-medium text-ink">
+                    {item.kind === 'salary'
+                      ? text.salary
+                      : item.kind === 'pending'
+                        ? text.pending + ' · ' + item.name
+                        : item.name}
+                  </Name>
                   {item.late && (
                     <span className="text-small">
                       <LateLabel />
@@ -480,6 +512,7 @@ export function HomeColumn({
           {upcomingPreview.map((item) => (
             <Link
               key={item.id}
+              style={{ opacity: item.kind === 'salary' ? 0.65 : 1 }}
               to="/recurring-payments"
               search={{ month: state.month }}
               className="row-hover focus-ring -mx-3 flex h-11 items-center gap-3 rounded-control px-3"
@@ -490,7 +523,13 @@ export function HomeColumn({
                 categoryColor={item.categoryColor}
                 size={30}
               />
-              <Name className="grow text-body font-medium text-ink">{item.name}</Name>
+              <Name className="grow text-body font-medium text-ink">
+                {item.kind === 'salary'
+                  ? text.salary
+                  : item.kind === 'pending'
+                    ? text.pending + ' · ' + item.name
+                    : item.name}
+              </Name>
               <span className="shrink-0 text-small text-muted tabular-nums">
                 {item.late ? <LateLabel /> : formatShortDate(item.date)}
               </span>

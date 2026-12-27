@@ -133,14 +133,19 @@ test.describe('the month at a glance', () => {
     });
   });
 
-  test('left in budgets agrees with the Budgets page', async ({ app }) => {
+  test('free cash agrees with the Mac and saved opens deposits and withdrawals', async ({
+    app,
+    backend,
+  }) => {
+    const { free } = await backend.get<{ free: number }>(
+      '/home-finance?startDate=' + soFar.startDate,
+    );
     await app.home.open();
-    const left = await app.home.leftInBudgets();
-
-    await app.home.openBudgets();
-    await expect.poll(() => app.shell.currentDestination()).toBe('budgets');
-    await expect.poll(async () => (await app.budgets.rows()).length).toBeGreaterThan(0);
-    expect(left).toBeCloseTo((await app.budgets.totals()).left, 2);
+    await expect.poll(() => app.home.freeCash()).toBe(free);
+    await app.home.openSavings();
+    await expect.poll(() => app.shell.currentDestination()).toBe('activity');
+    const savings = await reported(backend, { ...soFar, category: 'savings' });
+    await expect.poll(() => app.activity.count()).toBe(savings.count);
   });
 
   test("one person's money and everyone else's add up", async ({ app }) => {
@@ -164,11 +169,12 @@ test.describe('the month at a glance', () => {
     expect((await app.activity.totals()).spending).toBe(spending);
   });
 
-  test('reads how much was spent by any day of the month', async ({ app, backend }) => {
-    // While budgets run, the React line shows what is left of them, so it is read a month back.
-    const byThe11th = await reported(backend, { ...lastMonth, endDate: `${LAST_MONTH}-11` });
+  test('scrubs posted cash by reporting date', async ({ app, backend }) => {
+    const { daily } = await backend.get<{ daily: { value: number }[] }>(
+      '/home-finance?startDate=' + lastMonth.startDate,
+    );
     await app.home.open({ month: LAST_MONTH });
-    expect(await app.home.spendingByDay(11)).toBeCloseTo(byThe11th.spending, 2);
+    expect(await app.home.cashByDay(11)).toBeCloseTo(daily[11]!.value, 2);
   });
 
   test('opens a recent transaction', async ({ app }) => {

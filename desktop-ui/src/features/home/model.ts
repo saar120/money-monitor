@@ -1,3 +1,4 @@
+import type { HomeFinance } from '@shared/api/home';
 import type { Account } from '@/api/accounts';
 import type { BudgetProgress } from '@/api/budgets';
 import type { Category } from '@/api/categories';
@@ -19,6 +20,7 @@ export type HeroMode = 'left' | 'spent';
 export type MonthKind = 'past' | 'current' | 'future';
 
 export interface HomeModelInput {
+  readonly finance?: HomeFinance | null;
   readonly month: Month;
   readonly today: string;
   /** `null` means Everyone (whole household). */
@@ -44,6 +46,7 @@ export interface HomeCategorySlice {
 }
 
 export interface UpcomingChargeItem {
+  readonly kind?: 'salary' | 'pending' | 'bill';
   readonly id: string;
   readonly day: number;
   readonly date: string;
@@ -92,6 +95,7 @@ export interface HomeDayFeedGroup {
 }
 
 export interface HomeModelState {
+  readonly finance?: HomeFinance | null;
   readonly month: Month;
   readonly monthKind: MonthKind;
   readonly daysTotal: number;
@@ -265,6 +269,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const day = asOfDay !== undefined ? Math.max(0, Math.min(daysTotal, asOfDay)) : liveDay;
   const isLiveDay = day === liveDay;
 
+  const { finance } = data;
   const monthTransactions = data.transactions.filter((tx) =>
     tx.reportingDate.startsWith(data.month),
   );
@@ -298,9 +303,10 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   const expensesByDay = new Map<number, Transaction[]>();
 
   for (const tx of counted) {
-    if (tx.chargedAmount >= 0) continue;
+    if (finance && !isShekel(tx.chargedCurrency)) continue;
+    if (tx.chargedAmount >= 0 && !finance) continue;
     const txDay = dayOfIso(tx.reportingDate);
-    if (isShekel(tx.chargedCurrency))
+    if (tx.chargedAmount < 0 && isShekel(tx.chargedCurrency))
       dailyExpense[txDay] = (dailyExpense[txDay] ?? 0) + Math.abs(tx.chargedAmount);
     let list = expensesByDay.get(txDay);
     if (!list) {
@@ -380,7 +386,11 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
             ({ currencyCode }) => currencyCode === 'ILS',
           )?.amount ?? 0);
 
-  const categories: HomeCategorySlice[] = parts.categories
+  const categories: HomeCategorySlice[] = (
+    finance === undefined
+      ? parts.categories
+      : ((isLiveDay ? finance?.categories : finance?.daily[day]?.categories) ?? [])
+  )
     .filter(({ amount }) => amount > 0)
     .map(({ category, amount }) => {
       const cat = categoryLookup.get(category);
@@ -399,7 +409,8 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
 
   // Pace series.
   const paceSeries: PaceSeriesPoint[] = [];
-  if (heroMode === 'left') {
+  if (finance !== undefined) paceSeries.push(...(finance?.daily.slice(0, day + 1) ?? []));
+  else if (heroMode === 'left') {
     for (let d = 0; d <= day; d++) {
       paceSeries.push({ day: d, value: budgetCurve.leftByDay[d] ?? budgetsLeft.planned });
     }
@@ -411,7 +422,7 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
 
   // Previous month ghost pace series (absent when last month had no spending).
   const prevPaceSeries: PaceSeriesPoint[] = [];
-  if (monthKind !== 'future') {
+  if (finance === undefined && monthKind !== 'future') {
     if (heroMode === 'left' && data.prevTransactions && data.prevTransactions.length > 0) {
       const prevMonthTxs = data.prevTransactions.filter((tx) =>
         tx.reportingDate.startsWith(prevMonth),
@@ -436,11 +447,27 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
   }
 
   // Day marks: spent days (largest purchase per day) + upcoming recurring days.
+  if (finance !== undefined) {
+    upcomingCharges.splice(
+      0,
+      upcomingCharges.length,
+      ...(finance?.upcoming ?? []).map((u, i) => ({
+        ...u,
+        id: 'up-' + String(i),
+        day: dayOfIso(u.date),
+        currency: 'ILS',
+        amount: -u.amount,
+        accountName: '',
+        late: u.kind === 'bill' && u.date < data.today,
+        categoryColor: categoryLookup.get(u.category ?? '')?.color ?? null,
+      })),
+    );
+  }
   const dayMarks: HomeDayMark[] = [];
   for (let d = 1; d <= day; d++) {
     const list = expensesByDay.get(d);
     if (!list || list.length === 0) continue;
-    list.sort((a, b) => a.chargedAmount - b.chargedAmount || a.id - b.id);
+    list.sort((a, b) => Math.abs(b.chargedAmount) - Math.abs(a.chargedAmount) || a.id - b.id);
     const largest = list[0]!;
     const amount = round2(Math.abs(largest.chargedAmount));
     const cat = largest.category ? categoryLookup.get(largest.category) : undefined;
@@ -483,9 +510,9 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
       categoryColor: largest.categoryColor,
       amount: largest.amount,
       currency: largest.currency,
-      baseSize: markBaseSize(largest.amount),
+      baseSize: markBaseSize(Math.abs(largest.amount)),
       count: list.length,
-      paceValue: endPaceValue,
+      paceValue: finance?.forecast.findLast((pt) => pt.day === d)?.value ?? endPaceValue,
     });
   }
 
@@ -495,15 +522,16 @@ export function computeHomeState(data: HomeModelInput, asOfDay?: number): HomeMo
     daysTotal,
     day,
     liveDay,
-    heroMode,
+    finance,
+    heroMode: finance === undefined ? heroMode : 'spent',
     budgetsLeft,
     spent,
     income,
     leftOver,
-    stillComing,
+    stillComing: stillComing === null ? null : (finance?.recurring ?? stillComing),
     comparison,
     categories,
-    refunded,
+    refunded: finance ? 0 : refunded,
     pageLight,
     dayMarks,
     paceSeries,
@@ -531,7 +559,7 @@ export function buildDayFeed(
   const forDay = (d: number): Transaction[] =>
     monthTxs
       .filter((tx) => dayOfIso(tx.reportingDate) === d)
-      .sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
+      .sort((a, b) => Math.abs(b.chargedAmount) - Math.abs(a.chargedAmount) || b.id - a.id);
 
   const sumIls = (txs: readonly Transaction[]): number | null => {
     // Pending rows are listed, but count in no figure until they are charged.
@@ -559,7 +587,9 @@ export function buildDayFeed(
     const days = [...byDay.keys()].sort((a, b) => b - a);
     if (days.length > 0) {
       return days.slice(0, 4).map((d) => {
-        const txs = byDay.get(d)!.sort((a, b) => a.chargedAmount - b.chargedAmount || b.id - a.id);
+        const txs = byDay
+          .get(d)!
+          .sort((a, b) => Math.abs(b.chargedAmount) - Math.abs(a.chargedAmount) || b.id - a.id);
         return {
           day: d,
           date: `${month}-${String(d).padStart(2, '0')}`,

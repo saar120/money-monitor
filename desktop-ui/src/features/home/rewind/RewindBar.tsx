@@ -21,8 +21,8 @@ export function RewindBar({
   const day = rewind.day ?? liveDay;
   const date = `${month}-${String(day).padStart(2, '0')}`;
   const today = day === liveDay && state.monthKind === 'current';
-  const left = state.heroMode === 'left';
-  const amount = format.amount(left ? state.budgetsLeft.left : state.spent, 'ILS');
+  const value = state.finance?.daily[day]?.value;
+  const amount = value == null ? '—' : format.amount(value, 'ILS');
   const step = rtl ? -1 : 1;
   const keys: Record<string, number> = {
     ArrowLeft: day - step,
@@ -69,7 +69,7 @@ export function RewindBar({
         aria-valuemin={1}
         aria-valuemax={liveDay}
         aria-valuenow={day}
-        aria-valuetext={`${format.weekdayDay(date)} ${format.monthParts(month).month} ${month.slice(0, 4)}, ${left ? text.leftInBudgets : text.spent} ${amount}`}
+        aria-valuetext={`${format.weekdayDay(date)} ${format.monthParts(month).month} ${month.slice(0, 4)}, ${text.free} ${amount}`}
         tabIndex={mode === 'slider' ? 0 : -1}
         className="focus-ring relative flex h-7 flex-1 touch-none items-center justify-between rounded-item"
         onKeyDown={(event) => {

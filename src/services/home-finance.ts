@@ -37,6 +37,8 @@ export async function readHomeFinance(
 ) {
   const t = schema.transactions;
   const start = [shiftMonth(month, -3) + '-01', month.slice(0, 4) + '-01-01'].sort()[0];
+  // Include the three days across either boundary for mirrored savings entries.
+  const from = new Date(Date.parse(start) - 3 * 86400000).toISOString().slice(0, 10);
   const rows = db
     .select({
       id: t.id,
@@ -54,7 +56,7 @@ export async function readHomeFinance(
       and(
         eq(t.ignored, false),
         inArray(t.chargedCurrency, [...SHEKEL_CURRENCIES]),
-        gte(t.reportingDate, start),
+        gte(t.reportingDate, from),
         lte(t.reportingDate, [today, shiftMonth(month, 1) + '-03'].sort()[0]),
       ),
     )
@@ -215,8 +217,8 @@ export function calculateHome(
     forecast.push({ day: last, value: free / 100 });
   }
   return {
-    saved: unknown ? null : saved / 100,
-    yearSaved: pair ? null : (saved - prior) / 100,
+    saved: unknown || !through ? null : saved / 100,
+    yearSaved: pair || !through ? null : (saved - prior) / 100,
     capacity,
     free: unknown || !through ? null : free / 100,
     received: received / 100,
