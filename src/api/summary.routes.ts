@@ -1,3 +1,4 @@
+import { readHomeFinance } from '../services/home-finance.js';
 import { FinancialCommandError } from '../services/financial-command.js';
 import type { FastifyInstance } from 'fastify';
 import type { ErrorBody } from '../shared/api/common.js';
@@ -20,6 +21,15 @@ import { db } from '../db/connection.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 export async function summaryRoutes(app: FastifyInstance) {
+  app.get('/api/home-finance', async (request, reply) => {
+    const query = validateQuery(summaryQuerySchema, request.query, reply);
+    if (!query) return;
+    const today = todayInIsrael();
+    const month = query.startDate?.slice(0, 7) ?? today.slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+      return reply.code(400).send({ error: 'Invalid month' });
+    return readHomeFinance(db, month, today, query);
+  });
   app.get<{ Reply: RecurringPaymentsResult }>('/api/recurring-payments', async () =>
     readRecurringPayments(db, todayInIsrael()),
   );

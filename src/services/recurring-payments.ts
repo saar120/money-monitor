@@ -72,7 +72,7 @@ function addMonths(date: string, months: number): string {
   return first.toISOString().slice(0, 10);
 }
 
-function merchantName(description: string): string {
+export function merchantName(description: string): string {
   return description
     .normalize('NFKC')
     .trim()

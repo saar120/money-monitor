@@ -1,3 +1,4 @@
+import { readHomeFinance } from '../services/home-finance.js';
 import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { completedAndIncluded } from '../services/transactions.js';
 import { and, inArray, desc, eq, gte, lte, sql } from 'drizzle-orm';
@@ -99,6 +100,8 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
   ): Promise<MobileOverviewData> {
     const requestedMonth = query.month ?? context.financialDate.slice(0, 7);
     if (requestedMonth > context.financialDate.slice(0, 7)) throw new Error('Future month');
+    const homeFinance = await readHomeFinance(options.db, requestedMonth, context.financialDate);
+    for (const item of homeFinance.upcoming) item.name = mobileTransactionDisplayName(item.name);
     const range = monthRange(requestedMonth, context.financialDate);
     const previous = monthRange(previousMonth(requestedMonth), context.financialDate);
     previous.endDate = `${previous.startDate.slice(0, 7)}-${String(Math.min(range.elapsedDays, previous.daysInMonth)).padStart(2, '0')}`;
@@ -306,6 +309,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
     const end = past ? last?.total : netWorth.total;
     return {
       financialDate: context.financialDate,
+      homeFinance,
       currencyCode: 'ILS',
       availableMonths: options.db
         .select({ month: monthExpression })
