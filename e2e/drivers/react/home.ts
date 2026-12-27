@@ -33,6 +33,7 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
   const hasSpentFigure = async () => (await figure('spent').count()) > 0;
 
   const dayButton = (day: number) => main.locator(`[data-cal-day="${day}"]`);
+  const showCalendar = () => main.getByRole('tab', { name: /^(Calendar|לוח שנה)$/ }).press('Enter');
   const slider = page.locator('.home-rewind[data-mode] [role=slider]');
   const clock = main.getByRole('button', { name: /^(Rewind|חזרה בזמן)$/ });
   return {
@@ -48,6 +49,8 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
       if (keyboard) await button.press('Space');
       else await button.click();
     },
+    showCalendar,
+    boardView: () => textOf(main.getByRole('tab', { selected: true })),
     showPace: () => main.getByText('Pace', { exact: true }).click(),
     startRewind: () => clock.click(),
     async rewindDay() {
@@ -176,6 +179,7 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
     async openRecentTransaction(description) {
       const row = main.locator(`[data-home-recent=${JSON.stringify(description)}]`).first();
       // The column lists as many days as fit; an older one is a click away on the calendar.
+      if (!(await row.count())) await showCalendar();
       const days = main.locator('[data-cal-day]');
       for (let day = (await days.count()) - 1; day >= 0 && !(await row.count()); day--)
         await days.nth(day).click();

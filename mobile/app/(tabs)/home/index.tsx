@@ -11,6 +11,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Settings,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -128,7 +129,9 @@ export default function HomeScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
-  const [boardView, setBoardView] = useState<BoardView>('calendar');
+  const [boardView, setBoardView] = useState<BoardView>(() =>
+    Settings.get('homeBoardView') === 'calendar' ? 'calendar' : 'pace',
+  );
   const [scope, setScope] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [scrubDay, setScrubDay] = useState<number | null>(null);
@@ -631,7 +634,10 @@ export default function HomeScreen() {
           <MonthBoard
             model={model}
             view={boardView}
-            onViewChange={setBoardView}
+            onViewChange={(next) => {
+              setBoardView(next);
+              Settings.set({ homeBoardView: next });
+            }}
             selectedDay={activeDay}
             onSelectDay={setSelectedDay}
             scrubDay={scrubDay}

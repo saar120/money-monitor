@@ -26,6 +26,8 @@ export interface HomeAttention {
 export interface HomeDriver {
   pointAtDay(day: number, pace?: boolean): Promise<void>;
   chooseDay(day: number, keyboard?: boolean): Promise<void>;
+  showCalendar(): Promise<void>;
+  boardView(): Promise<string>;
   showPace(): Promise<void>;
   startRewind(): Promise<void>;
   rewindDay(): Promise<number | null>;

@@ -6,7 +6,7 @@ export type HomeBoardView = 'calendar' | 'pace';
 export const homeBoardViewChoice = storedChoice<HomeBoardView>(
   'money-monitor:home-board-view',
   ['calendar', 'pace'],
-  'calendar',
+  'pace',
 );
 
 export function useHomeBoardView(): HomeBoardView {

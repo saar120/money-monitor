@@ -7,6 +7,18 @@ const soFar = { startDate: `${THIS_MONTH}-01`, endDate: TODAY };
 const lastMonth = { startDate: `${LAST_MONTH}-01`, endDate: `${LAST_MONTH}-31` };
 
 test.describe('the month at a glance', () => {
+  test('Home starts in Pace and remembers the last view across reloads', async ({ app, page }) => {
+    const { home } = app;
+    await home.open();
+    expect(await home.boardView()).toBe('Pace');
+    await home.showCalendar();
+    await page.reload();
+    expect(await home.boardView()).toBe('Calendar');
+    await home.showPace();
+    await page.reload();
+    expect(await home.boardView()).toBe('Pace');
+  });
+
   test('spending agrees with the transactions behind it', async ({ app, backend }) => {
     // Neither belongs in this month's spending: one is excluded, the other counts later.
     await editElsewhere(backend, market.description, { ignored: true });
@@ -348,6 +360,7 @@ test.describe('Rewind', () => {
       const expected = await reported(backend, { ...soFar, endDate: books.date });
       const home = app.home;
       await home.open();
+      await home.showCalendar();
       await home.chooseDay(11);
       const previous = await home.recentTransactions();
       if (pace) await home.showPace();
@@ -408,6 +421,7 @@ test.describe('Rewind', () => {
   });
   test('Space belongs to the focused day or search field', async ({ app }) => {
     await app.home.open();
+    await app.home.showCalendar();
     await app.home.chooseDay(11, true);
     expect(await app.home.rewindDay()).toBeNull();
     expect(await app.home.recentTransactions()).toContainEqual({
@@ -424,7 +438,7 @@ test.describe('Rewind', () => {
     await app.home.open();
     await app.shell.goTo('activity');
     await app.shell.goTo('home');
-    await app.home.pointAtDay(15, false);
+    await app.home.pointAtDay(15, true);
     await page.keyboard.down('Space');
     await expect.poll(() => app.home.rewindDay()).toBe(15);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -437,7 +451,7 @@ test.describe('Rewind', () => {
     test.use({ language: 'he' });
     test('the right arrow goes back in Hebrew', async ({ app, page }) => {
       await app.home.open();
-      await app.home.pointAtDay(11);
+      await app.home.pointAtDay(11, true);
       await page.keyboard.down('Space');
       await expect.poll(() => app.home.rewindDay()).toBe(11);
       await page.keyboard.up('Space');

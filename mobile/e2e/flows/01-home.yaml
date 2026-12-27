@@ -10,10 +10,23 @@ name: Home shows the month as a calendar and as a pace, and leads to what is beh
 - assertVisible:
     id: home-screen
 - assertVisible: 'Left in budgets'
-- tapOn:
+- assertVisible:
     id: home-view-pace
+    selected: true
 - tapOn:
     id: home-view-calendar
+- assertVisible:
+    id: home-view-calendar
+    selected: true
+- launchApp:
+    clearState: false
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-home
+- assertVisible:
+    id: home-view-calendar
+    selected: true
 - tapOn: 'Friday, 4 September.*'
 - scrollUntilVisible:
     element: 'Zara.*'
