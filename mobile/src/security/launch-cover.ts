@@ -47,3 +47,19 @@ export function nextLaunchCover({
   if (firstScreenReady) return 'none';
   return current;
 }
+
+/**
+ * Whether AuthGate has committed a safe visual state (either its lock card or an unlocked first
+ * screen) and may ask the native privacy cover window to hide after returning from background.
+ */
+export function shouldReleasePrivacyCover({
+  effectiveCover,
+  needsAuthenticationAfterBackground,
+}: {
+  effectiveCover: LaunchCover;
+  needsAuthenticationAfterBackground: boolean;
+}): boolean {
+  if (effectiveCover === 'splash') return false;
+  if (needsAuthenticationAfterBackground && effectiveCover === 'none') return false;
+  return true;
+}

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialAuthGateState, nextLaunchCover } from './launch-cover.ts';
+import {
+  initialAuthGateState,
+  nextLaunchCover,
+  shouldReleasePrivacyCover,
+} from './launch-cover.ts';
 
 test('keeps native splash up when no auth is needed until first screen lays out', () => {
   const state = initialAuthGateState({
@@ -83,5 +87,39 @@ test('remount after splash is gone does not flash lock card on simulator but kee
   assert.equal(
     nextLaunchCover({ current: 'none', state: 'checking', firstScreenReady: false }),
     'lock',
+  );
+});
+
+test('native privacy cover only releases once AuthGate is locked or safely unlocked', () => {
+  assert.equal(
+    shouldReleasePrivacyCover({
+      effectiveCover: 'splash',
+      needsAuthenticationAfterBackground: false,
+    }),
+    false,
+  );
+  // Real phone returning from background must not drop native cover while AuthGate still shows content.
+  assert.equal(
+    shouldReleasePrivacyCover({
+      effectiveCover: 'none',
+      needsAuthenticationAfterBackground: true,
+    }),
+    false,
+  );
+  // Once AuthGate has mounted its lock card (real phone / previewLocked), native cover can drop cleanly.
+  assert.equal(
+    shouldReleasePrivacyCover({
+      effectiveCover: 'lock',
+      needsAuthenticationAfterBackground: true,
+    }),
+    true,
+  );
+  // After simulator unlock or normal post-launch state, native cover releases cleanly.
+  assert.equal(
+    shouldReleasePrivacyCover({
+      effectiveCover: 'none',
+      needsAuthenticationAfterBackground: false,
+    }),
+    true,
   );
 });

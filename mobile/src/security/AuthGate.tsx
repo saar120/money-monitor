@@ -22,9 +22,15 @@ import { useAppColors } from '@/theme';
 import {
   initialAuthGateState,
   nextLaunchCover,
+  shouldReleasePrivacyCover,
   type AuthGateState,
   type LaunchCover,
 } from './launch-cover';
+import {
+  attachPrivacyCoverGate,
+  hasNativePrivacyCover,
+  releasePrivacyCover,
+} from './privacy-cover';
 
 // Image assets have no module types here.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -87,6 +93,7 @@ export function AuthGate({
   const [state, setState] = useState<AuthGateState>(initialState);
   const [hasUnlocked, setHasUnlocked] = useState(initialState === 'unlocked');
   const [firstScreenReady, setFirstScreenReady] = useState(false);
+  const [foregroundTick, setForegroundTick] = useState(0);
   const [cover, setCover] = useState<LaunchCover>(() =>
     nextLaunchCover({
       current: nativeSplashVisible ? 'splash' : 'none',
@@ -95,7 +102,10 @@ export function AuthGate({
     }),
   );
   const [message, setMessage] = useState(t('financialInformationStaysHiddenUntilYouUnlock'));
-  const needsAuthenticationAfterBackground = useRef(AppState.currentState === 'background');
+  const inBackground = useRef(AppState.currentState === 'background');
+  const needsAuthenticationAfterBackground = useRef(inBackground.current);
+  const handledBackgroundGen = useRef(0);
+  const handledReturnGen = useRef(0);
   const generation = useRef(0);
   const mounted = useRef(true);
   const activeAttempt = useRef<Promise<void> | null>(null);
@@ -111,11 +121,23 @@ export function AuthGate({
     if (effectiveCover !== 'splash') hideNativeSplash();
   }, [effectiveCover]);
 
+  useEffect(() => {
+    if (
+      !shouldReleasePrivacyCover({
+        effectiveCover,
+        needsAuthenticationAfterBackground: needsAuthenticationAfterBackground.current,
+      })
+    )
+      return;
+    const frame = requestAnimationFrame(releasePrivacyCover);
+    return () => cancelAnimationFrame(frame);
+  }, [effectiveCover, foregroundTick]);
+
   const authenticate = useCallback((): Promise<void> => {
     if (previewLocked || !mounted.current) return Promise.resolve();
     if (activeAttempt.current) return activeAttempt.current;
     if (!Device.isDevice) {
-      if (AppState.currentState !== 'background') {
+      if (!inBackground.current) {
         setHasUnlocked(true);
         setState('unlocked');
       }
@@ -123,7 +145,7 @@ export function AuthGate({
     }
     const attempt = ++generation.current;
     const current = () =>
-      mounted.current && generation.current === attempt && AppState.currentState !== 'background';
+      mounted.current && generation.current === attempt && !inBackground.current;
     const promise = (async () => {
       try {
         const [hardware, enrolled] = await Promise.all([
@@ -169,28 +191,60 @@ export function AuthGate({
   useEffect(() => {
     mounted.current = true;
     if (initialState !== 'unlocked') void authenticate();
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'background') {
-        generation.current++;
-        needsAuthenticationAfterBackground.current = true;
-        setState('locked');
-        // The keyboard has its own window above the lock and would type into the hidden screen.
-        Keyboard.dismiss();
-      }
-      if (nextState === 'active' && needsAuthenticationAfterBackground.current) {
-        needsAuthenticationAfterBackground.current = false;
-        const pending = activeAttempt.current;
-        if (pending)
-          void pending.finally(() => {
-            if (mounted.current && AppState.currentState === 'active') void authenticate();
-          });
-        else void authenticate();
-      }
+
+    const handleBackground = () => {
+      inBackground.current = true;
+      generation.current++;
+      needsAuthenticationAfterBackground.current = true;
+      setState('locked');
+      // The keyboard has its own window above the lock and would type into the hidden screen.
+      Keyboard.dismiss();
+    };
+
+    const handleForeground = () => {
+      inBackground.current = false;
+      if (!needsAuthenticationAfterBackground.current) return;
+      needsAuthenticationAfterBackground.current = false;
+      setForegroundTick((n) => n + 1);
+      const pending = activeAttempt.current;
+      if (pending)
+        void pending.finally(() => {
+          if (mounted.current && !inBackground.current) void authenticate();
+        });
+      else void authenticate();
+    };
+
+    // Prefer the native scene lifecycle events when PrivacyCover is linked so return-from-background
+    // handoffs never race AppState and Control Center / Face ID inactivity never re-triggers auth.
+    const detachPrivacyCover = attachPrivacyCoverGate({
+      onDidEnterBackground: (bgGen) => {
+        if (bgGen <= handledBackgroundGen.current) return;
+        handledBackgroundGen.current = bgGen;
+        handleBackground();
+      },
+      onReturnFromBackground: (bgGen) => {
+        if (bgGen <= handledReturnGen.current) return;
+        handledReturnGen.current = bgGen;
+        if (bgGen > handledBackgroundGen.current) {
+          handledBackgroundGen.current = bgGen;
+          handleBackground();
+        }
+        handleForeground();
+      },
     });
+
+    const subscription = hasNativePrivacyCover()
+      ? null
+      : AppState.addEventListener('change', (nextState) => {
+          if (nextState === 'background') handleBackground();
+          if (nextState === 'active') handleForeground();
+        });
+
     return () => {
       mounted.current = false;
       generation.current++;
-      subscription.remove();
+      detachPrivacyCover();
+      subscription?.remove();
     };
   }, [authenticate, initialState]);
 

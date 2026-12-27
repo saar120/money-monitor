@@ -1,5 +1,4 @@
 import 'react-native-gesture-handler';
-import * as ScreenCapture from 'expo-screen-capture';
 import * as SecureStore from 'expo-secure-store';
 import {
   DarkTheme,
@@ -59,13 +58,6 @@ function AppLayout() {
     presentation: 'transparentModal' as const,
     animation: 'slide_from_bottom' as const,
   };
-
-  useEffect(() => {
-    void ScreenCapture.enableAppSwitcherProtectionAsync(1);
-    return () => {
-      void ScreenCapture.disableAppSwitcherProtectionAsync();
-    };
-  }, []);
 
   return (
     <GestureHandlerRootView
