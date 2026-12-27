@@ -24,7 +24,7 @@ name: Hebrew setting persists and root screens remain reachable in RTL
       MM_FIXTURE_SCENARIO: normal
 - tapOn:
     id: tab-home
-- assertVisible: נותר בתקציבים
+- assertVisible: תזרים חופשי משוער
 - tapOn: 'פעילות, לשונית 2 מתוך 4'
 - assertVisible:
     id: activity-screen

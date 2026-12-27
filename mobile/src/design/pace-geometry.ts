@@ -19,6 +19,7 @@ export interface PhonePaceGeometryInput {
   readonly heroMode: PaceHeroMode;
   readonly planned: number;
   readonly series: readonly PaceSeriesPoint[];
+  readonly forecast?: readonly PaceSeriesPoint[];
   readonly prevSeries: readonly PaceSeriesPoint[];
   readonly marks: readonly PaceDayMarkInput[];
 }
@@ -65,7 +66,7 @@ const PAD_X = 24;
 const PAD_TOP = 92;
 const PAD_BOTTOM = 46;
 const MAX_BIG_STICKERS = 5;
-const MIN_STICKER_DISTANCE = 36;
+const MIN_STICKER_DISTANCE = 46;
 const ENDPOINT_CLEARANCE = 28;
 
 function smoothCubicPath(points: readonly { readonly x: number; readonly y: number }[]): string {
@@ -104,6 +105,7 @@ export function buildPhonePaceGeometry(input: PhonePaceGeometryInput): PhonePace
     for (const pt of prevSeries) activeValues.push(pt.value);
   }
 
+  for (const pt of input.forecast ?? []) activeValues.push(pt.value);
   const rawMax = Math.max(...activeValues);
   const rawMin = Math.min(...activeValues);
 
@@ -137,8 +139,15 @@ export function buildPhonePaceGeometry(input: PhonePaceGeometryInput): PhonePace
       : '';
 
   const hasUpcoming = marks.some((mark) => mark.kind === 'upcoming');
-  const dottedPath =
-    last && last.day < daysTotal && (heroMode === 'left' || hasUpcoming)
+  const dottedPath = input.forecast
+    ? input.forecast
+        .map((pt, i) =>
+          i === 0
+            ? 'M' + xForDay(pt.day) + ',' + yForValue(pt.value)
+            : ' H' + xForDay(pt.day) + ' V' + yForValue(pt.value),
+        )
+        .join('')
+    : last && last.day < daysTotal && (heroMode === 'left' || hasUpcoming)
       ? `M${last.x.toFixed(1)},${last.y.toFixed(1)} L${xForDay(daysTotal).toFixed(1)},${last.y.toFixed(1)}`
       : '';
 
@@ -169,6 +178,7 @@ export function buildPhonePaceGeometry(input: PhonePaceGeometryInput): PhonePace
 
   const keptSpent = new Set<number>();
   for (const entry of spentMarks) {
+    if (input.forecast && (entry.mark.day <= 2 || entry.mark.day === last?.day)) continue;
     if (keptSpent.size >= MAX_BIG_STICKERS) break;
     if (tooClose(entry.x, entry.y, MIN_STICKER_DISTANCE)) continue;
     keptSpent.add(entry.mark.day);

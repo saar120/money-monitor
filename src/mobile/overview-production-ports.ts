@@ -101,6 +101,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
     const requestedMonth = query.month ?? context.financialDate.slice(0, 7);
     if (requestedMonth > context.financialDate.slice(0, 7)) throw new Error('Future month');
     const homeFinance = await readHomeFinance(options.db, requestedMonth, context.financialDate);
+    if (homeFinance.pair) homeFinance.pair.ids = [];
     for (const item of homeFinance.upcoming) item.name = mobileTransactionDisplayName(item.name);
     const range = monthRange(requestedMonth, context.financialDate);
     const previous = monthRange(previousMonth(requestedMonth), context.financialDate);
@@ -152,6 +153,14 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         .map((category) => [category.name, category] as const),
     );
     const categoryLabel = (name: string) => categoryMeta.get(name)?.label ?? name;
+    // The phone opens categories by display label. Rewind breakdowns are desktop-only.
+    for (const entry of homeFinance.categories)
+      entry.category = boundedMobileText(
+        entry.category === 'uncategorized' ? 'Uncategorized' : categoryLabel(entry.category),
+        'Category',
+        80,
+      );
+    for (const point of homeFinance.daily) point.categories = [];
     const categoryTotals = (rows: typeof currentCategoryRows) => {
       const totals = new Map<string, number>();
       for (const row of rows) {

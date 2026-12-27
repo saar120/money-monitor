@@ -3,8 +3,9 @@ import { monthlyActivity } from '@/activity-filters.ts';
 import { ActivityList } from '@/activity/ActivityList';
 
 export default function MonthlyActivity() {
-  const { through, flow, categories, title } = useLocalSearchParams<{
+  const { through, flow, categories, title, from } = useLocalSearchParams<{
     through: string;
+    from?: string;
     flow?: string;
     categories?: string;
     title?: string;
@@ -14,7 +15,10 @@ export default function MonthlyActivity() {
       {title ? <Stack.Screen options={{ title }} /> : null}
       <ActivityList
         key={through + flow + categories}
-        initial={monthlyActivity(through, flow, categories)}
+        initial={{
+          ...monthlyActivity(through, flow, categories),
+          ...(from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? { startDate: from } : {}),
+        }}
       />
     </>
   );

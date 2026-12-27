@@ -124,6 +124,7 @@ function fixtureOverview(home: HomeData, month: string): HomeData {
   const income = hasData ? Math.round(home.income * 0.96) : 0;
   return {
     ...home,
+    homeFinance: undefined,
     currentDate: `${month}-${String(lastDay).padStart(2, '0')}`,
     monthKey: month,
     month: new Intl.DateTimeFormat(currentLocale(), { month: 'long', timeZone: 'UTC' }).format(

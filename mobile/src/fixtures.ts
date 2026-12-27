@@ -1,3 +1,4 @@
+import type { HomeFinance } from '../../src/shared/api/home';
 export type FixtureScenarioName =
   | 'normal'
   | 'needs-attention'
@@ -65,6 +66,7 @@ type Freshness = {
 };
 
 export type HomeData = {
+  homeFinance?: HomeFinance;
   snapshot?: {
     id: string;
     calculatedAt: string;

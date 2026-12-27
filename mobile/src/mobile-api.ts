@@ -1,3 +1,4 @@
+import { homeFinanceSchema } from '../../src/shared/api/home.ts';
 import { throwIfAborted } from './abort.ts';
 import { createSseParser } from '../../src/shared/sse-parser.ts';
 import type { RecurringCharge } from '../../src/shared/subscription-calendar.ts';
@@ -602,6 +603,7 @@ export async function fetchHomeData(
       : undefined;
   return {
     snapshot,
+    homeFinance: homeFinanceSchema.safeParse(overview.homeFinance).data,
     currentDate: date(period.endDate, 'overview end date'),
     monthKey: text(period.month, 'overview month'),
     month: new Intl.DateTimeFormat(currentLocale(), { month: 'long', timeZone: 'UTC' }).format(

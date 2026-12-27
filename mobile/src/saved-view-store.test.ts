@@ -28,6 +28,27 @@ test('Saved View survives restart, binds pairing, and enforces stale/delete/cloc
       cacheable: true,
     },
   };
+  const finance = {
+    saved: 2000,
+    yearSaved: 18400,
+    capacity: null,
+    free: 31080,
+    received: 50000,
+    netSpent: 16920,
+    expected: 0,
+    pending: 0,
+    recurring: 0,
+    categories: [],
+    pair: null,
+    upcoming: [],
+    daily: [],
+    forecast: [],
+  };
+  await createSavedViewStore(storage).save('pair-a', { ...home, homeFinance: finance }, start);
+  assert.deepEqual(
+    (await createSavedViewStore(storage).load('pair-a', start))?.home.homeFinance,
+    finance,
+  );
   const save = () => createSavedViewStore(storage).save('pair-a', home, start);
   await save();
   assert.equal((await createSavedViewStore(storage).load('pair-a', start))?.status, 'saved-view');

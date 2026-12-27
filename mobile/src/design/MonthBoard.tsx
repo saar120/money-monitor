@@ -298,8 +298,9 @@ export function MonthBoard({
         daysTotal: model.daysTotal,
         heroMode: model.heroMode,
         planned: model.budgetsPlanned,
-        series: model.paceSeries,
-        prevSeries: model.prevPaceSeries,
+        series: model.finance?.daily ?? [],
+        forecast: model.finance?.forecast ?? [],
+        prevSeries: [],
         marks: model.dayMarks,
       }),
     [
@@ -309,8 +310,7 @@ export function MonthBoard({
       model.dayMarks,
       model.daysTotal,
       model.heroMode,
-      model.paceSeries,
-      model.prevPaceSeries,
+      model.finance,
     ],
   );
 
@@ -400,7 +400,7 @@ export function MonthBoard({
   const weekdays = useMemo(() => weekdayHeaders(), []);
   const selectedCell = calLayout.days.get(selectedDay);
   const chipSign = isRtl ? -1 : 1;
-  const hasPaceSeries = model.paceSeries.length >= 2 || model.dayMarks.length > 0;
+  const hasPaceSeries = Boolean(model.finance?.daily.length);
 
   const toggleSwitch = (
     <View style={[styles.toggle, { backgroundColor: colors.fill }]} accessibilityRole="tablist">
@@ -593,14 +593,14 @@ export function MonthBoard({
             ) : (
               <View style={styles.emptyPace}>
                 <Text style={[styles.emptyPaceText, { color: colors.muted }]}>
-                  {t('noSpendingToShowYet')}
+                  {model.finance?.pair ? t('checkSavings') : '—'}
                 </Text>
               </View>
             )}
           </Animated.View>
 
           {/* Accessible scrubber handle in Pace mode for VoiceOver */}
-          {view === 'pace' && maxScrubDay > 0 ? (
+          {view === 'pace' && hasPaceSeries && maxScrubDay > 0 ? (
             <View
               accessible
               accessibilityRole="adjustable"

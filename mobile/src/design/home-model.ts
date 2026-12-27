@@ -32,7 +32,8 @@ export interface HomeUpcomingItem {
   readonly late: boolean;
   readonly category: string | null;
   readonly categoryColor: string | null;
-  readonly payment: RecurringPayment;
+  readonly payment?: RecurringPayment;
+  readonly kind?: 'salary' | 'pending' | 'bill';
 }
 
 export interface HomeDayMark extends PaceDayMarkInput {
@@ -47,7 +48,7 @@ export interface HomeDayMark extends PaceDayMarkInput {
 
 export interface HomeAttentionEntry {
   readonly id: string;
-  readonly kind: 'review' | 'budget-over' | 'budget-watch' | 'stale-account';
+  readonly kind: 'review' | 'budget-over' | 'budget-watch' | 'stale-account' | 'savings';
   readonly tone: 'default' | 'warning' | 'critical';
   readonly name?: string;
   readonly count?: number;
@@ -70,6 +71,7 @@ export interface HomeComparison {
 }
 
 export interface HomeModel {
+  readonly finance?: HomeData['homeFinance'];
   readonly monthKey: string;
   readonly monthKind: MonthKind;
   readonly today: string;
@@ -278,8 +280,9 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
     totalIncome: overview.income,
   });
 
+  const finance = scope ? undefined : overview.homeFinance;
   const activeParts = scope ? txParts : overviewParts;
-  const categories: HomeCategoryItem[] = activeParts.categories
+  const categories: HomeCategoryItem[] = (finance?.categories ?? activeParts.categories)
     .filter((entry) => entry.amount > 0)
     .map((entry) => ({
       id: entry.category,
@@ -354,7 +357,7 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
   const expensesByDay = new Map<number, Transaction[]>();
   const dailyTxSpend = Array.from({ length: liveDay + 1 }, () => 0);
   for (const tx of countedTransactions) {
-    if (tx.amount >= 0) continue;
+    if (tx.pending || (tx.amount >= 0 && !finance)) continue;
     const d = dayOfDate(txDate(tx));
     let list = expensesByDay.get(d);
     if (!list) {
@@ -362,7 +365,7 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
       expensesByDay.set(d, list);
     }
     list.push(tx);
-    if (isShekel(tx.currencyCode ?? overview.currencyCode)) {
+    if (tx.amount < 0 && isShekel(tx.currencyCode ?? overview.currencyCode)) {
       dailyTxSpend[d] = (dailyTxSpend[d] ?? 0) + Math.abs(tx.amount);
     }
   }
@@ -371,7 +374,7 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
   const paceSeries: PaceSeriesPoint[] = [];
   const prevPaceSeries: PaceSeriesPoint[] = [];
 
-  if (liveDay > 0 && (spent > 0 || heroMode === 'left')) {
+  if (!finance && liveDay > 0 && (spent > 0 || heroMode === 'left')) {
     const rawCum: number[] = [0];
     const trendByDay = new Map<number, { current: number; previous: number }>();
     for (const pt of overview.trend) {
@@ -427,6 +430,23 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
   }
 
   // Day marks: largest purchase per spent day + future expected charges (late charges excluded).
+  if (finance) {
+    paceSeries.splice(0, paceSeries.length, ...finance.daily);
+    prevPaceSeries.length = 0;
+    upcomingCharges.splice(
+      0,
+      upcomingCharges.length,
+      ...finance.upcoming.map((u, i) => ({
+        ...u,
+        id: 'up-' + i,
+        day: dayOfDate(u.date),
+        currencyCode: 'ILS',
+        amount: -u.amount,
+        late: u.kind === 'bill' && u.date < today,
+        categoryColor: categoryColorFor(u.category, colorMap),
+      })),
+    );
+  }
   const dayMarks: HomeDayMark[] = [];
   for (let d = 1; d <= liveDay; d++) {
     const list = expensesByDay.get(d);
@@ -474,9 +494,9 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
       categoryColor: largest.categoryColor,
       amount: largest.amount,
       currencyCode: largest.currencyCode,
-      baseSize: phoneMarkSize(largest.amount),
+      baseSize: phoneMarkSize(Math.abs(largest.amount)),
       count: list.length,
-      paceValue: endPaceValue,
+      paceValue: finance?.forecast.findLast((pt) => pt.day === d)?.value ?? endPaceValue,
     });
   }
 
@@ -487,6 +507,7 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
 
   // Attention items for the header glass pill + sheet.
   const attention: HomeAttentionEntry[] = [];
+  if (finance?.pair) attention.push({ id: 'savings', kind: 'savings', tone: 'warning' });
   if (overview.reviewCount > 0) {
     attention.push({
       id: 'review',
@@ -539,8 +560,9 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
     today,
     daysTotal,
     liveDay,
-    heroMode,
-    heroValue,
+    finance,
+    heroMode: finance ? 'spent' : heroMode,
+    heroValue: finance?.free ?? heroValue,
     budgetsPlanned,
     budgetsLeft,
     isOverBudget,
@@ -549,10 +571,10 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
     spent,
     income,
     leftOver,
-    stillComing,
+    stillComing: finance?.recurring ?? stillComing,
     comparison,
     categories,
-    refunded,
+    refunded: finance ? 0 : refunded,
     pageLight,
     dayMarks,
     paceSeries,

@@ -1,3 +1,4 @@
+import { shiftMonth } from '../../../../src/shared/subscription-calendar.ts';
 import { GlassButton } from '@/design/GlassButton';
 import { useSavedViewRoom } from '@/SavedViewStrip';
 import * as Haptics from 'expo-haptics';
@@ -29,7 +30,6 @@ import {
   daysInMonth,
   type HomeAttentionEntry,
   type HomeCategoryItem,
-  budgetLabelKey,
 } from '@/design/home-model';
 import { Mark, Sticker } from '@/design/Mark';
 import { Mosaic } from '@/design/Mosaic';
@@ -56,13 +56,6 @@ import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 
 const MAX_DAY_ROWS = 4;
 const MAX_UPCOMING_ROWS = 3;
-
-function formatMonthName(monthKey: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(new Date(`${monthKey}-01T12:00:00Z`));
-}
 
 function formatMonthWithYear(monthKey: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
@@ -324,49 +317,36 @@ export default function HomeScreen() {
 
   // Hero state (live vs scrubbed).
   const isScrubbing = scrubDay !== null && boardView === 'pace';
-  const scrubbedValue = isScrubbing
-    ? (model.paceSeries.find((pt) => pt.day === scrubDay)?.value ?? model.heroValue)
-    : model.heroValue;
-  const heroAmount =
-    model.heroMode === 'left' && !isScrubbing && model.isOverBudget
-      ? Math.abs(scrubbedValue)
-      : scrubbedValue;
-  const heroTone =
-    model.heroMode === 'left' && !isScrubbing && model.isOverBudget
-      ? ('critical' as const)
-      : ('default' as const);
-
-  const heroLabel = refreshNotice
-    ? refreshNotice
-    : isScrubbing
-      ? formatWeekdayDayMonth(`${model.monthKey}-${String(scrubDay).padStart(2, '0')}`)
-      : model.heroMode === 'left'
-        ? t(budgetLabelKey(model.isOverBudget))
-        : t('spentInMonth', { month: formatMonthName(model.monthKey) });
-
-  const scrubbedMark = isScrubbing
-    ? model.dayMarks.find((mark) => mark.day === scrubDay)
-    : undefined;
-
-  const comparisonText = model.comparison
-    ? model.comparison.kind === 'same'
-      ? t('sameAsMonth', { month: formatMonthName(model.comparison.prevMonth) })
-      : t(
-          model.comparison.samePoint
-            ? model.comparison.kind === 'less'
-              ? 'lessThanSamePoint'
-              : 'moreThanSamePoint'
-            : model.comparison.kind === 'less'
-              ? 'lessThanMonth'
-              : 'moreThanMonth',
-          {
-            amount: formatFigureParts(model.comparison.delta, home.currencyCode, { decimals: 0 })
-              .text,
-            month: formatMonthName(model.comparison.prevMonth),
-          },
-        )
-    : null;
-
+  const f = model.finance;
+  const heroAmount = isScrubbing ? f?.daily[scrubDay]?.value : f?.free;
+  const heroLabel =
+    refreshNotice ??
+    (isScrubbing
+      ? formatWeekdayDayMonth(model.monthKey + '-' + String(scrubDay).padStart(2, '0'))
+      : t(f?.upcoming.length ? 'estimatedCash' : 'freeCash'));
+  const year = home.monthKey.slice(0, 4);
+  const savingsHref = (from: string, through = home.currentDate) => ({
+    pathname: '/monthly-activity' as const,
+    params: { from, through, categories: JSON.stringify(['savings']), title: t('savedMonth') },
+  });
+  const figures = [
+    { label: t('savedMonth'), value: f?.saved, href: savingsHref(home.monthKey + '-01') },
+    { label: t('savedYear', { year }), value: f?.yearSaved, href: savingsHref(year + '-01-01') },
+    {
+      label: t('canSave'),
+      value: f?.capacity,
+      href: {
+        pathname: '/monthly-activity' as const,
+        params: {
+          from: shiftMonth(home.monthKey, -3) + '-01',
+          through: new Date(Date.parse(home.monthKey + '-01') - 86400000)
+            .toISOString()
+            .slice(0, 10),
+        },
+      },
+    },
+  ];
+  const stack = largeText || figures.some((fig) => Math.abs(fig.value ?? 0) >= 100000);
   const shortComparisonText = model.comparison
     ? model.comparison.kind === 'same'
       ? t('noChange')
@@ -405,8 +385,11 @@ export default function HomeScreen() {
   const hiddenDayTransactions = dayFeed
     ? Math.max(0, dayFeed.transactions.length - MAX_DAY_ROWS)
     : 0;
-  const visibleUpcoming = model.upcomingCharges.slice(0, MAX_UPCOMING_ROWS);
-  const hiddenUpcoming = Math.max(0, model.upcomingCharges.length - MAX_UPCOMING_ROWS);
+  const visibleUpcoming = model.upcomingCharges.slice(
+    0,
+    f?.expected ? undefined : MAX_UPCOMING_ROWS,
+  );
+  const hiddenUpcoming = Math.max(0, model.upcomingCharges.length - visibleUpcoming.length);
 
   return (
     <View
@@ -498,9 +481,11 @@ export default function HomeScreen() {
                     numberOfLines={1}
                     style={[styles.pillText, { color: colors.ink }]}
                   >
-                    {primaryAttention.kind === 'stale-account'
-                      ? t('accountsNeedAttention', { count: primaryAttention.count ?? 1 })
-                      : (primaryAttention.name ?? t('attentionSheetTitle'))}
+                    {primaryAttention.kind === 'savings'
+                      ? t('checkSavings')
+                      : primaryAttention.kind === 'stale-account'
+                        ? t('accountsNeedAttention', { count: primaryAttention.count ?? 1 })
+                        : (primaryAttention.name ?? t('attentionSheetTitle'))}
                   </Text>
                 </>
               )}
@@ -538,97 +523,89 @@ export default function HomeScreen() {
           </Text>
         ) : null}
 
-        {/* Centered Hero: label, one large 68pt figure, one supporting line */}
         <View style={styles.hero} testID="home-primary-money">
-          <Text
-            maxFontSizeMultiplier={1.3}
-            numberOfLines={1}
-            style={[
-              styles.heroLabel,
-              {
-                color:
-                  model.heroMode === 'left' && !isScrubbing && model.isOverBudget
-                    ? colors.critical
-                    : colors.muted,
-              },
-            ]}
-          >
-            {heroLabel}
-          </Text>
-
+          <Text style={[styles.heroLabel, { color: colors.muted }]}>{heroLabel}</Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              if (model.heroMode === 'left') {
-                router.push({ pathname: '/budgets', params: { month: home.monthKey } });
-              } else {
-                router.push(activityHref('debit'));
-              }
-            }}
-            style={({ pressed }) => [{ opacity: pressed ? 0.75 : 1 }]}
+            onPress={() => router.push(activityHref('net'))}
             testID="home-hero-figure"
           >
-            <RollingFigure
-              value={heroAmount}
-              currencyCode={home.currencyCode}
-              size="hero"
-              tone={heroTone}
-              decimals={2}
-              sign="never"
-              align="center"
-              instant={isScrubbing}
-            />
-          </Pressable>
-
-          {isScrubbing ? (
-            scrubbedMark ? (
+            {heroAmount == null ? (
+              <Text style={{ fontSize: 52, color: colors.muted }}>—</Text>
+            ) : largeText || Math.abs(heroAmount) >= 1000000 ? (
               <Text
-                maxFontSizeMultiplier={1.3}
+                adjustsFontSizeToFit
                 numberOfLines={1}
-                style={[styles.heroSub, { color: colors.muted }]}
+                style={{ fontSize: 56, fontWeight: '700', color: colors.ink }}
               >
-                {`${scrubbedMark.description} `}
-                <Text style={{ color: colors.ink, fontWeight: '600' }}>
-                  {
-                    formatFigureParts(scrubbedMark.amount, scrubbedMark.currencyCode, {
-                      sign: 'never',
-                    }).text
-                  }
+                {formatFigureParts(heroAmount, 'ILS').text}
+              </Text>
+            ) : (
+              <RollingFigure
+                value={heroAmount}
+                currencyCode="ILS"
+                size="hero"
+                tone={heroAmount < 0 ? 'critical' : 'default'}
+                decimals={2}
+                sign="auto"
+                align="center"
+                instant={isScrubbing}
+              />
+            )}
+          </Pressable>
+          <View
+            style={{
+              width: '100%',
+              flexDirection: stack ? 'column' : 'row',
+              gap: 6,
+              marginTop: 10,
+            }}
+          >
+            {figures.map((fig) => (
+              <Pressable
+                disabled={fig.value == null}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  fig.label +
+                  ', ' +
+                  (fig.value == null
+                    ? '—'
+                    : formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text)
+                }
+                key={fig.label}
+                onPress={() => router.push(fig.href)}
+                style={{
+                  flex: stack ? undefined : 1,
+                  flexDirection: stack ? 'row' : 'column',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 3,
+                }}
+              >
+                <Text
+                  style={{ color: colors.muted, fontSize: 13, textAlign: 'center', flexShrink: 1 }}
+                >
+                  {fig.label}
                 </Text>
-              </Text>
-            ) : (
-              <View style={styles.heroSubSpacer} />
-            )
-          ) : model.heroMode === 'left' ? (
-            model.perDay !== null ? (
-              <Text maxFontSizeMultiplier={1.3} style={[styles.heroSub, { color: colors.muted }]}>
-                <Text style={{ color: colors.ink, fontWeight: '600' }}>
-                  {t('amountADay', {
-                    amount: `\u2066${formatFigureParts(model.perDay, home.currencyCode, { decimals: 0 }).text}\u2069`,
-                  })}
-                </Text>{' '}
-                {t('perDayUntil', { date: formatDayMonth(model.endOfMonthDate) })}
-              </Text>
-            ) : (
-              <View style={styles.heroSubSpacer} />
-            )
-          ) : comparisonText ? (
-            <Text
-              maxFontSizeMultiplier={1.3}
-              style={[
-                styles.heroSub,
-                {
-                  color: model.comparison?.kind === 'less' ? colors.positive : colors.muted,
-                },
-              ]}
-            >
-              {comparisonText}
-            </Text>
-          ) : (
-            <View style={styles.heroSubSpacer} />
-          )}
+                <Text
+                  adjustsFontSizeToFit
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 19,
+                    fontWeight: '600',
+                    fontVariant: ['tabular-nums'],
+                    color: colors.ink,
+                    flexShrink: 1,
+                  }}
+                >
+                  {fig.value == null
+                    ? '—'
+                    : '⁦' + formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text + '⁩'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-
         {/* The Calendar / Pace Board */}
         <View style={styles.boardWrap}>
           <MonthBoard
@@ -744,7 +721,13 @@ export default function HomeScreen() {
                           size={42}
                         />
                       }
-                      title={item.name}
+                      title={
+                        item.kind === 'salary'
+                          ? t('expectedSalary')
+                          : item.kind === 'pending'
+                            ? t('pending') + ' · ' + item.name
+                            : item.name
+                      }
                       detail={formatDayMonth(item.date)}
                       amount={
                         <Figure value={-item.amount} currencyCode={item.currencyCode} size="row" />
@@ -791,7 +774,10 @@ export default function HomeScreen() {
                   onPress={() => router.push('/(tabs)/explore/recurring-payments')}
                   style={({ pressed }) => [
                     styles.rowPress,
-                    { backgroundColor: pressed ? colors.press : 'transparent' },
+                    {
+                      opacity: item.kind === 'salary' ? 0.65 : 1,
+                      backgroundColor: pressed ? colors.press : 'transparent',
+                    },
                   ]}
                   testID={`home-upcoming-${item.id}`}
                 >
@@ -804,7 +790,13 @@ export default function HomeScreen() {
                         size={42}
                       />
                     }
-                    title={item.name}
+                    title={
+                      item.kind === 'salary'
+                        ? t('expectedSalary')
+                        : item.kind === 'pending'
+                          ? t('pending') + ' · ' + item.name
+                          : item.name
+                    }
                     detail={
                       item.late
                         ? `${t('late')} · ${formatDayMonth(item.date)}`
@@ -862,7 +854,7 @@ export default function HomeScreen() {
                 href={activityHref('credit')}
                 testID="home-credit"
                 accessibilityRole="button"
-                accessibilityLabel={`${t('income')}, ${formatFigureParts(model.income, home.currencyCode, { decimals: 0 }).text}`}
+                accessibilityLabel={`${t('homeCredits')}, ${formatFigureParts(model.income, home.currencyCode, { decimals: 0 }).text}`}
                 style={({ pressed }) => [
                   styles.summaryCell,
                   largeText && styles.summaryCellWide,
@@ -874,7 +866,7 @@ export default function HomeScreen() {
                   numberOfLines={1}
                   style={[styles.summaryLabel, { color: colors.muted }]}
                 >
-                  {t('income')}
+                  {t('homeCredits')}
                 </Text>
                 <Figure
                   value={model.income}
@@ -889,7 +881,7 @@ export default function HomeScreen() {
                 href={activityHref('debit')}
                 testID="home-expenses"
                 accessibilityRole="button"
-                accessibilityLabel={`${t('spent')}, ${formatFigureParts(model.spent, home.currencyCode, { decimals: 0 }).text}${shortComparisonText ? ', ' + shortComparisonText : ''}`}
+                accessibilityLabel={`${t('homeDebits')}, ${formatFigureParts(model.spent, home.currencyCode, { decimals: 0 }).text}${shortComparisonText ? ', ' + shortComparisonText : ''}`}
                 style={({ pressed }) => [
                   styles.summaryCell,
                   largeText && styles.summaryCellWide,
@@ -901,7 +893,7 @@ export default function HomeScreen() {
                   numberOfLines={1}
                   style={[styles.summaryLabel, { color: colors.muted }]}
                 >
-                  {t('spent')}
+                  {t('homeDebits')}
                 </Text>
                 <Figure
                   value={model.spent}
@@ -965,7 +957,7 @@ export default function HomeScreen() {
               <View style={styles.mosaicWrap}>
                 <Mosaic
                   items={mosaicItems}
-                  total={model.spent}
+                  total={f?.netSpent ?? model.spent}
                   currencyCode={home.currencyCode}
                   height={210}
                   otherLabel={t('other')}
@@ -1061,21 +1053,33 @@ function AttentionSheet({
           {items.map((item) => {
             const onPress = () => {
               onClose();
-              if (item.kind === 'review') router.push('/review');
+              if (item.kind === 'savings' && home.homeFinance?.pair)
+                router.push({
+                  pathname: '/monthly-activity',
+                  params: {
+                    categories: JSON.stringify(['savings']),
+                    from: home.homeFinance.pair.from,
+                    through: home.homeFinance.pair.to,
+                    title: t('checkSavings'),
+                  },
+                });
+              else if (item.kind === 'review') router.push('/review');
               else if (item.kind === 'stale-account') router.push('/accounts-attention');
               else router.push({ pathname: '/budgets', params: { month: home.monthKey } });
             };
             const title =
-              item.kind === 'review'
-                ? t('transactionsToReview', { count: item.count ?? home.reviewCount })
-                : item.kind === 'stale-account'
-                  ? t('accountsNeedAttention', { count: item.count ?? 1 })
-                  : item.kind === 'budget-over' && item.amount !== undefined
-                    ? `${item.name} · ${t('amountOver', {
-                        amount: formatFigureParts(item.amount, home.currencyCode, { decimals: 0 })
-                          .text,
-                      })}`
-                    : (item.name ?? t('budgets'));
+              item.kind === 'savings'
+                ? t('checkSavings')
+                : item.kind === 'review'
+                  ? t('transactionsToReview', { count: item.count ?? home.reviewCount })
+                  : item.kind === 'stale-account'
+                    ? t('accountsNeedAttention', { count: item.count ?? 1 })
+                    : item.kind === 'budget-over' && item.amount !== undefined
+                      ? `${item.name} · ${t('amountOver', {
+                          amount: formatFigureParts(item.amount, home.currencyCode, { decimals: 0 })
+                            .text,
+                        })}`
+                      : (item.name ?? t('budgets'));
             const iconName =
               item.kind === 'review'
                 ? 'checkmark.circle.fill'

@@ -1,10 +1,6 @@
 import Constants from 'expo-constants';
 import { Settings } from 'react-native';
-import {
-  fixtureScenarios,
-  type FixtureScenario,
-  type FixtureScenarioName,
-} from './fixtures';
+import { fixtureScenarios, type FixtureScenario, type FixtureScenarioName } from './fixtures';
 import { currentLanguage } from './locale-state';
 import { fixtureCategoryName, t } from './translations';
 
@@ -49,7 +45,87 @@ export function isFixtureMode(): boolean {
 }
 
 export function getFixtureScenario(): FixtureScenario {
-  const scenario = fixtureScenarios[selectedScenario];
+  const scenario = { ...fixtureScenarios[selectedScenario] };
+  if (selectedScenario === 'normal') {
+    const before = Settings.get('MM_FIXTURE_BEFORE_PAYDAY') === '1';
+    const salary = 32500;
+    const categories = scenario.categories.map((c) => ({ category: c.name, amount: c.spent }));
+    scenario.transactions = [
+      ...scenario.transactions,
+      ...[
+        { id: 'txn-savings', merchant: 'Savings deposit', amount: -2000, category: 'savings' },
+        { id: 'txn-refund', merchant: 'Travel refund', amount: 100, category: 'Travel' },
+      ].map((tx) => ({
+        ...tx,
+        occurredAt: '2026-09-05T08:00:00+03:00',
+        effectiveDate: '2026-09-05',
+        included: true,
+        owner: 'Household',
+        account: 'One Zero · 4421',
+      })),
+    ];
+    const values = [0, -2920, -4110, -6450, -8650, -12680, -15420, before ? -1320 : 31180];
+    scenario.homeFinance = {
+      saved: 2000,
+      yearSaved: 18400,
+      capacity: 9200,
+      free: 30816.1,
+      received: before ? 17500 : 50000,
+      netSpent: 16820,
+      expected: before ? salary : 0,
+      pending: 0,
+      recurring: 363.9,
+      pair: null,
+      categories: categories.map((c) =>
+        c.category === 'Travel' ? { ...c, amount: c.amount - 2100 } : c,
+      ),
+      daily: values.map((value, day) => ({
+        day,
+        value,
+        saved: day >= 5 ? 2000 : 0,
+        yearSaved: day >= 5 ? 18400 : 16400,
+        categories: [],
+      })),
+      upcoming: [
+        ...(before
+          ? [
+              {
+                date: '2026-09-10',
+                name: 'Acme Labs',
+                category: 'income',
+                amount: salary,
+                kind: 'salary' as const,
+              },
+            ]
+          : []),
+        {
+          date: '2026-09-11',
+          name: 'Spotify',
+          category: 'Subscriptions',
+          amount: -23.9,
+          kind: 'bill',
+        },
+        {
+          date: '2026-09-18',
+          name: 'Electricity',
+          category: 'Utilities',
+          amount: -340,
+          kind: 'bill',
+        },
+      ],
+      forecast: [
+        { day: 7, value: values[7] },
+        ...(before ? [{ day: 10, value: 31180 }] : []),
+        { day: 11, value: 31156.1 },
+        { day: 18, value: 30816.1 },
+        { day: 30, value: 30816.1 },
+      ],
+    };
+    if (before) {
+      scenario.transactions = scenario.transactions.filter((tx) => tx.amount !== salary);
+      scenario.income = 17500;
+    }
+  }
   if (currentLanguage() !== 'he') return scenario;
   return {
     ...scenario,
@@ -60,7 +136,9 @@ export function getFixtureScenario(): FixtureScenario {
     budgets: scenario.budgets.map((budget) => ({
       ...budget,
       name:
-        budget.name === 'Monthly spending' ? t('monthlySpending') : fixtureCategoryName(budget.name),
+        budget.name === 'Monthly spending'
+          ? t('monthlySpending')
+          : fixtureCategoryName(budget.name),
       categoryNames: budget.categoryNames?.map(fixtureCategoryName) ?? null,
     })),
     merchants: scenario.merchants.map((merchant) => ({

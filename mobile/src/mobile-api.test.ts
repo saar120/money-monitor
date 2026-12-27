@@ -224,6 +224,25 @@ test('maps the server canonical bootstrap fixture into the live Home model', asy
     };
     const home = await fetchHomeData(credential);
     const explore = await fetchExploreMonth(credential, '2026-03');
+    assert.equal(home.homeFinance, undefined, 'older Mac');
+    const finance = {
+      saved: 1500,
+      yearSaved: 3000,
+      capacity: null,
+      free: 7439.7,
+      received: 12000,
+      netSpent: 3060.3,
+      expected: 0,
+      pending: 0,
+      recurring: 0,
+      categories: [],
+      pair: null,
+      upcoming: [],
+      daily: [],
+      forecast: [],
+    };
+    Object.assign(overview.data, { homeFinance: finance });
+    assert.deepEqual((await fetchHomeData(credential)).homeFinance, finance);
     assert.equal(home.spent, 4560.3);
     assert.equal(home.monthKey, '2026-03');
     assert.deepEqual(home.availableMonths, ['2026-03', '2026-02']);
