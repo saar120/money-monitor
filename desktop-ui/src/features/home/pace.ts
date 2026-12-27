@@ -1,14 +1,11 @@
-import type { HeroMode, HomeDayMark, PaceSeriesPoint } from './model';
+import type { HomeDayMark, PaceSeriesPoint } from './model';
 
 export interface PaceGeometryInput {
   readonly width: number;
   readonly height: number;
   readonly daysTotal: number;
-  readonly heroMode: HeroMode;
-  readonly planned: number;
   readonly series: readonly PaceSeriesPoint[];
   readonly forecast?: readonly PaceSeriesPoint[];
-  readonly prevSeries: readonly PaceSeriesPoint[];
   readonly marks: readonly HomeDayMark[];
 }
 
@@ -33,15 +30,12 @@ export interface PaceGeometry {
   readonly linePath: string;
   readonly areaPath: string;
   readonly dottedPath: string;
-  readonly prevPath: string;
   readonly endPoint: {
     readonly day: number;
     readonly x: number;
     readonly y: number;
     readonly value: number;
   } | null;
-  readonly prevEndPoint: { readonly x: number; readonly y: number } | null;
-  readonly startPoint: { readonly x: number; readonly y: number; readonly value: number } | null;
   readonly xTicks: readonly { readonly day: number; readonly x: number }[];
   readonly marks: ReadonlyMap<number, PlacedPaceMark>;
   readonly xForDay: (day: number) => number;
@@ -76,7 +70,7 @@ function smoothCubicPath(points: readonly { readonly x: number; readonly y: numb
  * switching between Calendar and Pace flies them smoothly in one frame.
  */
 export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
-  const { width, height, daysTotal, heroMode, planned, series, prevSeries, marks } = input;
+  const { width, height, daysTotal, series, marks } = input;
   const plotLeft = PAD_X;
   const plotRight = Math.max(plotLeft + 1, width - PAD_X);
   const plotTop = PAD_TOP;
@@ -86,18 +80,12 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
   const denomDays = Math.max(1, daysTotal);
 
   const activeValues: number[] = [0];
-  if (heroMode === 'left' && planned > 0) activeValues.push(planned);
   for (const pt of series) activeValues.push(pt.value);
-  // Include previous month in Y bounds only for Spent mode; in Left mode the active budget range owns the scale.
-  if (heroMode === 'spent') {
-    for (const pt of prevSeries) activeValues.push(pt.value);
-  }
-
   for (const pt of input.forecast ?? []) activeValues.push(pt.value);
   const rawMax = Math.max(...activeValues);
   const rawMin = Math.min(...activeValues);
 
-  const yMax = rawMax > 0 ? (heroMode === 'left' ? Math.max(planned, rawMax) : rawMax * 1.06) : 100;
+  const yMax = rawMax > 0 ? rawMax * 1.06 : 100;
   // When over budget (`rawMin < 0`), give room below the zero base line so the curve clearly dips under it.
   const yMin = rawMin < 0 ? rawMin * 1.15 : 0;
   const ySpan = Math.max(1, yMax - yMin);
@@ -127,8 +115,6 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
       ? `${linePath} L${last.x.toFixed(1)},${zeroY.toFixed(1)} L${first.x.toFixed(1)},${zeroY.toFixed(1)} Z`
       : '';
 
-  // Dotted horizontal continuation after today in Left mode (or when upcoming charges exist).
-  const hasUpcoming = marks.some((mark) => mark.kind === 'upcoming');
   const dottedPath = input.forecast
     ? input.forecast
         .map((pt, i) =>
@@ -137,16 +123,7 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
             : ' H' + String(xForDay(pt.day)) + ' V' + String(yForValue(pt.value)),
         )
         .join('')
-    : last && last.day < daysTotal && (heroMode === 'left' || hasUpcoming)
-      ? `M${last.x.toFixed(1)},${last.y.toFixed(1)} H${xForDay(daysTotal).toFixed(1)}`
-      : '';
-
-  const prevCoords = prevSeries
-    .filter((pt) => pt.day <= daysTotal)
-    .map((pt) => ({ x: xForDay(pt.day), y: yForValue(pt.value) }));
-  const prevPath = smoothCubicPath(prevCoords);
-  const prevEndPoint = prevCoords.length >= 2 ? prevCoords[prevCoords.length - 1]! : null;
-
+    : '';
   // x labels: 1, 8, 15, 22, last day of month.
   const tickDays = [1, 8, 15, 22, daysTotal].filter(
     (day, index, list) => day <= daysTotal && list.indexOf(day) === index,
@@ -242,10 +219,7 @@ export function buildPaceGeometry(input: PaceGeometryInput): PaceGeometry {
     linePath,
     areaPath,
     dottedPath,
-    prevPath,
     endPoint: last,
-    prevEndPoint,
-    startPoint: first,
     xTicks,
     marks: placed,
     xForDay,

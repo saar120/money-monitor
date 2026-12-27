@@ -119,15 +119,28 @@ export function HomeColumn({
     selectedDay,
     rewinding ? 0 : state.liveDay,
   );
+  function upcomingTarget(item: HomeModelState['upcomingCharges'][number]) {
+    if (item.kind === 'bill')
+      return linkOptions({ to: '/recurring-payments', search: { month: state.month } });
+    return linkOptions({
+      to: '/transactions',
+      search: {
+        owner: scope ?? undefined,
+        startDate: item.kind === 'pending' ? item.date : undefined,
+        endDate: item.kind === 'pending' ? item.date : today,
+        status: item.kind === 'pending' ? 'pending' : 'completed',
+        direction: item.kind === 'pending' ? 'expense' : 'income',
+      },
+    });
+  }
   const showFeed = !activityFailed && feedGroups.length > 0;
-  const upcomingPreview = state.upcomingCharges.slice(0, showFeed ? 3 : 6);
   const showReview = visibleReviewCount > 0 || Boolean(newSinceVisit);
   // The feed takes what the other parts leave beside the card. Its height stays when another day
   // is picked, so "Coming up" stays where it is.
   const otherRows =
     Math.min(totalAttention, 4) +
     (showReview ? 1 + visibleReviewRows.length : 0) +
-    (upcomingPreview.length > 0 ? 1 + upcomingPreview.length : 0);
+    (state.upcomingCharges.length > 0 ? 1 + state.upcomingCharges.length : 0);
   const feedRows = Math.max(3, Math.floor((cardHeight - 40) / 44) - otherRows - 1);
 
   function formatDayHeading(dateIso: string): string {
@@ -167,7 +180,6 @@ export function HomeColumn({
 
   const trimmedFeedGroups = fitFeed(feedGroups, feedRows);
   const cutDay = trimmedFeedGroups.find((group) => group.hidden > 0);
-  const moreComing = state.upcomingCharges.length - upcomingPreview.length;
 
   return (
     <div className="min-w-0 flex flex-col">
@@ -431,8 +443,7 @@ export function HomeColumn({
               {group.upcoming.map((item) => (
                 <Link
                   key={item.id}
-                  to="/recurring-payments"
-                  search={{ month: state.month }}
+                  {...upcomingTarget(item)}
                   className="row-hover focus-ring -mx-3 flex h-11 items-center gap-3 rounded-control px-3"
                 >
                   <MerchantMark
@@ -444,7 +455,7 @@ export function HomeColumn({
                   />
                   <Name className="grow text-body font-medium text-ink">
                     {item.kind === 'salary'
-                      ? text.salary
+                      ? text.salary + ' · ' + item.name
                       : item.kind === 'pending'
                         ? text.pending + ' · ' + item.name
                         : item.name}
@@ -493,28 +504,18 @@ export function HomeColumn({
         </section>
       )}
 
-      {/* 4. Coming up (next 3 expected charges in this month) */}
-      {upcomingPreview.length > 0 && (
+      {/* 4. Coming up */}
+      {state.upcomingCharges.length > 0 && (
         <section data-home-live="" inert={rewinding} aria-label={text.comingUp} className="mt-2">
           <div className="flex h-8 items-center justify-between gap-2">
-            <Link
-              to="/recurring-payments"
-              search={{ month: state.month }}
-              className="focus-ring rounded-small text-body font-semibold text-ink hover:opacity-80"
-            >
-              {text.comingUp}
-            </Link>
-            {state.stillComing !== null && state.stillComing > 0 && (
-              <Amount value={-state.stillComing} currency="ILS" size="small" tone="muted" />
-            )}
+            <h2 className="text-body font-semibold text-ink">{text.comingUp}</h2>
           </div>
 
-          {upcomingPreview.map((item) => (
+          {state.upcomingCharges.map((item) => (
             <Link
               key={item.id}
               style={{ opacity: item.kind === 'salary' ? 0.65 : 1 }}
-              to="/recurring-payments"
-              search={{ month: state.month }}
+              {...upcomingTarget(item)}
               className="row-hover focus-ring -mx-3 flex h-11 items-center gap-3 rounded-control px-3"
             >
               <MerchantMark
@@ -525,7 +526,7 @@ export function HomeColumn({
               />
               <Name className="grow text-body font-medium text-ink">
                 {item.kind === 'salary'
-                  ? text.salary
+                  ? text.salary + ' · ' + item.name
                   : item.kind === 'pending'
                     ? text.pending + ' · ' + item.name
                     : item.name}
@@ -538,16 +539,6 @@ export function HomeColumn({
               </span>
             </Link>
           ))}
-
-          {moreComing > 0 && (
-            <Link
-              to="/recurring-payments"
-              search={{ month: state.month }}
-              className="focus-ring mt-1 inline-flex h-7 items-center rounded-small text-small font-medium text-muted hover:text-ink"
-            >
-              {text.moreCount(moreComing)}
-            </Link>
-          )}
         </section>
       )}
     </div>

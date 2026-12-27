@@ -41,7 +41,6 @@ export function RewindStrip({
     ),
   }));
   const values = new Map(history?.categories.map((item) => [item.id, item.value]));
-  values.set('__refunded__', history?.refunded ?? 0);
   const tiles = visible.flatMap((id) =>
     items.filter((item) => item.id === id).map((item) => ({ ...item, value: values.get(id) ?? 0 })),
   );

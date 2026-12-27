@@ -19,23 +19,6 @@ test.describe('the month at a glance', () => {
     expect(await home.boardView()).toBe('Pace');
   });
 
-  test('spending agrees with the transactions behind it', async ({ app, backend }) => {
-    // Neither belongs in this month's spending: one is excluded, the other counts later.
-    await editElsewhere(backend, market.description, { ignored: true });
-    await editElsewhere(backend, books.description, { effectiveDate: `${THIS_MONTH}-28` });
-    const behind = await reported(backend, { ...soFar, maxAmount: '-0.01' });
-
-    await app.home.open();
-    await expect.poll(async () => (await app.home.figures()).spending).toBe(behind.spending);
-
-    await app.home.openFigure('spending');
-    await expect.poll(() => app.activity.count()).toBe(behind.count);
-    expect(await app.activity.totals()).toEqual({ income: 0, spending: behind.spending });
-    const listed = (await app.activity.rows()).map((row) => row.description);
-    expect(listed).not.toContain(market.description);
-    expect(listed).not.toContain(books.description);
-  });
-
   test('a category total counts refunds and opens its transactions', async ({ app, backend }) => {
     await editElsewhere(backend, refund.description, { category: 'utilities' });
     const behind = await reported(backend, { ...soFar, category: 'utilities' });
@@ -57,51 +40,12 @@ test.describe('the month at a glance', () => {
     });
   });
 
-  test('every figure leads to what is behind it', async ({ app, backend }) => {
-    const behind = await reported(backend, lastMonth);
-
-    await app.home.open({ month: LAST_MONTH });
-    await expect
-      .poll(() => app.home.figures())
-      .toEqual({
-        spending: behind.spending,
-        income: behind.income,
-        cashFlow: expect.closeTo(behind.income - behind.spending, 2),
-        // The React Home leaves net worth to its own page.
-        netWorth: null,
-      });
-
-    const received = await reported(backend, { ...lastMonth, minAmount: '0.01' });
-    await app.home.openFigure('income');
-    await expect.poll(() => app.activity.count()).toBe(received.count);
-    expect(await app.activity.totals()).toEqual({ income: behind.income, spending: 0 });
-
-    await app.home.open({ month: LAST_MONTH });
-    await app.home.openFigure('cashFlow');
-    await expect.poll(() => app.shell.location().pathname).toBe('/cash-flow');
-    expect(app.shell.location().searchParams.get('month')).toBe(LAST_MONTH);
-  });
-
   test('another month changes the numbers', async ({ app, backend }) => {
-    const now = await reported(backend, soFar);
-    const sameDaysBefore = await reported(backend, {
-      ...lastMonth,
-      endDate: `${LAST_MONTH}-15`,
-    });
-    const before = await reported(backend, lastMonth);
-
     await app.home.open();
-    await expect.poll(async () => (await app.home.figures()).spending).toBe(now.spending);
-    expect(await app.home.comparedWithLastMonth()).toBeCloseTo(
-      now.spending - sameDaysBefore.spending,
-      2,
-    );
-
+    await expect.poll(() => app.home.freeCash()).toBe((await finance(backend, THIS_MONTH)).free);
     await app.home.previousMonth();
     await expect.poll(() => app.home.month()).toBe(LAST_MONTH);
-    await expect
-      .poll(() => app.home.figures())
-      .toMatchObject({ spending: before.spending, income: before.income });
+    await expect.poll(() => app.home.freeCash()).toBe((await finance(backend, LAST_MONTH)).free);
   });
 
   test('shows the month chosen last when an earlier month reply arrives late', async ({
@@ -109,28 +53,20 @@ test.describe('the month at a glance', () => {
     backend,
     network,
   }) => {
-    const july = await reported(backend, { startDate: '2026-07-01', endDate: '2026-07-31' });
-    const august = await reported(backend, lastMonth);
-    expect(july.spending).not.toBe(august.spending);
-
+    const july = await finance(backend, '2026-07');
+    expect(july.free).not.toBe((await finance(backend, LAST_MONTH)).free);
     await app.home.open();
-    const slowAugust = await network.holdResponse('GET', /\/api\/transactions\/summary$/);
+    const slowAugust = await network.holdResponse('GET', /\/api\/home-finance$/);
     await app.home.previousMonth();
     await slowAugust.arrived;
 
     await app.home.previousMonth();
     await expect.poll(() => app.home.month()).toBe('2026-07');
     await expect.poll(() => app.shell.busy()).toBe(false);
-    await expect
-      .poll(() => app.home.figures())
-      .toMatchObject({ spending: july.spending, income: july.income });
-
+    await expect.poll(() => app.home.freeCash()).toBe(july.free);
     await slowAugust.release();
     expect(await app.home.month()).toBe('2026-07');
-    expect(await app.home.figures()).toMatchObject({
-      spending: july.spending,
-      income: july.income,
-    });
+    expect(await app.home.freeCash()).toBe(july.free);
   });
 
   test('free cash agrees with the Mac and saved opens deposits and withdrawals', async ({
@@ -148,25 +84,15 @@ test.describe('the month at a glance', () => {
     await expect.poll(() => app.activity.count()).toBe(savings.count);
   });
 
-  test("one person's money and everyone else's add up", async ({ app }) => {
+  test('changes the forecast with the selected owner', async ({ app, backend }) => {
     await app.home.open();
-    const everyone = await app.home.figures();
-
-    await app.home.showOwner('Member 1');
-    await expect
-      .poll(async () => (await app.home.figures()).spending)
-      .toBeLessThan(everyone.spending!);
-    const first = await app.home.figures();
-    await app.home.showOwner('Member 2');
-    await expect
-      .poll(async () => (await app.home.figures()).spending)
-      .toBeCloseTo(everyone.spending! - first.spending!, 2);
-    expect((await app.home.figures()).netWorth).toBe(everyone.netWorth);
-
-    const { spending } = await app.home.figures();
-    await app.home.openFigure('spending');
-    await expect.poll(() => app.activity.count()).toBeGreaterThan(0);
-    expect((await app.activity.totals()).spending).toBe(spending);
+    for (const id of [1, 2]) {
+      await app.home.showOwner('Member ' + id);
+      const { free } = await backend.get<{ free: number }>(
+        '/home-finance?startDate=' + soFar.startDate + '&ownerType=member&ownerMemberId=' + id,
+      );
+      await expect.poll(() => app.home.freeCash()).toBe(free);
+    }
   });
 
   test('scrubs posted cash by reporting date', async ({ app, backend }) => {
@@ -186,34 +112,17 @@ test.describe('the month at a glance', () => {
   });
 
   test('keeps what loaded when part of the data fails', async ({ app, network }) => {
-    await network.failNextRequest('GET', /\/api\/transactions\/summary$/, 500);
+    await network.failNextRequest('GET', /\/api\/home-finance$/, 500);
     await app.home.open();
 
     expect(await app.home.failedToLoad()).toBe(true);
-    // Unknown must not read as nothing spent.
-    expect(await app.home.figures()).toEqual({
-      spending: null,
-      income: null,
-      cashFlow: null,
-      netWorth: null,
-    });
+    expect(await app.home.freeCash()).toBeNull();
     expect(await app.home.recentTransactions()).not.toEqual([]);
 
     await app.home.retryLoading();
-    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+    await expect.poll(() => app.home.freeCash()).not.toBeNull();
     expect(await app.home.failedToLoad()).toBe(false);
   });
-});
-
-test('does not pass off unknown coming charges as none', async ({ app, network }) => {
-  await network.failNextRequest('GET', /\/api\/recurring-payments$/, 500);
-  await app.home.open();
-
-  expect(await app.home.failedToLoad()).toBe(true);
-  expect(await app.home.stillComing()).toBeNull();
-
-  await app.home.retryLoading();
-  await expect.poll(() => app.home.stillComing()).toBeGreaterThan(0);
 });
 
 test.describe('what needs attention', () => {
@@ -314,13 +223,11 @@ test('shows new purchases when a sync finishes', async ({ app, backend }) => {
     credentials: { userCode: 'e2e', password: 'right' },
   });
   await app.home.open();
-  const before = (await app.home.figures()).spending!;
+  const before = (await app.home.freeCash())!;
 
   await backend.send('POST', `/scrape/${account.id}`);
   const purchases = bank.newTransactions.reduce((sum, { amount }) => sum - amount, 0);
-  await expect
-    .poll(async () => (await app.home.figures()).spending)
-    .toBeCloseTo(before + purchases, 2);
+  await expect.poll(() => app.home.freeCash()).toBeCloseTo(before - purchases, 2);
 });
 
 test.describe(() => {
@@ -356,6 +263,12 @@ function cents(amount: number) {
   return Math.round(amount * 100) / 100;
 }
 
+function finance(backend: Backend, month: string) {
+  return backend.get<{ free: number; daily: { value: number }[] }>(
+    '/home-finance?startDate=' + month + '-01',
+  );
+}
+
 test.describe('Rewind', () => {
   for (const pace of [false, true]) {
     test(`holding Space follows the hand in ${pace ? 'Pace' : 'Calendar'} and restores the picked day`, async ({
@@ -363,7 +276,7 @@ test.describe('Rewind', () => {
       page,
       backend,
     }) => {
-      const expected = await reported(backend, { ...soFar, endDate: books.date });
+      const expected = await finance(backend, THIS_MONTH);
       const home = app.home;
       await home.open();
       await home.showCalendar();
@@ -371,14 +284,12 @@ test.describe('Rewind', () => {
       const previous = await home.recentTransactions();
       if (pace) await home.showPace();
       await home.pointAtDay(11, pace);
-      const before = await home.figures();
+      const before = await home.freeCash();
       await page.keyboard.down('Space');
       await expect.poll(() => home.rewindDay()).toBe(11);
       for (let index = 0; index < 20; index++)
         await home.pointAtDay(index === 19 ? 13 : 1 + (index % 14), pace);
-      await expect
-        .poll(() => home.figures())
-        .toMatchObject({ spending: expected.spending, income: expected.income });
+      await expect.poll(() => home.freeCash()).toBe(expected.daily[13]!.value);
       await expect
         .poll(() => home.recentTransactions())
         .toContainEqual({ description: books.description, amount: books.amount });
@@ -388,7 +299,7 @@ test.describe('Rewind', () => {
       });
       await page.keyboard.up('Space');
       await expect.poll(() => home.rewindDay()).toBeNull();
-      expect(await home.figures()).toEqual(before);
+      expect(await home.freeCash()).toEqual(before);
       expect(await home.recentTransactions()).toEqual(previous);
     });
   }
@@ -420,10 +331,8 @@ test.describe('Rewind', () => {
     await home.startRewind();
     await home.dragToDay(11, 31);
     await expect.poll(() => home.rewindDay()).toBe(11);
-    const earlier = await reported(backend, { ...lastMonth, endDate: `${LAST_MONTH}-11` });
-    await expect
-      .poll(() => home.figures())
-      .toMatchObject({ spending: earlier.spending, income: earlier.income });
+    const earlier = await finance(backend, LAST_MONTH);
+    await expect.poll(() => home.freeCash()).toBe(earlier.daily[11]!.value);
   });
   test('Space belongs to the focused day or search field', async ({ app }) => {
     await app.home.open();

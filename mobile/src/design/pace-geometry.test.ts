@@ -60,3 +60,30 @@ test('buildPhonePaceGeometry dips below zero baseline when over budget', () => {
   assert.ok(geom.endPoint!.y > geom.zeroY);
   assert.ok(geom.zeroY < geom.plotBottom);
 });
+
+test('payday stays visible beside a bill and at the posted endpoint', () => {
+  for (const kind of ['spent', 'upcoming'] as const) {
+    const geometry = buildPhonePaceGeometry({
+      width: 360,
+      height: 400,
+      daysTotal: 30,
+      heroMode: 'spent',
+      planned: 0,
+      series: [
+        { day: 0, value: 0 },
+        { day: kind === 'spent' ? 7 : 6, value: kind === 'spent' ? 1000 : 0 },
+      ],
+      forecast: [
+        { day: 7, value: 1000 },
+        { day: 8, value: 980 },
+      ],
+      prevSeries: [],
+      marks: [
+        { day: 8, kind: 'upcoming', amount: 20, paceValue: 980 },
+        { day: 7, kind, salary: true, amount: -1000, paceValue: 1000 },
+      ],
+    });
+    assert.equal(geometry.marks.get(7)?.role, 'sticker');
+    if (kind === 'spent') assert.notEqual(geometry.marks.get(7)?.y, geometry.endPoint?.y);
+  }
+});

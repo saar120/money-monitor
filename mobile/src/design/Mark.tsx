@@ -100,6 +100,7 @@ export function resolveMarkColor(
 
 export function categorySymbolName(category: string | null | undefined): SFSymbol | undefined {
   if (!category) return undefined;
+  if (category.toLowerCase() === 'income') return 'banknote.fill';
   const icon = categoryIcon(category);
   return icon ? CATEGORY_SYMBOLS[icon] : undefined;
 }

@@ -9,6 +9,7 @@ export interface PaceDayMarkInput {
   readonly day: number;
   readonly kind: 'spent' | 'upcoming';
   readonly amount: number;
+  readonly salary?: boolean;
   readonly paceValue: number;
 }
 
@@ -161,78 +162,39 @@ export function buildPhonePaceGeometry(input: PhonePaceGeometryInput): PhonePace
   );
   const xTicks = tickDays.map((day) => ({ day, x: xForDay(day) }));
 
-  const spentMarks = marks
-    .filter((mark) => mark.kind === 'spent')
-    .map((mark) => ({
-      mark,
-      x: xForDay(mark.day),
-      y: yForValue(mark.paceValue),
-    }))
-    .sort((a, b) => b.mark.amount - a.mark.amount || a.mark.day - b.mark.day);
-
-  const stickers: Array<{ x: number; y: number }> = [];
+  // Reserve space for payday first, even when it falls on the first or latest day.
+  const priority = (mark: PaceDayMarkInput) => (mark.salary ? 2 : mark.kind === 'spent' ? 1 : 0);
+  const ordered = [...marks].sort(
+    (a, b) => priority(b) - priority(a) || Math.abs(b.amount) - Math.abs(a.amount) || a.day - b.day,
+  );
   const placed = new Map<number, PlacedPhonePaceMark>();
-
-  const tooClose = (x: number, y: number, minDist: number) =>
-    stickers.some((other) => Math.hypot(x - other.x, y - other.y) < minDist);
-
-  const keptSpent = new Set<number>();
-  for (const entry of spentMarks) {
-    if (input.forecast && (entry.mark.day <= 2 || entry.mark.day === last?.day)) continue;
-    if (keptSpent.size >= MAX_BIG_STICKERS) break;
-    if (tooClose(entry.x, entry.y, MIN_STICKER_DISTANCE)) continue;
-    keptSpent.add(entry.mark.day);
-    stickers.push({ x: entry.x, y: entry.y });
-    placed.set(entry.mark.day, {
-      day: entry.mark.day,
-      x: entry.x,
-      y: entry.y,
-      role: 'sticker',
-      targetSize: 34,
-    });
-  }
-
-  for (const entry of spentMarks) {
-    if (keptSpent.has(entry.mark.day)) continue;
-    placed.set(entry.mark.day, {
-      day: entry.mark.day,
-      x: entry.x,
-      y: entry.y,
-      role: 'hidden',
-      targetSize: 12,
-    });
-  }
-
-  const upcomingMarks = marks
-    .filter((mark) => mark.kind === 'upcoming')
-    .map((mark) => ({
-      mark,
-      x: xForDay(mark.day),
-      y: yForValue(mark.paceValue),
-    }))
-    .sort((a, b) => b.mark.amount - a.mark.amount || a.mark.day - b.mark.day);
-
-  for (const entry of upcomingMarks) {
-    const nearEnd =
-      last !== null && Math.hypot(entry.x - last.x, entry.y - last.y) < ENDPOINT_CLEARANCE;
-    if (nearEnd || tooClose(entry.x, entry.y, MIN_STICKER_DISTANCE)) {
-      placed.set(entry.mark.day, {
-        day: entry.mark.day,
-        x: entry.x,
-        y: entry.y,
-        role: 'hidden',
-        targetSize: 12,
-      });
-    } else {
-      stickers.push({ x: entry.x, y: entry.y });
-      placed.set(entry.mark.day, {
-        day: entry.mark.day,
-        x: entry.x,
-        y: entry.y,
-        role: 'sticker',
-        targetSize: 28,
-      });
+  const stickers: Array<{ x: number; y: number }> = [];
+  let spentCount = 0;
+  for (const mark of ordered) {
+    const x = xForDay(mark.day);
+    let y = yForValue(mark.paceValue);
+    const spent = mark.kind === 'spent';
+    const nearEnd = last && Math.hypot(x - last.x, y - last.y) < ENDPOINT_CLEARANCE;
+    if (mark.salary && nearEnd)
+      y += y < (plotTop + plotBottom) / 2 ? ENDPOINT_CLEARANCE : -ENDPOINT_CLEARANCE;
+    const hidden =
+      !mark.salary &&
+      ((spent
+        ? spentCount >= MAX_BIG_STICKERS ||
+          (input.forecast && (mark.day <= 2 || mark.day === last?.day))
+        : nearEnd) ||
+        stickers.some((other) => Math.hypot(x - other.x, y - other.y) < MIN_STICKER_DISTANCE));
+    if (!hidden) {
+      stickers.push({ x, y });
+      if (spent) spentCount++;
     }
+    placed.set(mark.day, {
+      day: mark.day,
+      x,
+      y,
+      role: hidden ? 'hidden' : 'sticker',
+      targetSize: hidden ? 12 : spent ? 34 : 28,
+    });
   }
 
   return {

@@ -439,7 +439,7 @@ test.describe('theme and language persistence', () => {
 test.describe('losing the server', () => {
   test('reports the outage and recovers once the server returns', async ({ app, network }) => {
     await app.home.open();
-    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+    await expect.poll(() => app.home.freeCash()).not.toBeNull();
 
     const reconnect = await network.disconnect();
     await app.shell.goTo('budgets');
@@ -461,7 +461,7 @@ test.describe('losing the server', () => {
     await disconnectAgain();
     await app.home.retryLoading();
     await expect.poll(() => app.home.failedToLoad()).toBe(false);
-    await expect.poll(async () => (await app.home.figures()).spending).toBeGreaterThan(0);
+    await expect.poll(() => app.home.freeCash()).not.toBeNull();
   });
 });
 

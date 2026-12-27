@@ -120,11 +120,8 @@ export function MonthBoard({
     width,
     height,
     daysTotal: state.daysTotal,
-    heroMode: state.heroMode,
-    planned: state.budgetsLeft.planned,
     series: state.paceSeries,
     forecast: state.finance?.forecast,
-    prevSeries: state.prevPaceSeries,
     marks: state.dayMarks,
   });
 
@@ -315,9 +312,7 @@ export function MonthBoard({
   const chipOffsetSign = direction === 'rtl' ? -1 : 1;
 
   const activeScrubDay = scrubDay ?? (maxScrubDay > 0 ? maxScrubDay : 1);
-  const activeScrubValue =
-    state.paceSeries.find((pt) => pt.day === activeScrubDay)?.value ??
-    (state.heroMode === 'left' ? state.budgetsLeft.left : state.spent);
+  const activeScrubValue = state.paceSeries.find((pt) => pt.day === activeScrubDay)?.value ?? 0;
   const scrubValueText =
     maxScrubDay > 0
       ? `${format.date(`${state.month}-${String(activeScrubDay).padStart(2, '0')}`)}: ${
@@ -470,10 +465,7 @@ export function MonthBoard({
                 width={width}
                 height={height}
                 geometry={paceGeometry}
-                heroMode={state.heroMode}
                 monthKind={state.monthKind}
-                planned={state.budgetsLeft.planned}
-                prevMonth={state.prevMonth}
                 series={state.paceSeries}
                 scrubDay={scrubDay}
               />

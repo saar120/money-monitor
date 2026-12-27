@@ -1,20 +1,17 @@
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useRouterState } from '@tanstack/react-router';
-import { Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountQueries } from '@/api/accounts';
 import { budgetQueries } from '@/api/budgets';
 import { categoryQueries } from '@/api/categories';
-import { recurringQueries } from '@/api/recurring';
 import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
 import { CategoryGlyph } from '@/domain/CategoryMark';
-import { neutralColor } from '@/domain/colors';
 import { useMonthCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
 import { useText } from '@/i18n/text';
-import { monthPeriods, monthRange, shiftMonth, thisMonth, type Month } from '@/lib/month';
+import { monthPeriods, shiftMonth, thisMonth, type Month } from '@/lib/month';
 import { ownerFilters, type OwnerKey } from '@/lib/owner';
 import type { MonthAndOwner } from '@/lib/search-params';
 import { RewindStrip } from './rewind/RewindStrip';
@@ -53,36 +50,6 @@ export function HomePending() {
       <HomeSkeleton />
     </Page>
   );
-}
-
-// Keep the live model independent of the transient day and query observer objects.
-function useLiveMonth({
-  month,
-  today,
-  scope,
-  transactions,
-  prevTransactions,
-  budgets,
-  prevMonthDaily,
-  categories,
-  recurring,
-  finance,
-  flow,
-}: HomeModelInput) {
-  const input = {
-    month,
-    today,
-    scope,
-    transactions,
-    prevTransactions,
-    budgets,
-    prevMonthDaily,
-    categories,
-    recurring,
-    finance,
-    flow,
-  };
-  return { input, state: computeHomeState(input) };
 }
 
 export function HomePage() {
@@ -134,7 +101,7 @@ export function HomePage() {
     };
   }, []);
 
-  const { current: range, prevMonth } = monthPeriods(month, today);
+  const { current: range } = monthPeriods(month, today);
   const whose = ownerFilters(scope);
 
   // Core queries: each degrades independently so one failure never blanks the rest.
@@ -148,22 +115,6 @@ export function HomePage() {
     ...summaryQueries.home({ startDate: range.startDate, ...whose }),
     ...once,
   });
-  const flowQuery = useQuery({
-    ...summaryQueries.cashflowDetail({
-      startDate: range.startDate,
-      endDate: range.endDate,
-      ...whose,
-    }),
-    ...once,
-  });
-  const prevDailyQuery = useQuery({
-    ...summaryQueries.byGroup('day', {
-      ...monthRange(prevMonth),
-      expensesOnly: true,
-      ...whose,
-    }),
-    ...once,
-  });
   const monthTxQuery = useQuery({
     ...monthTransactionsQuery({
       startDate: range.startDate,
@@ -172,7 +123,6 @@ export function HomePage() {
     }),
     ...once,
   });
-  const recurringQuery = useQuery({ ...recurringQueries.list(), ...once });
   const reviewCountQuery = useQuery(transactionQueries.reviewCount());
   const reviewQueueQuery = useQuery({ ...homeReviewQueueQuery(), ...once });
   const sinceQuery = useQuery({
@@ -221,22 +171,17 @@ export function HomePage() {
   const isInitialLoading =
     accountsQuery.isPending &&
     monthTxQuery.isPending &&
-    flowQuery.isPending &&
+    financeQuery.isPending &&
     budgetsQuery.isPending;
 
-  const { input, state } = useLiveMonth({
+  const input: HomeModelInput = {
     month,
     today,
-    scope,
     transactions: monthTxQuery.data ?? [],
-
-    budgets: budgetsQuery.data ?? [],
-    prevMonthDaily: prevDailyQuery.data,
     categories: categoriesQuery.data ?? [],
-    recurring: recurringQuery.data?.payments,
     finance: financeQuery.data ?? null,
-    flow: flowQuery.data,
-  });
+  };
+  const state = computeHomeState(input);
   const rewind = useRewind(
     boardRef,
     accountsQuery.data?.length && monthTxQuery.isSuccess && asked === month ? state.liveDay : 0,
@@ -260,13 +205,13 @@ export function HomePage() {
   const stacked = layoutBox.width < 700;
   const baseColWidth = layoutBox.width < 900 ? 280 : 320;
   const gap = layoutBox.width < 900 ? 24 : 36;
-  const cardHeight = Math.max(400, Math.min(640, layoutBox.height - 376));
+  const cardHeight = Math.max(400, Math.min(640, layoutBox.height - 306));
   const cardWidth = stacked
     ? layoutBox.width
     : Math.max(360, Math.round(Math.min(layoutBox.width - baseColWidth - gap, cardHeight * 1.55)));
 
   // Category strip items: click opens Explore category, Cmd/Ctrl-click opens its transactions.
-  const categoryItems: CategoryStripItem[] = state.categories.map((cat) => ({
+  const stripItems: CategoryStripItem[] = state.categories.map((cat) => ({
     id: cat.id,
     label: cat.id === 'uncategorized' ? text.uncategorized : cat.label,
     value: cat.value,
@@ -295,32 +240,10 @@ export function HomePage() {
       }
     },
   }));
-  const stripItems: CategoryStripItem[] =
-    state.refunded > 0
-      ? [
-          ...categoryItems,
-          {
-            id: '__refunded__',
-            label: text.refunded,
-            value: state.refunded,
-            color: neutralColor,
-            icon: <Undo2 />,
-            onSelect: () =>
-              void navigate({ to: '/explore', search: { month, owner: scope ?? undefined } }),
-          },
-        ]
-      : categoryItems;
-
-  const summaryFailed = flowQuery.isError;
+  const summaryFailed = financeQuery.isError;
   const budgetsFailed = budgetsQuery.isError;
   const boardFailed = monthTxQuery.isError;
-  const figuresFailed =
-    financeQuery.isError ||
-    summaryFailed ||
-    budgetsFailed ||
-    prevDailyQuery.isError ||
-    recurringQuery.isError ||
-    categoriesQuery.isError;
+  const figuresFailed = summaryFailed || budgetsFailed || categoriesQuery.isError;
 
   const pageLight = isNoAccounts || isInitialLoading ? undefined : state.pageLight;
 
@@ -360,7 +283,6 @@ export function HomePage() {
                 scope={scope}
                 scrubDay={rewinding ? null : scrubDay}
                 instantRoll={instantRoll || rewinding}
-                summaryFailed={summaryFailed}
               />
 
               {/* Category strip */}

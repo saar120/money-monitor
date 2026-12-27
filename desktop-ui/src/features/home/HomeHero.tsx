@@ -1,5 +1,4 @@
 import { Link, linkOptions } from '@tanstack/react-router';
-import { MonthComparison } from '@/domain/MonthComparison';
 import { useFormat } from '@/i18n/format';
 import { useText } from '@/i18n/text';
 import type { OwnerKey } from '@/lib/owner';
@@ -18,19 +17,9 @@ export interface HomeHeroProps {
   scrubDay: number | null;
   /** Skip digit rolling (e.g. keyboard month turn or active scrub). */
   instantRoll: boolean;
-  /** True when summary endpoint failed so unknown figures show `—` instead of 0. */
-  summaryFailed?: boolean;
 }
 
-export function HomeHero({
-  rewinding,
-  state,
-  today,
-  scope,
-  scrubDay,
-  instantRoll,
-  summaryFailed = false,
-}: HomeHeroProps) {
+export function HomeHero({ rewinding, state, today, scope, scrubDay, instantRoll }: HomeHeroProps) {
   const format = useFormat();
   const text = useText(homeTexts);
 
@@ -46,7 +35,6 @@ export function HomeHero({
       ? text.estimated
       : text.free;
   const year = state.month.slice(0, 4);
-  const comparison = state.comparison;
   const counted = {
     startDate: range.startDate,
     endDate: historical
@@ -56,17 +44,11 @@ export function HomeHero({
     inclusion: 'included',
     owner: scope ?? undefined,
   } as const;
-  const spentTarget = linkOptions({
-    to: '/transactions',
-    search: { ...counted, direction: 'expense' },
-  });
   const heroTarget = linkOptions({
     to: '/transactions',
     search: { ...counted, status: undefined },
   });
 
-  const showLeftOver = state.monthKind === 'past';
-  const showStillComing = !showLeftOver;
   const figures = [
     {
       key: 'saved',
@@ -141,115 +123,6 @@ export function HomeHero({
             )}
           </Link>
         ))}
-      </div>
-      <div
-        className="flex w-full flex-wrap items-start gap-x-9 gap-y-2"
-        data-home-comparison={
-          comparison
-            ? { more: comparison.delta, less: -comparison.delta, same: 0 }[comparison.kind]
-            : undefined
-        }
-      >
-        {f?.expected && !historical ? (
-          <div className="opacity-70">
-            <div className="text-small text-muted">{text.salary}</div>
-            <Amount value={f.expected} currency="ILS" size="sm" />
-          </div>
-        ) : null}
-        {f?.pending && !historical ? (
-          <Link to="/transactions" search={{ ...counted, status: 'pending', direction: 'expense' }}>
-            <div className="text-small text-muted">{text.pending}</div>
-            <Amount value={f.pending} currency="ILS" size="sm" />
-          </Link>
-        ) : null}
-        {state.monthKind !== 'future' && (
-          <Link
-            to="/transactions"
-            search={{ ...counted, direction: 'income' }}
-            data-home-figure="income"
-            className="focus-ring group block rounded-small"
-          >
-            <div className="text-small font-medium text-muted transition-colors group-hover:text-ink">
-              {text.income}
-            </div>
-            {summaryFailed ? (
-              <span className="font-display text-figure-sm text-faint">{text.missingFigure}</span>
-            ) : (
-              <Amount value={state.income} currency="ILS" size="sm" sign="never" />
-            )}
-            <div className="h-4" />
-          </Link>
-        )}
-
-        {/* Gross movements link to the same direction filters as Activity. */}
-        {state.monthKind !== 'future' && (
-          <Link
-            {...spentTarget}
-            data-home-figure="spent"
-            className="focus-ring group block rounded-small"
-          >
-            <div className="text-small font-medium text-muted transition-colors group-hover:text-ink">
-              {text.spent}
-            </div>
-            {summaryFailed ? (
-              <span className="font-display text-figure-sm text-faint">{text.missingFigure}</span>
-            ) : (
-              <Amount value={state.spent} currency="ILS" size="sm" sign="never" />
-            )}
-            <div className="h-4 text-small whitespace-nowrap text-muted">
-              {comparison && <MonthComparison {...comparison} />}
-            </div>
-          </Link>
-        )}
-
-        {/* Left over (income minus spending, in Spent mode for past months) */}
-        {showLeftOver && (
-          <Link
-            {...(scope
-              ? linkOptions({ to: '/transactions', search: counted })
-              : linkOptions({ to: '/cash-flow', search: { month: state.month } }))}
-            data-home-figure="cashFlow"
-            className="focus-ring group block rounded-small"
-          >
-            <div className="text-small font-medium text-muted transition-colors group-hover:text-ink">
-              {text.leftOver}
-            </div>
-            {summaryFailed ? (
-              <span className="font-display text-figure-sm text-faint">{text.missingFigure}</span>
-            ) : (
-              <Amount
-                value={state.leftOver}
-                currency="ILS"
-                size="sm"
-                sign="auto"
-                tone={state.leftOver > 0 ? 'positive' : 'default'}
-              />
-            )}
-            <div className="h-4" />
-          </Link>
-        )}
-
-        {/* Still coming (what the month still expects in ILS, late charges included) */}
-        {showStillComing && (
-          <Link
-            to="/recurring-payments"
-            search={{ month: state.month }}
-            inert={rewinding}
-            data-home-live=""
-            data-home-figure="stillComing"
-            className="focus-ring group block rounded-small"
-          >
-            <div className="text-small font-medium text-muted transition-colors group-hover:text-ink">
-              {text.stillComing}
-            </div>
-            {state.stillComing === null ? (
-              <span className="font-display text-figure-sm text-faint">{text.missingFigure}</span>
-            ) : (
-              <Amount value={state.stillComing} currency="ILS" size="sm" sign="never" />
-            )}
-            <div className="h-4" />
-          </Link>
-        )}
       </div>
     </div>
   );

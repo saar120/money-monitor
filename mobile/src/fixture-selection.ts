@@ -121,6 +121,31 @@ export function getFixtureScenario(): FixtureScenario {
         { day: 30, value: 30816.1 },
       ],
     };
+    const variant = Settings.get('MM_FIXTURE_HOME_CASE');
+    const finance = scenario.homeFinance;
+    if (variant === 'pair') {
+      scenario.transactions.push({
+        ...scenario.transactions.find((tx) => tx.id === 'txn-savings')!,
+        id: 'txn-mirror',
+        account: 'Savings',
+        merchant: 'Savings credit',
+        amount: 2000,
+      });
+      Object.assign(finance, {
+        pair: { from: '2026-09-05', to: '2026-09-05', ids: [1, 2] },
+        daily: [],
+        forecast: [],
+        free: null,
+        saved: null,
+        yearSaved: null,
+      });
+    }
+    if (variant === 'six' || variant === 'negative') {
+      const delta = variant === 'six' ? 100000 : -40000;
+      finance.free = 30816.1 + delta;
+      finance.daily[7]!.value += delta;
+      for (const point of finance.forecast) point.value += delta;
+    }
     if (before) {
       scenario.transactions = scenario.transactions.filter((tx) => tx.amount !== salary);
       scenario.income = 17500;

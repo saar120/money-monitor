@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { formatAmountParts, useFormat } from '@/i18n/format';
+import { formatAmountParts } from '@/i18n/format';
 import { useText } from '@/i18n/text';
-import type { HeroMode, MonthKind, PaceSeriesPoint } from './model';
+import type { MonthKind, PaceSeriesPoint } from './model';
 import type { PaceGeometry } from './pace';
 import { homeTexts } from './texts';
 
@@ -9,10 +9,7 @@ export interface PaceLineProps {
   width: number;
   height: number;
   geometry: PaceGeometry;
-  heroMode: HeroMode;
   monthKind: MonthKind;
-  planned: number;
-  prevMonth: string;
   series: readonly PaceSeriesPoint[];
   scrubDay: number | null;
 }
@@ -21,20 +18,9 @@ export interface PaceLineProps {
  * Pure SVG Pace chart rendered behind Home's marks.
  * Always sits inside a `dir="ltr"` container so time runs left-to-right in both English and Hebrew.
  */
-export function PaceLine({
-  width,
-  height,
-  geometry,
-  heroMode,
-  monthKind,
-  planned,
-  prevMonth,
-  series,
-  scrubDay,
-}: PaceLineProps) {
+export function PaceLine({ width, height, geometry, monthKind, series, scrubDay }: PaceLineProps) {
   const gradientId = useId();
   const clipId = useId();
-  const format = useFormat();
   const text = useText(homeTexts);
 
   const {
@@ -46,10 +32,7 @@ export function PaceLine({
     linePath,
     areaPath,
     dottedPath,
-    prevPath,
     endPoint,
-    prevEndPoint,
-    startPoint,
     xTicks,
   } = geometry;
 
@@ -58,29 +41,14 @@ export function PaceLine({
   const scrubX = scrubPoint ? geometry.xForDay(scrubPoint.day) : null;
   const scrubY = scrubPoint ? geometry.yForValue(scrubPoint.value) : null;
 
-  const prevMonthLabel = format.monthParts(prevMonth).month;
   const endValueText = endPoint
     ? formatAmountParts(geometry.projected?.value ?? endPoint.value, 'ILS', {
         sign: 'auto',
         decimals: 0,
       }).text
     : '';
-  const startBudgetText =
-    heroMode === 'left' && planned > 0
-      ? formatAmountParts(planned, 'ILS', { sign: 'never', decimals: 0 }).text
-      : '';
-
   const showTodayLabel =
     monthKind === 'current' && endPoint && endPoint.day > 0 && plotRight - endPoint.x > 108;
-  // Lift start budget label above the curve if a day-1 sticker sits near the start height.
-  const day1Mark = geometry.marks.get(1);
-  const startLabelAbove = Boolean(
-    startPoint &&
-    day1Mark &&
-    day1Mark.role === 'sticker' &&
-    Math.abs(day1Mark.y - startPoint.y) < 34,
-  );
-
   return (
     <div dir="ltr" className="pointer-events-none absolute inset-0 select-none">
       <svg
@@ -105,7 +73,7 @@ export function PaceLine({
           </clipPath>
         </defs>
 
-        {/* Zero base line: stays visible even when over budget dips below it */}
+        {/* Zero base line: stays visible even when cash dips below it */}
         <path
           d={`M${plotLeft},${zeroY.toFixed(1)} H${plotRight}`}
           stroke="var(--line)"
@@ -115,20 +83,7 @@ export function PaceLine({
         {/* Soft area fill under active curve */}
         {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
 
-        {/* Previous month comparison ghost line */}
-        {prevPath && (
-          <path
-            d={prevPath}
-            clipPath={`url(#${clipId})`}
-            fill="none"
-            stroke="var(--ghost)"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            opacity={0.75}
-          />
-        )}
-
-        {/* Dotted flat continuation after today */}
+        {/* Forecast after today */}
         {dottedPath && (
           <path
             d={dottedPath}
@@ -186,45 +141,6 @@ export function PaceLine({
           </>
         )}
       </svg>
-
-      {/* Budget start label in Left mode */}
-      {startBudgetText && startPoint && (
-        <span
-          className="absolute text-small font-medium tabular-nums text-muted"
-          style={
-            startLabelAbove
-              ? {
-                  left: plotLeft,
-                  top: Math.max(20, startPoint.y - 26),
-                  transform: 'translate(0, -50%)',
-                }
-              : {
-                  left: plotLeft + 14,
-                  top: startPoint.y - 1,
-                  transform: 'translate(0, -50%)',
-                }
-          }
-        >
-          {startBudgetText}
-        </span>
-      )}
-
-      {/* Previous month label at end of ghost line (drops below if end amount sits nearby) */}
-      {prevEndPoint && prevPath && (
-        <span
-          className="absolute text-micro font-medium text-ghost"
-          style={{
-            left: Math.min(plotRight, prevEndPoint.x),
-            top:
-              endPoint && Math.abs(prevEndPoint.y - endPoint.y) < 36
-                ? Math.min(plotBottom - 10, prevEndPoint.y + 14)
-                : Math.max(plotTop - 10, Math.min(plotBottom - 12, prevEndPoint.y - 14)),
-            transform: 'translate(-100%, -50%)',
-          }}
-        >
-          {prevMonthLabel}
-        </span>
-      )}
 
       {/* Today label above today's endpoint */}
       {showTodayLabel && (

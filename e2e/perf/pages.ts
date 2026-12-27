@@ -9,7 +9,7 @@ export interface PerfPage {
 
 export const perfPages: readonly PerfPage[] = [
   { destination: 'activity', ready: async (app) => (await app.activity.rows()).length > 0 },
-  { destination: 'home', ready: async (app) => (await app.home.figures()).spending !== null },
+  { destination: 'home', ready: async (app) => (await app.home.freeCash()) !== null },
   { destination: 'budgets', ready: async (app) => (await app.budgets.rows()).length > 0 },
   { destination: 'accounts', ready: async (app) => (await app.accounts.accounts()).length > 0 },
 ];

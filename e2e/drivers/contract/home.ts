@@ -1,13 +1,3 @@
-/** The month's headline amounts in shekels; `null` while unknown, which is not the same as zero. */
-export interface HomeFigures {
-  spending: number | null;
-  income: number | null;
-  /** Income minus spending. */
-  cashFlow: number | null;
-  /** Always the whole household today, whatever month or owner is chosen. */
-  netWorth: number | null;
-}
-
 /** What Home asks the user to look at. */
 export interface HomeAttention {
   /** Transactions waiting for review. */
@@ -45,9 +35,6 @@ export interface HomeDriver {
   /** Shows one person's money, by the label shown, for example `Everyone`. */
   showOwner(owner: string): Promise<void>;
 
-  figures(): Promise<HomeFigures>;
-  /** Spending compared with the previous month, up to the same day; positive is more. */
-  comparedWithLastMonth(): Promise<number | null>;
   /** The largest categories, net of refunds. */
   topCategories(): Promise<{ category: string; amount: number }[]>;
   recentTransactions(): Promise<{ description: string; amount: number }[]>;
@@ -55,10 +42,6 @@ export interface HomeDriver {
   cashByDay(day: number): Promise<number>;
   freeCash(): Promise<number | null>;
   openSavings(): Promise<void>;
-  /** What the month still expects to be charged, or `null` when unknown. */
-  stillComing(): Promise<number | null>;
-
-  openFigure(figure: keyof HomeFigures): Promise<void>;
   openCategory(category: string): Promise<void>;
   openRecentTransaction(description: string): Promise<void>;
   /** Goes to where the matter can be settled. */

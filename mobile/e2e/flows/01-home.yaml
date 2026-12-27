@@ -43,12 +43,12 @@ name: Home shows the month as a calendar and as a pace, and leads to what is beh
 - scrollUntilVisible:
     element:
       id: home-category-Groceries
-    direction: DOWN
+    direction: UP
     centerElement: true
 - tapOn:
     id: home-category-Groceries
 - assertVisible:
-    id: category-detail
+    id: activity-screen
 - tapOn:
     point: 7%, 10%
 - scrollUntilVisible:

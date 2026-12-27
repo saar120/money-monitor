@@ -452,12 +452,16 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
     const list = expensesByDay.get(d);
     if (!list || list.length === 0) continue;
     list.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || a.id.localeCompare(b.id));
-    const largest = list[0]!;
+    const salary = list.find(
+      (tx) => tx.amount > 0 && fixtureCategoryKey(tx.category ?? '').toLowerCase() === 'income',
+    );
+    const largest = salary ?? list[0]!;
     const amount = round2(Math.abs(largest.amount));
     dayMarks.push({
       day: d,
       date: `${monthKey}-${String(d).padStart(2, '0')}`,
       kind: 'spent',
+      salary: !!salary,
       description: largest.merchant,
       category: largest.category || null,
       categoryColor: categoryColorFor(largest.category, colorMap),
@@ -484,11 +488,13 @@ export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
   }
   const endPaceValue = paceSeries[paceSeries.length - 1]?.value ?? heroValue;
   for (const [d, list] of [...upcomingByDay.entries()].sort((a, b) => a[0] - b[0])) {
-    const largest = list[0]!;
+    const salary = list.find((item) => item.kind === 'salary');
+    const largest = salary ?? list[0]!;
     dayMarks.push({
       day: d,
       date: largest.date,
       kind: 'upcoming',
+      salary: !!salary,
       description: largest.name,
       category: largest.category,
       categoryColor: largest.categoryColor,

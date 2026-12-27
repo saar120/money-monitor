@@ -32,7 +32,6 @@ import {
   type HomeCategoryItem,
 } from '@/design/home-model';
 import { Mark, Sticker } from '@/design/Mark';
-import { Mosaic } from '@/design/Mosaic';
 import { fixtureRecurringPayments } from '@/subscriptions/fixtures.ts';
 import { PageLight } from '@/design/PageLight';
 import { RollingFigure } from '@/design/RollingFigure';
@@ -112,7 +111,8 @@ function resolveHomeMonthTransactions(
 export default function HomeScreen() {
   const colors = useAppColors();
   const onFirstScreenLayout = useFirstScreenReadyLayout();
-  const largeText = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= LARGE_TEXT;
   const insets = useSafeAreaInsets();
   const money = useMoneyData();
   const selected = useOverviewMonth();
@@ -346,7 +346,7 @@ export default function HomeScreen() {
       },
     },
   ];
-  const stack = largeText || figures.some((fig) => Math.abs(fig.value ?? 0) >= 100000);
+  const stack = fontScale >= 1.3 || figures.some((fig) => Math.abs(fig.value ?? 0) >= 100000);
   const shortComparisonText = model.comparison
     ? model.comparison.kind === 'same'
       ? t('noChange')
@@ -356,7 +356,7 @@ export default function HomeScreen() {
         })
     : null;
 
-  const mosaicItems: HomeCategoryItem[] = [
+  const stripItems: HomeCategoryItem[] = [
     ...model.categories.map((cat) => ({
       ...cat,
       label: fixtureCategoryName(categoryLabel(cat.label)),
@@ -532,11 +532,15 @@ export default function HomeScreen() {
           >
             {heroAmount == null ? (
               <Text style={{ fontSize: 52, color: colors.muted }}>—</Text>
-            ) : largeText || Math.abs(heroAmount) >= 1000000 ? (
+            ) : largeText || Math.abs(heroAmount) >= 100000 ? (
               <Text
                 adjustsFontSizeToFit
                 numberOfLines={1}
-                style={{ fontSize: 56, fontWeight: '700', color: colors.ink }}
+                style={{
+                  fontSize: 56,
+                  fontWeight: '700',
+                  color: heroAmount < 0 ? colors.critical : colors.ink,
+                }}
               >
                 {formatFigureParts(heroAmount, 'ILS').text}
               </Text>
@@ -624,7 +628,68 @@ export default function HomeScreen() {
           />
         </View>
 
-        {/* Below the card: selected day list, Coming up, This month, Mosaic, All activity */}
+        {stripItems.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.strip}
+            testID="category-spending"
+          >
+            {stripItems.map((item, index) => {
+              const amount = formatFigureParts(item.value, home.currencyCode, { decimals: 0 }).text;
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label + ', ' + amount}
+                  testID={'home-category-' + item.id}
+                  style={({ pressed }) => [
+                    styles.category,
+                    { backgroundColor: pressed ? colors.press : colors.raised },
+                  ]}
+                  onPress={() =>
+                    router.push(
+                      item.id === 'refunded'
+                        ? activityHref('credit')
+                        : {
+                            pathname: '/monthly-activity',
+                            params: {
+                              through: home.currentDate,
+                              categories: JSON.stringify([item.id]),
+                              title: item.label,
+                            },
+                          },
+                    )
+                  }
+                >
+                  <Mark
+                    name={item.label}
+                    category={item.categoryKey}
+                    categoryColor={item.color}
+                    size={34}
+                  />
+                  {index === 0 || stripItems.length <= 2 ? (
+                    <View style={{ maxWidth: 118 }}>
+                      <Text
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={1.4}
+                        style={{ fontSize: 12, color: colors.muted }}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text
+                        maxFontSizeMultiplier={1.4}
+                        style={{ fontSize: 15, fontWeight: '600', color: colors.ink }}
+                      >
+                        {amount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
         <View style={styles.body}>
           {/* Day Activity Section */}
           {dayFeed ? (
@@ -952,31 +1017,6 @@ export default function HomeScreen() {
               </Pressable>
             </View>
 
-            {/* Category Mosaic (210 high; falls back to rows at accessibility text sizes) */}
-            {mosaicItems.length > 0 ? (
-              <View style={styles.mosaicWrap}>
-                <Mosaic
-                  items={mosaicItems}
-                  total={f?.netSpent ?? model.spent}
-                  currencyCode={home.currencyCode}
-                  height={210}
-                  otherLabel={t('other')}
-                  testID="category-spending"
-                  onPressItem={(item) => {
-                    if (item.id === 'refunded') {
-                      router.push(activityHref('credit'));
-                    } else {
-                      router.push({
-                        pathname: '/category/[name]',
-                        params: { name: item.id, month: home.monthKey },
-                      });
-                    }
-                  }}
-                  onPressOther={() => router.push('/(tabs)/explore')}
-                />
-              </View>
-            ) : null}
-
             {/* All activity link */}
             <Pressable
               accessibilityRole="button"
@@ -1273,9 +1313,8 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '500',
   },
-  mosaicWrap: {
-    marginTop: 20,
-  },
+  strip: { paddingHorizontal: 20, paddingTop: 14, gap: 8 },
+  category: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 6, borderRadius: 16 },
   allActivityRow: {
     marginTop: 18,
     marginHorizontal: -20,

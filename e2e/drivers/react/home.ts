@@ -1,33 +1,22 @@
 import type { Page } from '@playwright/test';
-import type { HomeDriver, HomeFigures } from '../contract/home.ts';
+import type { HomeDriver } from '../contract/home.ts';
 import type { ShellDriver } from '../contract/shell.ts';
 import { clean, optionalText, parseAmount, textOf } from '../text.ts';
 import { choose } from './controls.ts';
 
 export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
   const main = page.getByRole('main', { includeHidden: true });
-  const hero = main.locator('[data-home-hero-link], [data-home-hero-missing]');
   const figure = (name: string) => main.locator(`[data-home-figure="${name}"]`);
   const attention = (kind: string) => main.locator(`[data-home-attention^="${kind}"]`);
   const newSince = main.locator('[data-home-new-since]');
   const addAccount = main.getByRole('button', { name: 'Add account' });
   const monthButton = page.getByRole('button', { name: /, Choose month$/ });
 
-  /** The whole amount of a part, or `null` when it is absent or says it is unknown. */
-  async function amountIn(name: string) {
-    const part = figure(name);
-    if (!(await part.count())) return null;
-    const whole = part.locator('.sr-only').first();
-    return (await whole.count()) ? parseAmount(await textOf(whole)) : null;
-  }
-
   async function heroAmount() {
     const rolling = main.locator('[data-home-hero-link] [data-amount]');
     if (!(await rolling.count())) return null;
     return parseAmount((await rolling.getAttribute('data-amount')) ?? '');
   }
-
-  const hasSpentFigure = async () => (await figure('spent').count()) > 0;
 
   const dayButton = (day: number) => main.locator(`[data-cal-day="${day}"]`);
   const showCalendar = () => main.getByRole('tab', { name: /^(Calendar|לוח שנה)$/ }).press('Enter');
@@ -97,21 +86,6 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
     previousMonth: () => page.getByRole('button', { name: 'Previous month' }).click(),
     showOwner: (owner) => choose(page, page.getByRole('combobox', { name: 'Whose money' }), owner),
 
-    async figures(): Promise<HomeFigures> {
-      await hero.first().waitFor();
-      return {
-        spending: (await hasSpentFigure()) ? await amountIn('spent') : await heroAmount(),
-        income: await amountIn('income'),
-        cashFlow: await amountIn('cashFlow'),
-        netWorth: null,
-      };
-    },
-    async comparedWithLastMonth() {
-      const value = main.locator('[data-home-comparison]');
-      return (await value.count())
-        ? Number(await value.getAttribute('data-home-comparison'))
-        : null;
-    },
     async topCategories() {
       const value = await main
         .locator('[data-home-categories]')
@@ -154,16 +128,6 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
 
     freeCash: heroAmount,
     openSavings: () => figure('saved').click(),
-    async stillComing() {
-      await hero.first().waitFor();
-      return amountIn('stillComing');
-    },
-
-    async openFigure(name) {
-      if (name !== 'spending') return figure(name).click();
-      if (await hasSpentFigure()) return figure('spent').click();
-      await main.locator('[data-home-hero-link]').click();
-    },
     // A plain click opens the category in Explore; with the command key, its transactions.
     openCategory: (category) =>
       main

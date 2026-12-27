@@ -191,8 +191,8 @@ function FlyingMark({
       >
         <Sticker
           name={mark.description}
-          category={mark.category}
-          categoryColor={mark.categoryColor}
+          category={mark.salary ? 'income' : mark.category}
+          categoryColor={mark.salary ? '#139C70' : mark.categoryColor}
           size={mark.baseSize}
           surface="raised"
           tilt={tilt}
