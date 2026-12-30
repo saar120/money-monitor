@@ -3,10 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+// Playwright quotes each argument on Windows. A trailing backslash escapes the closing quote.
+export const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 /** The system variables Electron needs. Tokens, API keys and MM settings of the parent stay out. */
 const SYSTEM_ENV =
