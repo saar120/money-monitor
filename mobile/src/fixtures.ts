@@ -1,3 +1,4 @@
+import type { HomeFinance } from '../../src/shared/api/home';
 export type FixtureScenarioName =
   | 'normal'
   | 'needs-attention'
@@ -23,6 +24,7 @@ export type Transaction = {
   account: string;
   accountId?: string;
   pending?: boolean;
+  categorySuggestions?: string[];
   needsReview?: boolean;
   owner: string;
   included: boolean;
@@ -64,6 +66,7 @@ type Freshness = {
 };
 
 export type HomeData = {
+  homeFinance?: HomeFinance;
   snapshot?: {
     id: string;
     calculatedAt: string;
@@ -144,6 +147,18 @@ const normalTransactions: Transaction[] = [
     effectiveDate: '2026-09-07',
   },
   {
+    id: 'txn-shufersal',
+    occurredAt: '2026-09-07T14:20:00+03:00',
+    merchant: 'שופרסל דיל רמת אביב',
+    description: 'Weekly groceries',
+    amount: -412.6,
+    category: 'Groceries',
+    account: 'Isracard · 3098',
+    owner: 'Household',
+    included: true,
+    effectiveDate: '2026-09-07',
+  },
+  {
     id: 'txn-salary',
     occurredAt: '2026-09-07T09:10:00+03:00',
     merchant: 'משכורת · Acme Labs',
@@ -164,6 +179,7 @@ const normalTransactions: Transaction[] = [
     category: 'Health',
     account: 'Isracard · 3098',
     needsReview: true,
+    categorySuggestions: ['Health', 'Shopping', 'Groceries'],
     owner: 'Household',
     included: true,
     effectiveDate: '2026-09-06',
@@ -206,6 +222,18 @@ const normalTransactions: Transaction[] = [
     effectiveDate: '2026-09-05',
   },
   {
+    id: 'txn-zara',
+    occurredAt: '2026-09-04T16:40:00+03:00',
+    merchant: 'Zara',
+    description: 'Clothing · Tel Aviv',
+    amount: -389.9,
+    category: 'Shopping',
+    account: 'Amex · 1004',
+    owner: 'Saar',
+    included: true,
+    effectiveDate: '2026-09-04',
+  },
+  {
     id: 'txn-gett',
     occurredAt: '2026-09-04T23:18:00+03:00',
     merchant: 'Gett',
@@ -219,6 +247,18 @@ const normalTransactions: Transaction[] = [
     effectiveDate: '2026-09-04',
   },
   {
+    id: 'txn-electric',
+    occurredAt: '2026-09-03T11:20:00+03:00',
+    merchant: 'חברת החשמל',
+    description: 'Electricity bill',
+    amount: -486.2,
+    category: 'Utilities',
+    account: 'One Zero · 4421',
+    owner: 'Household',
+    included: true,
+    effectiveDate: '2026-09-03',
+  },
+  {
     id: 'txn-arnona',
     occurredAt: '2026-09-03T07:48:00+03:00',
     merchant: 'עיריית תל אביב־יפו',
@@ -229,6 +269,18 @@ const normalTransactions: Transaction[] = [
     owner: 'Household',
     included: true,
     effectiveDate: '2026-09-03',
+  },
+  {
+    id: 'txn-holmes',
+    occurredAt: '2026-09-02T09:15:00+03:00',
+    merchant: 'Holmes Place',
+    description: 'Gym membership',
+    amount: -219,
+    category: 'Health',
+    account: 'Amex · 1004',
+    owner: 'Saar',
+    included: true,
+    effectiveDate: '2026-09-02',
   },
   {
     id: 'txn-interest',
@@ -269,6 +321,33 @@ const normalTransactions: Transaction[] = [
   },
 ];
 
+/** One budget per category, spent as in `normal` unless a scenario says otherwise. */
+function budgetsFor(changed: Record<string, number>): HomeData['budgets'] {
+  return (
+    [
+      ['Groceries', 2850, 4200],
+      ['Housing', 2610, 2610],
+      ['Dining', 2160, 3500],
+      ['Transport', 1550, 2200],
+      ['Shopping', 1360, 1100],
+      ['Utilities', 920, 1650],
+      ['Health', 680, 1000],
+    ] as const
+  ).map(([name, amount, limit]) => {
+    const spent = changed[name] ?? amount;
+    return {
+      name,
+      categoryNames: [name],
+      spent,
+      limit,
+      remaining: Math.round((limit - spent) * 100) / 100,
+      usedPercent: Math.round((spent / limit) * 100),
+      elapsedPercent: 23,
+      status: spent > limit ? 'over_budget' : spent === limit ? 'watch' : 'on_track',
+    };
+  });
+}
+
 const normal: FixtureScenario = {
   name: 'normal',
   currentDate: '2026-09-07',
@@ -289,34 +368,18 @@ const normal: FixtureScenario = {
   assets: 1512000,
   liabilities: 227500,
   categories: [
-    { name: 'Housing', spent: 7200, previous: 7200, budget: 15000, color: '#446E60' },
-    { name: 'Groceries', spent: 2850, previous: 3160, budget: 7500, color: '#C47A45' },
-    { name: 'Dining', spent: 2160, previous: 1740, budget: 6000, color: '#9C5B67' },
-    { name: 'Transport', spent: 1550, previous: 2010, budget: 5000, color: '#52799A' },
-    { name: 'Shopping', spent: 1360, previous: 850, budget: 4500, color: '#8B7651' },
+    { name: 'Travel', spent: 4850, previous: 0, budget: null, color: '#a45cf0' },
+    { name: 'Groceries', spent: 2850, previous: 3160, budget: 4200, color: '#22b573' },
+    { name: 'Housing', spent: 2610, previous: 7200, budget: 2610, color: '#4f7cff' },
+    { name: 'Dining', spent: 2160, previous: 1740, budget: 3500, color: '#ff7a45' },
+    { name: 'Transfer', spent: 1800, previous: 1500, budget: null, color: '#8a9099' },
+    { name: 'Transport', spent: 1550, previous: 2010, budget: 2200, color: '#19b5d8' },
+    { name: 'Shopping', spent: 1360, previous: 2150, budget: 1100, color: '#f2528d' },
+    { name: 'Utilities', spent: 920, previous: 890, budget: 1650, color: '#f5b301' },
+    { name: 'Health', spent: 680, previous: 790, budget: 1000, color: '#14b8a6' },
+    { name: 'Subscriptions', spent: 140, previous: 180, budget: null, color: '#6d5ef5' },
   ],
-  budgets: [
-    {
-      name: 'Monthly spending',
-      categoryNames: [],
-      spent: 18920,
-      limit: 60000,
-      remaining: 41080,
-      usedPercent: 32,
-      elapsedPercent: 23,
-      status: 'on_track',
-    },
-    {
-      name: 'Dining',
-      categoryNames: ['Dining'],
-      spent: 2160,
-      limit: 7000,
-      remaining: 4840,
-      usedPercent: 31,
-      elapsedPercent: 23,
-      status: 'on_track',
-    },
-  ],
+  budgets: budgetsFor({}),
   merchants: [
     { name: 'Wolt', category: 'Dining', current: 870, previous: 440, count: 6 },
     { name: 'Restaurants', category: 'Dining', current: 910, previous: 620, count: 4 },
@@ -354,6 +417,13 @@ const normal: FixtureScenario = {
   transactions: normalTransactions,
 };
 
+/** The normal month's categories with other amounts for some. They still add up to `spent`. */
+const categoriesWith = (spent: Record<string, number>) =>
+  normal.categories.map((category) => ({
+    ...category,
+    spent: spent[category.name] ?? category.spent,
+  }));
+
 const needsAttention: FixtureScenario = {
   ...normal,
   name: 'needs-attention',
@@ -361,13 +431,7 @@ const needsAttention: FixtureScenario = {
   available: -2640,
   budgetStatus: 'Over budget',
   budgetNote: '₪2,640 over September plan',
-  categories: normal.categories.map((category) =>
-    category.name === 'Dining'
-      ? { ...category, spent: 3610 }
-      : category.name === 'Shopping'
-        ? { ...category, spent: 4280 }
-        : category,
-  ),
+  categories: categoriesWith({ Dining: 3610, Shopping: 4280, Housing: 6160 }),
   budgets: [
     {
       name: 'Monthly spending',
@@ -421,7 +485,7 @@ const lightData: FixtureScenario = {
   netWorthChange: 320,
   assets: 48200,
   liabilities: 0,
-  categories: [{ name: 'Groceries', spent: 627, previous: 910, budget: 1800, color: '#C47A45' }],
+  categories: [{ name: 'Groceries', spent: 627, previous: 910, budget: 1800, color: '#22b573' }],
   trend: [
     { day: 1, current: 0, previous: 0 },
     { day: 3, current: 220, previous: 350 },
@@ -444,8 +508,10 @@ const lightData: FixtureScenario = {
   reviewCount: 0,
   sinceLastVisit: null,
   freshness: [{ account: 'One Zero · 4421', detail: 'Updated just now', state: 'fresh' }],
-  transactions: [normalTransactions[4]!],
+  transactions: [normalTransactions.find((tx) => tx.id === 'txn-rami-levy')!],
 };
+
+const heavyReview = normalTransactions.filter(({ amount }) => amount < 0).slice(0, 8);
 
 export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   normal,
@@ -454,10 +520,32 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'review-heavy': {
     ...normal,
     name: 'review-heavy',
-    reviewCount: 8,
+    budgets: [
+      {
+        name: 'Monthly spending',
+        categoryNames: [],
+        spent: 18920,
+        limit: 60000,
+        remaining: 41080,
+        usedPercent: 32,
+        elapsedPercent: 23,
+        status: 'on_track',
+      },
+      {
+        name: 'Dining',
+        categoryNames: ['Dining'],
+        spent: 2160,
+        limit: 7000,
+        remaining: 4840,
+        usedPercent: 31,
+        elapsedPercent: 23,
+        status: 'on_track',
+      },
+    ],
+    reviewCount: heavyReview.length,
     transactions: normalTransactions.map((transaction) => ({
       ...transaction,
-      needsReview: transaction.amount < 0 && transaction.id !== 'txn-coffee',
+      needsReview: heavyReview.includes(transaction),
     })),
   },
   'inbox-zero': {
@@ -497,16 +585,21 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'small-bars': {
     ...normal,
     name: 'small-bars',
-    categories: normal.categories.map((category) =>
-      category.name === 'Dining' ? { ...category, spent: 6100, previous: 100 } : category,
-    ),
+    budgets: budgetsFor({ Dining: 6100, Groceries: 1050, Housing: 1250, Shopping: 580 }),
+    categories: categoriesWith({
+      Dining: 6100,
+      Groceries: 1050,
+      Housing: 1250,
+      Shopping: 580,
+    }).map((category) => (category.name === 'Dining' ? { ...category, previous: 100 } : category)),
   },
   'category-shift': {
     ...normal,
     name: 'category-shift',
+    budgets: budgetsFor({ Dining: 4120, Groceries: 2230.1, Housing: 1250 }),
     categories: [
-      ...normal.categories.map((category) =>
-        category.name === 'Dining' ? { ...category, spent: 4120, previous: 1540 } : category,
+      ...categoriesWith({ Dining: 4120, Groceries: 2230.1, Housing: 1250 }).map((category) =>
+        category.name === 'Dining' ? { ...category, previous: 1540 } : category,
       ),
       { name: 'Other', spent: -2480.1, previous: 30.57, budget: null, color: '#52799A' },
     ],
@@ -546,7 +639,9 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
   'slower-spending': {
     ...normal,
     name: 'slower-spending',
+    budgets: budgetsFor({ Dining: 700, Groceries: 1050, Housing: 1250 }),
     spent: 14300,
+    categories: categoriesWith({ Dining: 700, Groceries: 1050, Housing: 1250 }),
     previousSpent: 19620,
     spendingVsIncomePercent: 53,
     budgetNote: '₪5,320 below last month’s pace',
@@ -560,3 +655,63 @@ export const fixtureScenarios: Record<FixtureScenarioName, FixtureScenario> = {
     ),
   },
 };
+
+/**
+ * Daily transactions for historical fixture months (e.g. August 2026) so turning the month on Home
+ * shows real calendar stickers and day lists. The Mac API currently returns only summary totals
+ * for historical overview months without per-day top merchants.
+ */
+export function fixtureHomeMonthTransactions(
+  scenario: FixtureScenario,
+  monthKey: string,
+): Transaction[] {
+  if (monthKey === scenario.monthKey) return scenario.transactions;
+  if (scenario.name === 'no-transactions') return [];
+  if (scenario.name === 'light-data') {
+    return [
+      {
+        id: `hist-${monthKey}-groceries`,
+        occurredAt: `${monthKey}-05T17:10:00+03:00`,
+        merchant: 'רמי לוי שיווק השקמה',
+        amount: -910,
+        category: 'Groceries',
+        account: 'One Zero · 4421',
+        owner: 'Household',
+        included: true,
+        effectiveDate: `${monthKey}-05`,
+      },
+    ];
+  }
+
+  const template: Array<[number, string, number, string, string]> = [
+    [1, 'עיריית תל אביב־יפו', -7200, 'Housing', 'Household'],
+    [3, 'חברת החשמל', -490, 'Utilities', 'Household'],
+    [5, 'רמי לוי שיווק השקמה', -742.5, 'Groceries', 'Household'],
+    [7, 'Wolt · וולט', -164.8, 'Dining', 'Saar'],
+    [9, 'סופר־פארם', -238.4, 'Health', 'Household'],
+    [11, 'Gett', -92, 'Transport', 'Saar'],
+    [13, 'שופרסל דיל רמת אביב', -618.2, 'Groceries', 'Household'],
+    [15, 'Zara', -520, 'Shopping', 'Saar'],
+    [18, 'Spotify', -23.9, 'Subscriptions', 'Saar'],
+    [21, 'Figma', -58, 'Subscriptions', 'Saar'],
+    [22, 'Coffee Lab', -48, 'Dining', 'Saar'],
+    [24, 'Dropbox', -43, 'Subscriptions', 'Saar'],
+    [26, 'רמי לוי שיווק השקמה', -685.3, 'Groceries', 'Household'],
+    [28, 'Netflix', -54.9, 'Subscriptions', 'Household'],
+  ];
+
+  return template.map(([day, merchant, amount, category, owner]) => {
+    const date = `${monthKey}-${String(day).padStart(2, '0')}`;
+    return {
+      id: `hist-${monthKey}-${day}-${category.toLowerCase()}`,
+      occurredAt: `${date}T12:30:00+03:00`,
+      merchant,
+      amount,
+      category,
+      account: 'Isracard · 3098',
+      owner,
+      included: true,
+      effectiveDate: date,
+    };
+  });
+}

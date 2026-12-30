@@ -11,6 +11,7 @@ name: Hebrew setting persists and root screens remain reachable in RTL
     id: home-screen
 - tapOn:
     id: open-settings
+- tapOn: 'Settings|הגדרות'
 - tapOn:
     id: language-he
 # Changing language stays on Settings, where the restart note appears.
@@ -23,13 +24,18 @@ name: Hebrew setting persists and root screens remain reachable in RTL
       MM_FIXTURE_SCENARIO: normal
 - tapOn:
     id: tab-home
-- assertVisible: סך ההוצאות
+- assertVisible: תזרים חופשי משוער
 - tapOn: 'פעילות, לשונית 2 מתוך 4'
 - assertVisible:
     id: activity-screen
 - tapOn: 'סקירה, לשונית 3 מתוך 4'
 - assertVisible:
     id: explore-screen
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: explore-card-monthly
 - assertVisible:
@@ -37,12 +43,13 @@ name: Hebrew setting persists and root screens remain reachable in RTL
 - tapOn: 'יועץ, לשונית 4 מתוך 4'
 - assertVisible:
     id: advisor-screen
-- assertVisible: 'הוצאות לפי קטגוריה · 2026-09'
+- assertVisible: 'הוצאות לפי קטגוריה · ספטמבר 2026'
 # Language is kept in the Keychain across clearState, so leave English for later flows.
 - tapOn:
     id: tab-home
 - tapOn:
     id: open-settings
+- tapOn: 'Settings|הגדרות'
 - tapOn:
     id: language-en
 - assertVisible: 'App language'

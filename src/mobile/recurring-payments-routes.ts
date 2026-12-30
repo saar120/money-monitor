@@ -26,6 +26,7 @@ const recurringPaymentSchema = z
     accountId: publicAccountId,
     merchantKey: z.string().min(1).max(160),
     accountName: z.string().min(1).max(80),
+    category: z.string().min(1).max(80).nullable().optional(),
     currencyCode: bootstrapCurrencyCodeSchema,
     usualAmount: money,
     monthlyCost: money,
@@ -45,6 +46,17 @@ const recurringPaymentSchema = z
     confidence: z.enum(['likely', 'possible']),
     kind: z.enum(['subscription', 'serviceBill']),
     source: z.enum(['automatic', 'manual', 'suggestion', 'excluded']),
+    charges: z
+      .array(
+        z
+          .object({
+            date: bootstrapFinancialDateSchema,
+            amount: money,
+            status: z.enum(['charged', 'expected']),
+          })
+          .strict(),
+      )
+      .max(60),
   })
   .strict();
 

@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { chatDir } from '../paths.js';
 import { createSession, getSession } from '../ai/sessions.js';
 
@@ -31,14 +31,8 @@ function load(): SessionMap {
 
 function save(next: SessionMap) {
   ensureDir();
-  const temporary = `${MAP_PATH}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-    renameSync(temporary, MAP_PATH);
-    cache = next;
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  writeFileAtomicSync(MAP_PATH, JSON.stringify(next, null, 2) + '\n');
+  cache = next;
 }
 
 export function getSessionId(chatId: number): string | undefined {

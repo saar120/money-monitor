@@ -22,7 +22,6 @@ import Fastify, { type FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { db, closeAll, isDemoMode } from './db/connection.js';
@@ -47,7 +46,14 @@ import { startScheduler, stopScheduler, checkAndRunMissedScrape } from './scrape
 import { startTelegramBot, stopTelegramBot, restartTelegramBot } from './telegram/bot.js';
 import { closeImageBrowser, setServerPort } from './services/html-to-image.js';
 
-export async function createServer() {
+export interface ServerOptions {
+  /** Built UI to serve. */
+  dashboardDir?: string;
+}
+
+export async function createServer({
+  dashboardDir = fileURLToPath(new URL('../desktop-ui/dist', import.meta.url)),
+}: ServerOptions = {}) {
   const app = Fastify({
     disableRequestLogging: true,
     logger: {
@@ -168,12 +174,9 @@ export async function createServer() {
   await app.register(demoRoutes);
 
   // Serve dashboard static files in production
-  const __dirname = fileURLToPath(new URL('.', import.meta.url));
-  const dashboardDist = join(__dirname, '..', 'dashboard', 'dist');
-
-  if (existsSync(dashboardDist)) {
+  if (existsSync(dashboardDir)) {
     await app.register(fastifyStatic, {
-      root: dashboardDist,
+      root: dashboardDir,
       prefix: '/',
       wildcard: false,
     });
@@ -267,7 +270,14 @@ export async function createServer() {
       await telegram;
       clearReplyImages();
       const cleanup = await Promise.allSettled([closeImageBrowser()]);
-      await app.close();
+      // A client that sent only part of its headers can outlive Electron's quit
+      // deadline. Give HTTP requests a grace period after background work drains.
+      const deadline = setTimeout(() => app.server.closeAllConnections(), 5_000);
+      try {
+        await app.close();
+      } finally {
+        clearTimeout(deadline);
+      }
       closeAll();
       lifecycle = 'stopped';
       const failures = cleanup.filter((result) => result.status === 'rejected');

@@ -8,11 +8,11 @@ export default function TabsLayout() {
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
-      tintColor={colors.accent}
-      labelStyle={{ fontSize: 11, fontWeight: '600' }}
+      tintColor={colors.ink}
+      labelStyle={{ color: colors.ink, fontSize: 10, fontWeight: '600' }}
     >
       <NativeTabs.Trigger name="home" accessibilityLabel={t('homeTab1Of4')} testID="tab-home">
-        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
+        <NativeTabs.Trigger.Icon sf="house" />
         <NativeTabs.Trigger.Label>{t('home')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
@@ -20,9 +20,7 @@ export default function TabsLayout() {
         accessibilityLabel={t('activityTab2Of4')}
         testID="tab-activity"
       >
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'list.bullet.rectangle', selected: 'list.bullet.rectangle.fill' }}
-        />
+        <NativeTabs.Trigger.Icon sf="receipt" />
         <NativeTabs.Trigger.Label>{t('activity')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
@@ -30,9 +28,7 @@ export default function TabsLayout() {
         accessibilityLabel={t('exploreTab3Of4')}
         testID="tab-explore"
       >
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'chart.xyaxis.line', selected: 'chart.xyaxis.line' }}
-        />
+        <NativeTabs.Trigger.Icon sf="safari" />
         <NativeTabs.Trigger.Label>{t('explore')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
@@ -40,12 +36,7 @@ export default function TabsLayout() {
         accessibilityLabel={t('advisorTab4Of4')}
         testID="tab-advisor"
       >
-        <NativeTabs.Trigger.Icon
-          sf={{
-            default: 'bubble.left.and.text.bubble.right',
-            selected: 'bubble.left.and.text.bubble.right.fill',
-          }}
-        />
+        <NativeTabs.Trigger.Icon sf="bubble.left" />
         <NativeTabs.Trigger.Label>{t('advisor')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>

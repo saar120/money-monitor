@@ -118,6 +118,29 @@ describe('settings routes', () => {
   // ── POST /api/settings ──
 
   describe('POST /api/settings', () => {
+    it.each([
+      ['SCRAPE_TIMEZONE', 'Asia/Jeruslem'],
+      ['SCRAPE_TIMEZONE', ''],
+      ['SCRAPE_CRON', ''],
+      ['SCRAPE_CRON', 'wrong'],
+    ])('rejects %s %s atomically', async (key, value) => {
+      const settings = await import('../config.js');
+      const mode = vi.spyOn(settings, 'isElectronMode', 'get').mockReturnValue(true);
+      try {
+        vi.mocked(settings.saveConfigFile).mockClear();
+        const response = await server.inject({
+          method: 'POST',
+          url: '/api/settings',
+          headers: authHeaders(),
+          payload: { APP_THEME: 'dark', [key]: value },
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ error: `Invalid ${key}` });
+        expect(settings.saveConfigFile).not.toHaveBeenCalled();
+      } finally {
+        mode.mockRestore();
+      }
+    });
     it('returns 400 in non-electron mode', async () => {
       const res = await server.inject({
         method: 'POST',

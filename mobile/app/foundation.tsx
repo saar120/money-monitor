@@ -1,13 +1,14 @@
 import { t } from '@/localization';
 import { Text } from '@/LocalizedText';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   deletePairingCredential,
   readPairingCredential,
   storePairingCredential,
 } from '@/security/pairing-credential-store';
+import { PillButton } from '@/design/PillButton';
+import { Page } from '@/settings/Page';
 import { useAppColors } from '@/theme';
 
 const dummyCredential = {
@@ -42,71 +43,39 @@ export default function FoundationScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.statusArea, { borderBottomColor: colors.separator }]}>
-        <SymbolView name="key.icloud.fill" size={37} tintColor={colors.accent} />
-        <Text style={[styles.title, { color: colors.text }]}>{t('secureCredentialStorage')}</Text>
-        <Text style={[styles.explanation, { color: colors.secondary }]}>
+    <Page title={t('foundationChecks')}>
+      <View style={styles.content}>
+        <Text style={[styles.title, { color: colors.ink }]}>{t('secureCredentialStorage')}</Text>
+        <Text style={[styles.explanation, { color: colors.muted }]}>
           {t(
             'thisExercisesTheExactStoreReadAndDeleteOperationsReservedForAFuturePairingCredential',
           )}
         </Text>
+        <Text style={[styles.status, { color: colors.ink }]} testID="secure-store-status">
+          {status}
+        </Text>
+        <View style={styles.buttons}>
+          <PillButton label={t('storeDummyCredential')} onPress={() => void perform('store')} />
+          <PillButton
+            label={t('readCredential')}
+            onPress={() => void perform('read')}
+            tint={colors.ink}
+          />
+          <PillButton
+            label={t('deleteCredential')}
+            onPress={() => void perform('delete')}
+            tint={colors.critical}
+          />
+        </View>
       </View>
-      <Text style={[styles.status, { color: colors.text }]} testID="secure-store-status">
-        {status}
-      </Text>
-      <View style={styles.buttons}>
-        <FoundationButton label={t('storeDummyCredential')} onPress={() => void perform('store')} />
-        <FoundationButton label={t('readCredential')} onPress={() => void perform('read')} />
-        <FoundationButton
-          label={t('deleteCredential')}
-          destructive
-          onPress={() => void perform('delete')}
-        />
-      </View>
-    </View>
-  );
-}
-
-function FoundationButton({
-  label,
-  onPress,
-  destructive = false,
-}: {
-  label: string;
-  onPress: () => void;
-  destructive?: boolean;
-}) {
-  const colors = useAppColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        { borderBottomColor: colors.separator, opacity: pressed ? 0.62 : 1 },
-      ]}
-    >
-      <Text style={[styles.buttonLabel, { color: destructive ? colors.danger : colors.accent }]}>
-        {label}
-      </Text>
-    </Pressable>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 20 },
-  statusArea: {
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 44,
-    paddingBottom: 34,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  title: { marginTop: 18, fontSize: 23, fontWeight: '700' },
-  explanation: { marginTop: 8, fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  content: { paddingHorizontal: 20, paddingTop: 12 },
+  title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  explanation: { marginTop: 8, fontSize: 15, lineHeight: 21 },
   status: { minHeight: 74, paddingVertical: 22, fontSize: 15, lineHeight: 21 },
-  buttons: { borderTopWidth: StyleSheet.hairlineWidth },
-  button: { minHeight: 54, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  buttonLabel: { fontSize: 17, fontWeight: '600' },
+  buttons: { gap: 10 },
 });

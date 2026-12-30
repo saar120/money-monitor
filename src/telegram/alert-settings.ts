@@ -1,6 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { dataDir } from '../paths.js';
 
 const SETTINGS_DIR = join(dataDir, 'chat');
@@ -66,14 +66,8 @@ export function loadAlertSettings(): AlertSettings {
 
 export function saveAlertSettings(settings: AlertSettings): void {
   ensureDir();
-  const temporary = `${SETTINGS_PATH}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-    renameSync(temporary, SETTINGS_PATH);
-    cache = settings;
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  writeFileAtomicSync(SETTINGS_PATH, JSON.stringify(settings, null, 2) + '\n');
+  cache = settings;
 }
 
 export function updateAlertSettings(partial: Partial<AlertSettings>): AlertSettings {

@@ -1,3 +1,4 @@
+import { homeFinanceSchema } from '../shared/api/home.js';
 import { z } from 'zod';
 import {
   bootstrapCurrencyCodeSchema,
@@ -56,6 +57,7 @@ export const mobileOverviewQuerySchema = z
   .strict();
 
 export const mobileOverviewDataSchema = z.object({
+  homeFinance: homeFinanceSchema.optional(),
   financialDate: bootstrapFinancialDateSchema,
   currencyCode: bootstrapCurrencyCodeSchema,
   availableMonths: z.array(z.string().regex(/^\d{4}-\d{2}$/)).max(600),

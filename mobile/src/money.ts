@@ -1,18 +1,17 @@
+import { currencySymbol } from './design/tokens.ts';
 import { currentLanguage, currentLocale } from './locale-state.ts';
 import { t } from './translations.ts';
 
+/** The same form as `formatFigureParts`: the sign, the currency and the digits without spaces. */
 function hebrewCurrency(value: number, currencyCode: string, precise: boolean, signed: boolean) {
-  const amount = new Intl.NumberFormat('he-IL', {
-    style: 'currency',
-    currency: currencyCode,
-    currencyDisplay: 'narrowSymbol',
+  const digits = new Intl.NumberFormat('en-IL', {
     minimumFractionDigits: precise ? 2 : 0,
     maximumFractionDigits: precise ? 2 : 0,
   }).format(Math.abs(value));
-  // Hermes on iOS ignores signDisplay, so format the magnitude and place the sign ourselves.
+  const amount = currencySymbol(currencyCode) + digits;
   if (!signed || value === 0) return amount;
   // The left-to-right mark keeps the sign on the number's left inside right-to-left text.
-  return amount.replace(/\d/, (digit) => `\u200e${value > 0 ? '+' : '-'}${digit}`);
+  return `\u200e${value > 0 ? '+' : '−'}${amount}`;
 }
 
 function shekelAmount(value: number, precise: boolean) {
@@ -47,7 +46,9 @@ export function formatMoney(value: number, currencyCode = 'ILS', precise = false
     currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: precise ? 2 : 0,
     maximumFractionDigits: precise ? 2 : 0,
-  }).format(Math.abs(value));
+  })
+    .format(Math.abs(value))
+    .replace('US$', '$'); // Hermes on iOS ignores narrowSymbol.
   if (value > 0) return `+${formatted}`;
   if (value < 0) return `−${formatted}`;
   return formatted;
@@ -96,16 +97,17 @@ export function cashFlowSummary(months: ReadonlyArray<{ income: number; spending
   return { average, income, spending, total };
 }
 
+/** Categories by their largest month, so that one big month is enough to be named in the chart. */
 export function monthlyCategoryNames(
   months: ReadonlyArray<{ categories: ReadonlyArray<{ name: string; spent: number }> }>,
 ): string[] {
-  const totals = new Map<string, number>();
+  const peaks = new Map<string, number>();
   for (const month of months) {
     for (const category of month.categories) {
-      totals.set(category.name, (totals.get(category.name) ?? 0) + Math.max(0, category.spent));
+      peaks.set(category.name, Math.max(peaks.get(category.name) ?? 0, category.spent));
     }
   }
-  return [...totals]
+  return [...peaks]
     .sort(
       ([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName),
     )

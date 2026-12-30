@@ -76,7 +76,7 @@ Audit existing matches across `src/`, `electron/`, `mobile/src/`, and
   - Backup crypto: `node --test scripts/backup-crypto.test.mjs`
 - When removing source-grep or synthetic checks, verify the real owning
   executable or smoke script where applicable (for example
-  `scripts/smoke-dashboard-screens.mjs`, `scripts/smoke-dashboard-motion.mjs`,
+  `npm run e2e`,
   or `npm --prefix mobile run e2e:ios`).
 - Check for orphaned test helpers, fixtures, exports, and dependencies left
   behind by deleted tests (`git grep` references, `npm run lint`, and

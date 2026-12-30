@@ -22,9 +22,10 @@ Physical-device builds support Xcode 27 through Expo SDK 57's official `ios.enab
 
 Money Monitor for iPhone is a thin, private client of the Mac app. The Mac remains authoritative for financial data, calculations, scraping, AI, credentials, and administration; the phone consumes its authenticated mobile API and stores its device credential in the iOS Keychain.
 
-- **Home** gives a five-second view of spending, income, pace, budgets, and attention items. Tap spending, income, or net cash flow to inspect the included transactions through the selected reporting date without replacing your Activity search.
+- **Home** shows household free cash flow, net savings and typical monthly savings capacity. Pace and Calendar remember the last view. Choosing one person shows spending for that person and keeps the owner filter in Activity. Older Saved Views without cash-flow data show spending or budget room.
 - **Activity** offers shortcuts for this month, pending transactions, expenses, and credits. Remove individual filters above the list or clear the search and filters together.
-- **Explore** ranks categories by spending or the magnitude of their change from the previous month. Tap a category to see its history, merchants, and transactions for the selected month. Explore also covers cash flow, subscriptions, budgets, and net worth.
+- **Review** presents one transaction at a time. Choose a category, change the owner or inclusion, then confirm or defer the card.
+- **Explore** shows a spending mosaic and a ranked list with month-to-month changes. Large text uses the list alone. Open categories and merchants for their history and transactions. The same tab holds cash flow, budgets, subscriptions and net worth. Swipe the subscriptions calendar by month or inspect a payment. Scrub the net worth chart to see past balances.
 - **Advisor** offers editable questions in new chats, streams Mac-generated replies and charts, and searches past chats by title. Scroll up to pause automatic scrolling and use the down arrow to return to the latest message.
 - `MoneyDataProvider` owns pairing state, shared overview data, fixture selection, and invalidation after review actions. Feature screens call typed API helpers directly; there is no app-wide state framework or client-side financial calculation layer.
 
@@ -37,7 +38,8 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 ## UI rules
 
 - Use semantic roles from `src/theme.ts`; do not add screen-local canvas or surface colors.
-- Follow the desktop's soft neutrals and slate blue for interaction or chart focus. Green, amber, and red are reserved for financial or operational meaning. Use `onAccent` for labels and icons on filled accent buttons in both appearances.
+- Use the [shared tokens](../src/shared/design/tokens.ts) for color and motion. Keep the same category colors and merchant marks across screens.
+- Compose screens with `PageHeader`, `LightScroll`, `Figure`, `Group` and `Mark` in `src/design/`. The [design guide](../docs/design-language.md#navigation-and-page-structure) covers navigation.
 - Give charts labeled series, distinguish comparisons with a dashed line, and keep the spending total visually stronger than the chart container.
 - Keep one leading financial statement per viewport, align monetary values, and use tabular numerals.
 - Prefer native navigation, sheets, controls, Dynamic Type, VoiceOver semantics, and 44-point targets.
@@ -46,7 +48,7 @@ Transaction edits and recurring decisions carry a stable command ID and the disp
 
 ## Language
 
-Open the gear on Home (or **Settings** on the connection screen) to choose **System default**, **English**, or **עברית**. The choice is saved on the iPhone. Restart the app after switching between left-to-right and right-to-left navigation so the native tab bar and navigation controls follow the new direction. iOS permission dialogs follow the app language selected in iPhone Settings.
+On Home, open the household menu and choose **Settings** (or open **Settings** on the connection screen) to choose **System default**, **English**, or **עברית**. The choice is saved on the iPhone. Restart the app after switching between left-to-right and right-to-left navigation so the native tab bar and navigation controls follow the new direction. iOS permission dialogs follow the app language selected in iPhone Settings.
 
 Interface copy lives in `src/translations.ts`. Add an English and Hebrew value for each new message key, then call `t(key)` at the point of use. Pass variable values and counts as options so the two languages can use their own word order and plural forms. System language comes from `expo-localization`.
 

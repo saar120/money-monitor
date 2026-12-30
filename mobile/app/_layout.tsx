@@ -1,9 +1,9 @@
 import 'react-native-gesture-handler';
-import * as ScreenCapture from 'expo-screen-capture';
 import * as SecureStore from 'expo-secure-store';
 import {
   DarkTheme,
   DefaultTheme,
+  SplashScreen,
   Stack,
   ThemeProvider,
   useGlobalSearchParams,
@@ -11,16 +11,19 @@ import {
 } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Settings, useColorScheme, View, Pressable } from 'react-native';
+import { Settings, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AuthGate } from '@/security/AuthGate';
+import { AuthGate, useMarkFirstScreenReady } from '@/security/AuthGate';
 import { selectFixtureScenario } from '@/fixture-selection';
-import { Text } from '@/LocalizedText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MoneyDataProvider, useMoneyData } from '@/MoneyData';
-import { LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
+import { SubscriptionsProvider } from '@/subscriptions/SubscriptionsProvider';
+import { MoneyDataProvider } from '@/MoneyData';
+import { SavedViewStrip } from '@/SavedViewStrip';
+import { isRootTabIndexPath, LAST_ROOT_TAB_KEY, rootTabFromPath } from '@/navigation-state';
 import { useAppColors } from '@/theme';
 import { LanguageProvider, t, useLanguage } from '@/localization';
+
+// Keep the launch canvas up until AuthGate either shows the lock card or the first screen lays out.
+void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
@@ -38,13 +41,23 @@ function AppLayout() {
   const previewLocked =
     (__DEV__ && params.auth === 'preview') || Settings.get('MM_AUTH_PREVIEW') === 'locked';
   selectFixtureScenario(__DEV__ ? params.fixture : undefined);
+  const sheet = {
+    headerShown: false,
+    presentation: 'formSheet' as const,
+    sheetAllowedDetents: [0.5, 1],
+    sheetInitialDetentIndex: 1,
+    sheetGrabberVisible: true,
+    sheetCornerRadius: 40,
+    contentStyle: { backgroundColor: colors.raised },
+  };
 
-  useEffect(() => {
-    void ScreenCapture.enableAppSwitcherProtectionAsync(1);
-    return () => {
-      void ScreenCapture.disableAppSwitcherProtectionAsync();
-    };
-  }, []);
+  // Never `fullScreenModal`: iOS then takes the app below out of the window, and with it the
+  // privacy lock, so the page stays readable while locked.
+  const fullScreen = {
+    headerShown: false,
+    presentation: 'transparentModal' as const,
+    animation: 'slide_from_bottom' as const,
+  };
 
   return (
     <GestureHandlerRootView
@@ -64,51 +77,44 @@ function AppLayout() {
             border: colors.separator,
             card: colors.background,
             notification: colors.danger,
-            primary: colors.accent,
+            primary: colors.ink,
             text: colors.text,
           },
         }}
       >
         <AuthGate previewLocked={previewLocked}>
           <MoneyDataProvider>
-            <SavedViewNotice />
-            <NavigationPersistence />
-            <Stack
-              screenOptions={{
-                contentStyle: { backgroundColor: colors.background },
-                headerBackButtonDisplayMode: 'minimal',
-                headerStyle: { backgroundColor: colors.background },
-                title: '',
-                headerTintColor: colors.accent,
-                headerShadowVisible: false,
-              }}
-            >
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-              {/* The launch redirect replaces index with the tabs; without this they slide in sideways. */}
-              <Stack.Screen name="(tabs)" options={{ animation: 'none', headerShown: false }} />
-              <Stack.Screen
-                name="scanner"
-                options={{ headerShown: false, presentation: 'fullScreenModal' }}
-              />
-              <Stack.Screen name="foundation" options={{ title: t('foundationChecks') }} />
-              <Stack.Screen name="review" options={{ title: t('review') }} />
-              <Stack.Screen name="category/[name]" options={{ title: '' }} />
-              <Stack.Screen
-                name="merchant/[name]"
-                options={({ route }) => ({
-                  title: (route.params as { name?: string } | undefined)?.name ?? t('merchant'),
-                })}
-              />
-              <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
-              <Stack.Screen name="transaction/[id]" options={{ title: t('transaction') }} />
-              <Stack.Screen name="net-worth" options={{ title: t('netWorth') }} />
-              <Stack.Screen name="budgets" options={{ title: t('budgets') }} />
-              <Stack.Screen name="settings" options={{ title: t('settings') }} />
-              <Stack.Screen
-                name="accounts-attention"
-                options={{ title: t('accounts'), headerBackTitle: t('home') }}
-              />
-            </Stack>
+            <SubscriptionsProvider>
+              <NavigationPersistence />
+              <Stack
+                screenOptions={{
+                  contentStyle: { backgroundColor: colors.background },
+                  headerBackButtonDisplayMode: 'minimal',
+                  headerStyle: { backgroundColor: colors.background },
+                  title: '',
+                  headerTintColor: colors.ink,
+                  headerShadowVisible: false,
+                }}
+              >
+                <Stack.Screen name="index" options={{ headerShown: false }} />
+                {/* The launch redirect replaces index with the tabs; without this they slide in sideways. */}
+                <Stack.Screen name="(tabs)" options={{ animation: 'none', headerShown: false }} />
+                <Stack.Screen name="scanner" options={fullScreen} />
+                <Stack.Screen name="foundation" options={{ headerShown: false }} />
+                <Stack.Screen name="review" options={fullScreen} />
+                <Stack.Screen name="category/[name]" options={{ headerShown: false }} />
+                <Stack.Screen name="merchant/[name]" options={{ headerShown: false }} />
+                <Stack.Screen name="monthly-activity" options={{ title: t('transactions') }} />
+                <Stack.Screen name="transaction/[id]" options={sheet} />
+                <Stack.Screen name="subscription" options={sheet} />
+                <Stack.Screen name="net-worth" options={{ headerShown: false }} />
+                <Stack.Screen name="budgets" options={{ headerShown: false }} />
+                <Stack.Screen name="settings" options={{ headerShown: false }} />
+                <Stack.Screen name="accounts-attention" options={{ headerShown: false }} />
+              </Stack>
+              {/* After the stack: it floats over the pages without moving them. */}
+              <SavedViewStrip />
+            </SubscriptionsProvider>
           </MoneyDataProvider>
         </AuthGate>
       </ThemeProvider>
@@ -118,43 +124,19 @@ function AppLayout() {
 
 function NavigationPersistence() {
   const pathname = usePathname();
+  const markFirstScreenReady = useMarkFirstScreenReady();
 
   useEffect(() => {
     const tab = rootTabFromPath(pathname);
     if (tab) void SecureStore.setItemAsync(LAST_ROOT_TAB_KEY, tab).catch(() => undefined);
   }, [pathname]);
 
-  return null;
-}
+  // Deep-linked or unmatched routes never pass through a root tab screen; release the cover once painted.
+  useEffect(() => {
+    if (!pathname || pathname === '/' || isRootTabIndexPath(pathname)) return;
+    const frame = requestAnimationFrame(markFirstScreenReady);
+    return () => cancelAnimationFrame(frame);
+  }, [markFirstScreenReady, pathname]);
 
-function SavedViewNotice() {
-  const { availability, reload } = useMoneyData();
-  const colors = useAppColors();
-  const insets = useSafeAreaInsets();
-  if (availability !== 'saved-view' && availability !== 'stale-saved-view') return null;
-  return (
-    <View
-      accessibilityRole="alert"
-      style={{
-        paddingTop: insets.top,
-        backgroundColor: colors.surface,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <Text
-        style={{
-          color: availability === 'stale-saved-view' ? colors.warning : colors.secondary,
-          paddingVertical: 12,
-        }}
-      >
-        {t(availability === 'stale-saved-view' ? 'staleSavedView' : 'savedView')}
-      </Text>
-      <Pressable accessibilityRole="button" onPress={() => void reload()} style={{ padding: 12 }}>
-        <Text style={{ color: colors.accent }}>{t('tryAgain')}</Text>
-      </Pressable>
-    </View>
-  );
+  return null;
 }

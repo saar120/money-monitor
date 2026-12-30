@@ -3,17 +3,23 @@ import { Text } from '@/LocalizedText';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
   ActivityIndicator,
   Linking,
-  Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EmblemSticker } from '@/connect/EmblemSticker';
+import { QuietButton, StateBody } from '@/connect/StateBody';
+import { StickerCluster } from '@/connect/StickerCluster';
+import { GlassButton } from '@/design/GlassButton';
+import { PillButton } from '@/design/PillButton';
+import { useAppUnlocked } from '@/security/AuthGate';
 import { useMoneyData } from '@/MoneyData';
 import { completePairing, type PairingProgress } from '@/mobile-api';
 import { checkMobileHealth, type MobileHealthResult } from '@/pairing/check-mobile-health';
@@ -38,6 +44,7 @@ type ScanState =
 export default function ScannerScreen() {
   const colors = useAppColors();
   const insets = useSafeAreaInsets();
+  const unlocked = useAppUnlocked();
   const [permission, requestPermission] = useCameraPermissions();
   const [state, setState] = useState<ScanState>({ kind: 'scanning' });
   const pairingController = useRef<AbortController | null>(null);
@@ -64,6 +71,7 @@ export default function ScannerScreen() {
   }, [state]);
 
   async function onScanned(result: BarcodeScanningResult) {
+    if (!unlocked || AppState.currentState !== 'active') return;
     if (state.kind !== 'scanning' || pairingController.current) return;
     const controller = new AbortController();
     pairingController.current = controller;
@@ -148,101 +156,85 @@ export default function ScannerScreen() {
 
   if (!permission) {
     return (
-      <View style={[styles.permissionScreen, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View style={[styles.page, { backgroundColor: colors.canvas }]}>
+        <ActivityIndicator color={colors.ink} />
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View
-        style={[styles.permissionScreen, { backgroundColor: colors.background }]}
-        testID="qr-permission"
-      >
-        <View style={[styles.permissionIcon, { backgroundColor: colors.accentSoft }]}>
-          <SymbolView name="qrcode.viewfinder" size={36} tintColor={colors.accent} />
-        </View>
-        <Text style={[styles.permissionTitle, { color: colors.text }]}>
-          {t('scanTheCodeOnYourMac')}
-        </Text>
-        <Text style={[styles.permissionBody, { color: colors.secondary }]}>
-          {permission.canAskAgain
-            ? t('cameraAccessIsUsedOnlyToReadAMoneyMonitorPairingQRNoImageIsSaved')
-            : t('cameraAccessIsOffEnableItInSettingsToScanThePairingCode')}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() =>
-            void (permission.canAskAgain ? requestPermission() : Linking.openSettings())
-          }
-          style={({ pressed }) => [
-            styles.permissionButton,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-          ]}
-        >
-          <Text style={[styles.permissionButtonLabel, { color: colors.onAccent }]}>
-            {permission.canAskAgain ? t('allowCamera') : t('openSettings')}
-          </Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={close} style={styles.cancelButton}>
-          <Text style={[styles.cancelLabel, { color: colors.accent }]}>{t('cancel')}</Text>
-        </Pressable>
+      <View style={[styles.page, { backgroundColor: colors.canvas }]} testID="qr-permission">
+        <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.centred}>
+          <StateBody
+            emblem={<StickerCluster />}
+            title={t('scanTheCodeOnYourMac')}
+            message={
+              permission.canAskAgain
+                ? t('cameraAccessIsUsedOnlyToReadAMoneyMonitorPairingQRNoImageIsSaved')
+                : t('cameraAccessIsOffEnableItInSettingsToScanThePairingCode')
+            }
+          >
+            <PillButton
+              label={permission.canAskAgain ? t('allowCamera') : t('openSettings')}
+              onPress={() =>
+                void (permission.canAskAgain ? requestPermission() : Linking.openSettings())
+              }
+            />
+            <QuietButton label={t('cancel')} onPress={close} />
+          </StateBody>
+        </ScrollView>
       </View>
     );
   }
 
   return (
     <View style={styles.scanner} testID="qr-scanner">
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-        onBarcodeScanned={state.kind === 'scanning' ? onScanned : undefined}
-      />
-      <View style={[styles.topBar, { paddingTop: insets.top + 7 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('closeScanner')}
-          onPress={close}
-          style={styles.closeButton}
-        >
-          <SymbolView name="xmark" size={17} tintColor="#FFFFFF" weight="semibold" />
-        </Pressable>
-        <Text style={styles.scannerTitle}>{t('connectToMac')}</Text>
-        <View style={styles.closeButton} />
-      </View>
-
+      {unlocked && state.kind === 'scanning' && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          onBarcodeScanned={onScanned}
+        />
+      )}
       {state.kind === 'scanning' ? (
         <View style={styles.targetArea}>
           <View style={styles.target} />
           <Text style={styles.scanInstruction}>{t('holdThePairingCodeInsideTheFrame')}</Text>
-          <Text style={styles.scanPrivacy}>{t('theConnectionStaysInsideYourTailnet')}</Text>
         </View>
       ) : (
         <ScanResult
           state={state}
-          bottomInset={insets.bottom}
           onAgain={() => void retry()}
           onDone={() => router.replace('/(tabs)/home')}
         />
       )}
+      <View style={[styles.close, { top: insets.top + 8 }]}>
+        <GlassButton
+          accessibilityLabel={t('closeScanner')}
+          hitSlop={8}
+          icon="xmark"
+          onPress={close}
+        />
+      </View>
     </View>
   );
 }
 
+const STEPS = ['checking', 'requesting', 'awaiting-approval', 'exchanging'] as const;
+
 function ScanResult({
   state,
-  bottomInset,
   onAgain,
   onDone,
 }: {
   state: Exclude<ScanState, { kind: 'scanning' }>;
-  bottomInset: number;
   onAgain: () => void;
   onDone: () => void;
 }) {
   const colors = useAppColors();
+  const insets = useSafeAreaInsets();
   const working = state.kind === 'working';
   const connected = state.kind === 'result' && state.connected === true;
   const progress = state.kind === 'working' ? state.progress : null;
@@ -256,173 +248,99 @@ function ScanResult({
           : progress === 'exchanging'
             ? t('finishingPairing')
             : connected
-              ? t('connectedToYourMac')
+              ? t('connected')
               : t('couldNotConnect');
   const message =
     state.kind === 'result' && state.error
       ? state.error
       : state.kind === 'result' && state.health && !state.health.reachable
         ? state.health.message
-        : connected
-          ? t('homeAndActivityWillNowShowDataCalculatedByMoneyMonitorOnYourMac')
-          : progress === 'awaiting-approval'
-            ? t('inMoneyMonitorSettingsApproveThisIPhoneBeforeTheCodeExpires')
-            : progress === 'exchanging'
-              ? t('savingThePrivateDeviceCredentialInTheIOSKeychain')
-              : progress === 'requesting'
-                ? t('askingMoneyMonitorToShowAnApprovalRequest')
-                : t('callingTheMacHealthEndpointOverPrivateHTTPS');
+        : null;
+  const step = progress ? STEPS.indexOf(progress) : -1;
 
   return (
     <View
       accessibilityLiveRegion="polite"
       style={[
-        styles.resultSheet,
-        { backgroundColor: colors.surface, paddingBottom: Math.max(bottomInset, 18) },
+        styles.result,
+        {
+          backgroundColor: colors.canvas,
+          paddingTop: insets.top + 60,
+          paddingBottom: Math.max(insets.bottom, 18),
+        },
       ]}
       testID={connected ? 'connectivity-reachable' : 'connectivity-result'}
     >
-      <View style={styles.resultHeading}>
-        {working ? (
-          <ActivityIndicator color={colors.accent} />
-        ) : (
-          <SymbolView
-            name={connected ? 'checkmark.circle.fill' : 'exclamationmark.triangle.fill'}
-            size={28}
-            tintColor={connected ? colors.accent : colors.warning}
-          />
-        )}
-        <View style={styles.resultCopy}>
-          <Text style={[styles.resultTitle, { color: colors.text }]}>{title}</Text>
-          <Text style={[styles.resultMessage, { color: colors.secondary }]}>{message}</Text>
-        </View>
-      </View>
-      {'pairing' in state && state.pairing ? (
-        <Text numberOfLines={2} style={[styles.serverAddress, { color: colors.tertiary }]}>
-          {state.pairing.baseURL}
-        </Text>
-      ) : null}
-      {!working ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={connected ? onDone : onAgain}
-          style={({ pressed }) => [
-            styles.againButton,
-            { borderColor: colors.separator, opacity: pressed ? 0.65 : 1 },
-          ]}
+      <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.centred}>
+        <StateBody
+          emblem={
+            working ? (
+              <StickerCluster breathing />
+            ) : connected ? (
+              <EmblemSticker symbol="checkmark" tint={colors.positive} success />
+            ) : (
+              <EmblemSticker symbol="exclamationmark" tint={colors.warning} />
+            )
+          }
+          title={title}
+          message={message}
         >
-          <Text style={[styles.againLabel, { color: colors.accent }]}>
-            {connected ? t('viewHome') : t('scanAnotherCode')}
-          </Text>
-        </Pressable>
-      ) : null}
+          {working ? (
+            <View accessibilityElementsHidden style={styles.steps}>
+              {STEPS.map((name, index) => (
+                <View
+                  key={name}
+                  style={[
+                    styles.step,
+                    { backgroundColor: index <= step ? colors.ink : colors.fill },
+                  ]}
+                />
+              ))}
+            </View>
+          ) : (
+            <PillButton
+              label={connected ? t('viewHome') : t('scanAnotherCode')}
+              onPress={connected ? onDone : onAgain}
+            />
+          )}
+          {!connected && state.pairing ? (
+            <Text numberOfLines={2} style={[styles.serverAddress, { color: colors.faint }]}>
+              {state.pairing.baseURL}
+            </Text>
+          ) : null}
+        </StateBody>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  permissionScreen: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-  },
-  permissionIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 25,
-  },
-  permissionTitle: { fontSize: 25, lineHeight: 31, fontWeight: '700', textAlign: 'center' },
-  permissionBody: { marginTop: 11, fontSize: 16, lineHeight: 23, textAlign: 'center' },
-  permissionButton: {
-    minWidth: 175,
-    minHeight: 50,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 27,
-  },
-  permissionButtonLabel: { fontSize: 17, fontWeight: '600' },
-  cancelButton: {
-    minWidth: 100,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 5,
-  },
-  cancelLabel: { fontSize: 17, fontWeight: '600' },
+  page: { flex: 1, justifyContent: 'center' },
+  centred: { flexGrow: 1, justifyContent: 'center' },
   scanner: { flex: 1, backgroundColor: '#000000' },
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 2,
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  closeButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.42)',
-  },
-  scannerTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-  targetArea: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 70 },
+  close: { position: 'absolute', start: 16 },
+  targetArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   target: {
-    width: 252,
-    height: 252,
-    borderRadius: 26,
+    width: 260,
+    height: 260,
+    borderRadius: 40,
+    borderCurve: 'continuous',
     borderWidth: 3,
     borderColor: '#FFFFFF',
-    backgroundColor: 'transparent',
+    // The spread dims everything around the frame and follows its corners.
+    boxShadow: '0 0 0 2000px rgba(0, 0, 0, 0.55)',
   },
   scanInstruction: {
     color: '#FFFFFF',
-    marginTop: 25,
-    fontSize: 17,
+    marginTop: 28,
+    paddingHorizontal: 32,
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: '600',
     textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.75)',
-    textShadowRadius: 8,
   },
-  scanPrivacy: {
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 7,
-    fontSize: 13,
-    textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.75)',
-    textShadowRadius: 8,
-  },
-  resultSheet: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    borderRadius: 22,
-    paddingHorizontal: 20,
-    paddingTop: 21,
-  },
-  resultHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 13 },
-  resultCopy: { flex: 1 },
-  resultTitle: { fontSize: 19, fontWeight: '700' },
-  resultMessage: { marginTop: 5, fontSize: 14, lineHeight: 20 },
-  serverAddress: { marginTop: 15, fontSize: 12, lineHeight: 17 },
-  againButton: {
-    minHeight: 47,
-    marginTop: 17,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  againLabel: { fontSize: 16, fontWeight: '600' },
+  result: { position: 'absolute', top: 0, start: 0, end: 0, bottom: 0 },
+  steps: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  step: { width: 44, height: 5, borderRadius: 3 },
+  serverAddress: { marginTop: 12, fontSize: 13, lineHeight: 18, textAlign: 'center' },
 });

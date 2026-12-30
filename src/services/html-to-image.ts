@@ -92,36 +92,41 @@ export async function screenshotDashboard(
     const port = serverPort ?? config.PORT;
     const baseUrl = `http://127.0.0.1:${port}`;
     console.log(`[screenshotDashboard] Navigating to ${baseUrl}${route} selector=${selector}`);
-    if (config.API_TOKEN) {
-      await page.evaluateOnNewDocument((token: string) => {
-        localStorage.setItem('money_monitor_api_token', token);
-      }, config.API_TOKEN);
-    }
-
-    // Append date query params if provided (dashboard components read these)
+    await page.emulateMediaFeatures([
+      { name: 'prefers-color-scheme', value: 'light' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+    ]);
+    await page.evaluateOnNewDocument((token?: string) => {
+      if (token) localStorage.setItem('money_monitor_api_token', token);
+      localStorage.setItem('money-monitor-theme', 'light');
+      sessionStorage.setItem('chart-capture', 'true');
+    }, config.API_TOKEN);
     const url = new URL(`${baseUrl}${route}`);
-    if (opts.startDate) url.searchParams.set('startDate', opts.startDate);
-    if (opts.endDate) url.searchParams.set('endDate', opts.endDate);
+    if (opts.endDate) url.searchParams.set('month', opts.endDate.slice(0, 7));
 
     // Use domcontentloaded instead of networkidle0 because the dashboard keeps
     // an SSE connection open (/api/scrape/events) which prevents network idle.
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 15000 });
 
-    // Wait for charts to finish rendering (ECharts canvas elements appear)
-    await page
-      .waitForSelector(`${selector} canvas, ${selector} svg`, { timeout: 10000 })
-      .catch(() => {
-        // Some sections (like summary cards) don't have canvas — that's OK
-      });
-
-    // Wait for ECharts animations to complete
-    await new Promise((r) => setTimeout(r, 1500));
-
-    const element = await page.$(selector);
-    if (!element) {
-      throw new Error(`Element not found: ${selector}`);
+    const target = await page.waitForSelector(selector, { visible: true, timeout: 10000 });
+    if (!target) throw new Error(`Element not found: ${selector}`);
+    if (
+      selector === '#chart-cashflow' ||
+      selector === '#chart-monthly-trend' ||
+      selector === '#chart-networth-trend'
+    ) {
+      await page.waitForSelector(
+        selector === '#chart-cashflow' ? `${selector} canvas, ${selector} p` : `${selector} canvas`,
+        { visible: true, timeout: 10000 },
+      );
     }
-    const screenshot = await element.screenshot({ type: 'png' });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    });
+    const screenshot = await target.screenshot({ type: 'png' });
     return Buffer.from(screenshot);
   } finally {
     await page.close();

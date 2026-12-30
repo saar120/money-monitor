@@ -2,8 +2,9 @@
 
 ## Navigation
 
-- For UI work, establish whether the target is desktop, iPhone, or both before editing. Desktop is Vue in `dashboard/`; iPhone is Expo/React Native in `mobile/`.
+- For UI work, establish whether the target is desktop, iPhone, or both before editing. Desktop is React in `desktop-ui/` (read [desktop-ui/README.md](desktop-ui/README.md) before changing it); iPhone is Expo/React Native in `mobile/`.
 - For feature ownership, shared calculations, Advisor delivery, setup, validation, and synthetic QA, read [docs/development.md](docs/development.md).
+- For desktop journeys and their drivers, read [e2e/README.md](e2e/README.md).
 - For iPhone layout, localization, fixture scenarios, or pairing checks, read [mobile/README.md](mobile/README.md).
 - For financial dates, Saved View, pairing, and mutation terminology, read [CONTEXT.md](CONTEXT.md).
 - For a request based on the latest branch, fetch that branch and compare its tip with HEAD before inspecting feature availability. Preserve unrelated changes when updating the checkout.

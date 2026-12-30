@@ -1,3 +1,4 @@
+import { fixtureSubscriptionTransaction } from './subscriptions/fixtures.ts';
 import { AppState } from 'react-native';
 import { savedViewIdentity, savedViewStore } from './security/saved-view-storage';
 import { savedViewState } from './saved-view-store';
@@ -123,6 +124,7 @@ function fixtureOverview(home: HomeData, month: string): HomeData {
   const income = hasData ? Math.round(home.income * 0.96) : 0;
   return {
     ...home,
+    homeFinance: undefined,
     currentDate: `${month}-${String(lastDay).padStart(2, '0')}`,
     monthKey: month,
     month: new Intl.DateTimeFormat(currentLocale(), { month: 'long', timeZone: 'UTC' }).format(
@@ -348,7 +350,9 @@ export function MoneyDataProvider({ children }: { children: ReactNode }) {
       const message =
         caught instanceof Error ? caught.message : t('moneyMonitorCouldNotLoadYourData');
       const saved = stored
-        ? await savedViewStore.load(await savedViewIdentity(stored)).catch(() => null)
+        ? await savedViewIdentity(stored)
+            .then((id) => savedViewStore.load(id))
+            .catch(() => null)
         : null;
       if (attempt !== generation.current) return;
       setAvailability(
@@ -1091,7 +1095,11 @@ async function fetchVisibleTransactionPage(
 
 export function useTransaction(id: string | undefined) {
   const money = useMoneyData();
-  const fixtureTransaction = money.fixtureTransactions.find((item) => item.id === id) ?? null;
+  const fixtureTransaction =
+    money.fixtureTransactions.find((item) => item.id === id) ??
+    (money.source === 'fixture' && id
+      ? fixtureSubscriptionTransaction(getFixtureScenario(), id)
+      : null);
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

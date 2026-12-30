@@ -53,6 +53,27 @@ describe('checkAndRunMissedScrape', () => {
     vi.useRealTimers();
   });
 
+  it.each([{ SCRAPE_TIMEZONE: 'Asia/Jeruslem' }, { SCRAPE_CRON: '' }])(
+    'keeps monthly summaries with %o',
+    async (invalid) => {
+      const { config } = await import('../config.js');
+      const { default: cron } = await import('node-cron');
+      const { startScheduler } = await import('./scheduler.js');
+      const original = { ...config };
+      Object.assign(config, invalid);
+      vi.mocked(cron.schedule).mockClear();
+      if ('SCRAPE_CRON' in invalid) vi.mocked(cron.validate).mockReturnValueOnce(false);
+      try {
+        startScheduler();
+        expect(cron.schedule).toHaveBeenCalledTimes(1);
+        expect(cron.schedule).toHaveBeenCalledWith('0 9 * * *', expect.any(Function), {
+          timezone: 'Asia/Jerusalem',
+        });
+      } finally {
+        Object.assign(config, original);
+      }
+    },
+  );
   it('triggers a scrape when a cron tick was missed during sleep', async () => {
     // 05:00 Jerusalem (03:00 UTC) — before the 06:00 cron
     vi.setSystemTime(new Date('2026-03-15T03:00:00.000Z'));

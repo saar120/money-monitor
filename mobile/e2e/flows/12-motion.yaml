@@ -5,55 +5,52 @@ name: Charts, month gestures, detail navigation, and filtered row continuity
     clearState: true
     arguments:
       MM_FIXTURE_SCENARIO: category-shift
-- tapOn: Home
-- assertVisible:
-    id: home-primary-money
-- swipe:
-    start: 25%, 24%
-    end: 75%, 24%
-    duration: 600
-- assertVisible: 'Aug 2026'
-- swipe:
-    start: 75%, 24%
-    end: 25%, 24%
-    duration: 600
-- assertVisible: 'Sep 2026'
-- swipe:
-    start: 22%, 45%
-    end: 76%, 45%
-    duration: 4500
 - tapOn: 'Explore, tab, 3 of 4'
-- tapOn:
-    id: explore-card-monthly
-- tapOn: '1Y'
-- tapOn: '3M'
-- tapOn: '6M'
-- tapOn:
-    id: monthly-bar-2026-04
-- assertVisible: 'April 2026'
-- swipe:
-    start: 18%, 35%
-    end: 90%, 35%
-    duration: 4500
-- assertVisible: 'September 2026'
 - scrollUntilVisible:
     element:
-      text: 'Dining'
+      id: explore-card-monthly
     direction: DOWN
+    centerElement: true
 - tapOn:
-    text: 'Dining'
+    id: explore-card-monthly
+- tapOn:
+    id: monthly-range-12
+- tapOn:
+    id: monthly-range-3
+- tapOn:
+    id: monthly-range-6
+- tapOn:
+    id: monthly-bar-2026-04
+- assertVisible: 'Spent in April'
+- swipe:
+    start: 18%, 50%
+    end: 90%, 50%
+    duration: 4500
+- assertVisible: 'Spent in September'
+- assertVisible:
+    id: monthly-bar-2026-09
+    selected: true
+- scrollUntilVisible:
+    element:
+      id: monthly-category-Dining
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: monthly-category-Dining
 - assertVisible:
     id: category-detail
+# The hero above the chart turns the month.
 - swipe:
-    start: 25%, 20%
-    end: 75%, 20%
+    start: 25%, 30%
+    end: 75%, 30%
     duration: 600
-- assertVisible: 'Aug 2026'
+- assertVisible: 'August'
 - tapOn:
     point: 7%, 10%
 - assertVisible:
     id: monthly-comparison-screen
-- assertVisible: 'Dining'
+- assertVisible:
+    id: monthly-category-Dining
 - tapOn:
     point: 7%, 10%
 - scrollUntilVisible:

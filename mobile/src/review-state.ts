@@ -33,148 +33,135 @@ export function reviewConfirmation(
 }
 
 export type ReviewDraft = Partial<Pick<Transaction, 'category' | 'included' | 'owner'>>;
-type QueueState = { queue: Transaction[]; laterIds: string[]; reviewedIds: string[] };
-export type ReviewSession = QueueState &
-  (
-    | { phase: 'loading' | 'complete'; card: null; draft: ReviewDraft; error: null }
-    | {
-        phase: 'presenting' | 'recoverable-error';
-        card: Transaction;
-        draft: ReviewDraft;
-        error: string | null;
-      }
-    | { phase: 'saving'; card: Transaction; draft: ReviewDraft; error: null; actionId: number }
-    | {
-        phase: 'departing';
-        card: Transaction;
-        draft: ReviewDraft;
-        error: null;
-        actionId: number;
-        departure: 'accepted' | 'later';
-      }
-  );
+type SaveKind = 'confirm' | 'field';
+// Everything is per card, so a card can leave while its save is still on the way to the Mac.
+export type ReviewSession = {
+  synced: boolean;
+  rows: Transaction[];
+  cardId: string | null;
+  laterIds: string[];
+  reviewed: Transaction[];
+  saves: Record<string, { actionId: number; kind: SaveKind }>;
+  /** Cards held on to while saving or refused, even when a refresh no longer lists them. */
+  kept: Record<string, Transaction>;
+  drafts: Record<string, ReviewDraft>;
+  errors: Record<string, string>;
+};
 export function createReviewSession(): ReviewSession {
   return {
-    phase: 'loading',
-    card: null,
-    draft: {},
-    error: null,
-    queue: [],
+    synced: false,
+    rows: [],
+    cardId: null,
     laterIds: [],
-    reviewedIds: [],
+    reviewed: [],
+    saves: {},
+    kept: {},
+    drafts: {},
+    errors: {},
   };
 }
-export function reviewQueue(state: QueueState) {
-  const remaining = state.queue.filter((row) => !state.reviewedIds.includes(row.id));
+export function reviewQueue(state: ReviewSession) {
+  const rows = [
+    ...state.rows.map((row) => state.kept[row.id] ?? row),
+    ...Object.values(state.kept).filter((kept) => !state.rows.some((row) => row.id === kept.id)),
+  ].filter(
+    (row) =>
+      state.saves[row.id]?.kind !== 'confirm' && !state.reviewed.some((done) => done.id === row.id),
+  );
   return [
-    ...remaining.filter((row) => !state.laterIds.includes(row.id)),
-    ...state.laterIds.flatMap((id) => remaining.find((row) => row.id === id) ?? []),
+    ...rows.filter((row) => !state.laterIds.includes(row.id)),
+    ...state.laterIds.flatMap((id) => rows.find((row) => row.id === id) ?? []),
   ];
 }
-function nextCard(state: QueueState): ReviewSession {
-  const card = reviewQueue(state)[0];
-  return card
-    ? { ...state, phase: 'presenting', card, draft: {}, error: null }
-    : { ...state, phase: 'complete', card: null, draft: {}, error: null };
+/** Keeps the card on top while it is still in the queue, else moves to the first one. */
+function select(state: ReviewSession): ReviewSession {
+  const queue = reviewQueue(state);
+  const card = queue.find((row) => row.id === state.cardId) ?? queue[0];
+  return { ...state, cardId: card?.id ?? null };
+}
+function without<T extends object>(record: T, ...keys: string[]): T {
+  const next = { ...record };
+  for (const key of keys) delete next[key as keyof T];
+  return next;
 }
 type Event =
   | { type: 'sync'; transactions: Transaction[] }
   | { type: 'draft'; cardId: string; patch: ReviewDraft }
-  | { type: 'save'; cardId: string; actionId: number; patch?: ReviewDraft }
-  | { type: 'field-accepted'; actionId: number; transaction: Transaction; patch: ReviewDraft }
-  | { type: 'accepted'; actionId: number; transaction: Transaction }
+  | { type: 'save'; kind: SaveKind; cardId: string; actionId: number; patch?: ReviewDraft }
+  | {
+      type: 'accepted';
+      cardId: string;
+      actionId: number;
+      transaction: Transaction;
+      patch?: ReviewDraft;
+    }
   | {
       type: 'failed';
+      cardId: string;
       actionId: number;
       message: string;
       rejectedPatch?: ReviewDraft;
       current?: Transaction;
     }
-  | { type: 'later'; cardId: string; actionId: number }
-  | { type: 'motion-finished'; actionId: number };
+  | { type: 'later'; cardId: string };
 export function reviewSessionReducer(state: ReviewSession, event: Event): ReviewSession {
-  if (event.type === 'sync') {
-    const updated = { ...state, queue: event.transactions };
-    if (
-      state.phase === 'saving' ||
-      state.phase === 'departing' ||
-      state.phase === 'recoverable-error'
-    )
-      return updated;
-    const card = state.card && event.transactions.find((row) => row.id === state.card!.id);
-    return card
-      ? { ...updated, phase: 'presenting', card, draft: state.draft, error: null }
-      : nextCard(updated);
-  }
-  if (event.type === 'draft')
-    return state.card?.id === event.cardId &&
-      (state.phase === 'presenting' || state.phase === 'recoverable-error')
-      ? { ...state, draft: { ...state.draft, ...event.patch } }
-      : state;
-  if (event.type === 'save' || event.type === 'later') {
-    if (
-      !state.card ||
-      state.card.id !== event.cardId ||
-      !['presenting', 'recoverable-error'].includes(state.phase)
-    )
-      return state;
-    return event.type === 'later'
-      ? {
-          ...state,
-          phase: 'departing',
-          card: state.card,
-          actionId: event.actionId,
-          departure: 'later',
-          error: null,
-        }
-      : {
-          ...state,
-          phase: 'saving',
-          card: state.card,
-          actionId: event.actionId,
-          draft: { ...state.draft, ...event.patch },
-          error: null,
-        };
-  }
-  if (!('actionId' in state) || state.actionId !== event.actionId) return state;
-  if (event.type === 'failed' && state.phase === 'saving') {
-    const draft = { ...state.draft };
-    if (event.rejectedPatch)
-      for (const key of Object.keys(event.rejectedPatch) as Array<keyof ReviewDraft>)
-        delete draft[key];
-    return {
+  if (event.type === 'sync') return select({ ...state, synced: true, rows: event.transactions });
+  const id = event.cardId;
+  const card = state.kept[id] ?? state.rows.find((row) => row.id === id);
+  if (event.type === 'draft' || event.type === 'save' || event.type === 'later') {
+    if (!card || state.saves[id]) return state;
+    if (event.type === 'draft')
+      return {
+        ...state,
+        drafts: { ...state.drafts, [id]: { ...state.drafts[id], ...event.patch } },
+      };
+    if (event.type === 'later') {
+      const next = { ...state, laterIds: [...state.laterIds.filter((item) => item !== id), id] };
+      return { ...next, cardId: reviewQueue(next)[0]?.id ?? null };
+    }
+    return select({
       ...state,
-      phase: 'recoverable-error',
-      card: event.current ?? state.card,
-      draft,
-      error: event.message,
-    };
-  }
-  if (event.type === 'field-accepted' && state.phase === 'saving') {
-    const draft = { ...state.draft };
-    for (const key of Object.keys(event.patch) as Array<keyof ReviewDraft>) delete draft[key];
-    return { ...state, phase: 'presenting', card: event.transaction, draft, error: null };
-  }
-  if (event.type === 'accepted' && state.phase === 'saving')
-    return {
-      ...state,
-      phase: 'departing',
-      card: event.transaction,
-      draft: {},
-      departure: 'accepted',
-      error: null,
-    };
-  if (event.type === 'motion-finished' && state.phase === 'departing')
-    return nextCard({
-      ...state,
-      reviewedIds:
-        state.departure === 'accepted'
-          ? [...new Set([...state.reviewedIds, state.card.id])]
-          : state.reviewedIds,
-      laterIds:
-        state.departure === 'later'
-          ? [...state.laterIds.filter((id) => id !== state.card.id), state.card.id]
-          : state.laterIds,
+      saves: { ...state.saves, [id]: { actionId: event.actionId, kind: event.kind } },
+      kept: { ...state.kept, [id]: card },
+      drafts: { ...state.drafts, [id]: { ...state.drafts[id], ...event.patch } },
+      errors: without(state.errors, id),
     });
-  return state;
+  }
+  const save = state.saves[id];
+  if (!card || save?.actionId !== event.actionId) return state;
+  const saves = without(state.saves, id);
+  if (event.type === 'failed') {
+    const next = {
+      ...state,
+      saves,
+      kept: { ...state.kept, [id]: event.current ?? card },
+      drafts: {
+        ...state.drafts,
+        [id]: without(state.drafts[id] ?? {}, ...Object.keys(event.rejectedPatch ?? {})),
+      },
+      errors: { ...state.errors, [id]: event.message },
+    };
+    // A refused card comes back on top, unless the card there is in the middle of its own save.
+    const busy = state.cardId !== null && saves[state.cardId];
+    return select(save.kind === 'confirm' && !busy ? { ...next, cardId: id } : next);
+  }
+  const kept = without(state.kept, id);
+  if (save.kind === 'confirm')
+    return select({
+      ...state,
+      saves,
+      kept,
+      drafts: without(state.drafts, id),
+      reviewed: [...state.reviewed, event.transaction],
+    });
+  return select({
+    ...state,
+    saves,
+    kept,
+    rows: state.rows.map((row) => (row.id === id ? event.transaction : row)),
+    drafts: {
+      ...state.drafts,
+      [id]: without(state.drafts[id] ?? {}, ...Object.keys(event.patch ?? {})),
+    },
+  });
 }

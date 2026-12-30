@@ -1,7 +1,7 @@
 dist
 node_modules
-dashboard/dist
-dashboard/node_modules
+desktop-ui/dist
+desktop-ui/src/routeTree.gen.ts
 data
 backups
 *.db
@@ -14,3 +14,4 @@ electron/**/*.cjs
 electron/**/*.cjs.map
 mobile/ios
 mobile/android
+src/ai/categorization/merchants.json

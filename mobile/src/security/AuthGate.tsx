@@ -2,12 +2,77 @@ import { t } from '../localization';
 import { Text } from '../LocalizedText';
 import * as Device from 'expo-device';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { SplashScreen, useIsFocused } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { AppState, Image, Keyboard, Linking, StyleSheet, useColorScheme, View } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
+import { ScaleButton } from '@/design/GlassButton';
+import { PageLight } from '@/design/PageLight';
 import { useAppColors } from '@/theme';
+import {
+  initialAuthGateState,
+  nextLaunchCover,
+  shouldReleasePrivacyCover,
+  type AuthGateState,
+  type LaunchCover,
+} from './launch-cover';
+import {
+  attachPrivacyCoverGate,
+  hasNativePrivacyCover,
+  releasePrivacyCover,
+} from './privacy-cover';
 
-type GateState = 'checking' | 'authenticating' | 'locked' | 'setup-required' | 'unlocked';
+// Image assets have no module types here.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const ICON = require('../../assets/icon.png') as number;
+const DARK_ICON = require('../../assets/icon-dark.png') as number;
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+// Process-level flag so language remounts know the native launch splash is already gone.
+let nativeSplashVisible = true;
+function hideNativeSplash() {
+  if (!nativeSplashVisible) return;
+  nativeSplashVisible = false;
+  SplashScreen.hide();
+}
+
+const Unlocked = createContext(false);
+export function useAppUnlocked() {
+  return useContext(Unlocked);
+}
+
+const FirstScreenReady = createContext<() => void>(() => {});
+export function useMarkFirstScreenReady() {
+  return useContext(FirstScreenReady);
+}
+
+/** Returns an `onLayout` handler that releases the launch cover once this focused screen lays out. */
+export function useFirstScreenReadyLayout() {
+  const isFocused = useIsFocused();
+  const markReady = useMarkFirstScreenReady();
+  const laidOut = useRef(false);
+
+  useEffect(() => {
+    if (!isFocused || !laidOut.current) return;
+    const frame = requestAnimationFrame(markReady);
+    return () => cancelAnimationFrame(frame);
+  }, [isFocused, markReady]);
+
+  return useCallback(() => {
+    laidOut.current = true;
+    if (isFocused) markReady();
+  }, [isFocused, markReady]);
+}
 
 export function AuthGate({
   children,
@@ -17,21 +82,70 @@ export function AuthGate({
   previewLocked?: boolean;
 }) {
   const colors = useAppColors();
-  const [state, setState] = useState<GateState>(previewLocked ? 'locked' : 'checking');
-  const [hasUnlocked, setHasUnlocked] = useState(false);
+  const scheme = useColorScheme();
+  const [initialState] = useState<AuthGateState>(() =>
+    initialAuthGateState({
+      isDevice: Device.isDevice,
+      previewLocked,
+      inBackground: AppState.currentState === 'background',
+    }),
+  );
+  const [state, setState] = useState<AuthGateState>(initialState);
+  const [hasUnlocked, setHasUnlocked] = useState(initialState === 'unlocked');
+  const [firstScreenReady, setFirstScreenReady] = useState(false);
+  const [foregroundTick, setForegroundTick] = useState(0);
+  const [cover, setCover] = useState<LaunchCover>(() =>
+    nextLaunchCover({
+      current: nativeSplashVisible ? 'splash' : 'none',
+      state: initialState,
+      firstScreenReady: false,
+    }),
+  );
   const [message, setMessage] = useState(t('financialInformationStaysHiddenUntilYouUnlock'));
-  const needsAuthenticationAfterBackground = useRef(false);
+  const inBackground = useRef(AppState.currentState === 'background');
+  const needsAuthenticationAfterBackground = useRef(inBackground.current);
+  const handledBackgroundGen = useRef(0);
+  const handledReturnGen = useRef(0);
   const generation = useRef(0);
   const mounted = useRef(true);
   const activeAttempt = useRef<Promise<void> | null>(null);
 
+  const effectiveCover = nextLaunchCover({ current: cover, state, firstScreenReady });
+  const markFirstScreenReady = useCallback(() => setFirstScreenReady(true), []);
+
+  useLayoutEffect(() => {
+    if (effectiveCover !== cover) setCover(effectiveCover);
+  }, [cover, effectiveCover]);
+
+  useEffect(() => {
+    if (effectiveCover !== 'splash') hideNativeSplash();
+  }, [effectiveCover]);
+
+  useEffect(() => {
+    if (
+      !shouldReleasePrivacyCover({
+        effectiveCover,
+        needsAuthenticationAfterBackground: needsAuthenticationAfterBackground.current,
+      })
+    )
+      return;
+    const frame = requestAnimationFrame(releasePrivacyCover);
+    return () => cancelAnimationFrame(frame);
+  }, [effectiveCover, foregroundTick]);
+
   const authenticate = useCallback((): Promise<void> => {
     if (previewLocked || !mounted.current) return Promise.resolve();
     if (activeAttempt.current) return activeAttempt.current;
+    if (!Device.isDevice) {
+      if (!inBackground.current) {
+        setHasUnlocked(true);
+        setState('unlocked');
+      }
+      return Promise.resolve();
+    }
     const attempt = ++generation.current;
-    setState('authenticating');
     const current = () =>
-      mounted.current && generation.current === attempt && AppState.currentState !== 'background';
+      mounted.current && generation.current === attempt && !inBackground.current;
     const promise = (async () => {
       try {
         const [hardware, enrolled] = await Promise.all([
@@ -39,16 +153,13 @@ export function AuthGate({
           LocalAuthentication.isEnrolledAsync(),
         ]);
         if (!current()) return;
-        if (!Device.isDevice) {
-          setHasUnlocked(true);
-          setState('unlocked');
-          return;
-        }
         if (!hardware || !enrolled) {
           setState('setup-required');
           setMessage(t('setUpFaceIDOrDeviceAuthenticationInIPhoneSettingsToUnlockMoneyMonitor'));
           return;
         }
+        // Reveal the lock card behind the system prompt only once biometrics are actually requested.
+        setState('authenticating');
         const result = await LocalAuthentication.authenticateAsync({
           promptMessage: t('unlockMoneyMonitor'),
           cancelLabel: t('keepLocked'),
@@ -79,83 +190,127 @@ export function AuthGate({
 
   useEffect(() => {
     mounted.current = true;
-    void authenticate();
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'background') {
-        generation.current++;
-        needsAuthenticationAfterBackground.current = true;
-        setState('locked');
-      }
-      if (nextState === 'active' && needsAuthenticationAfterBackground.current) {
-        needsAuthenticationAfterBackground.current = false;
-        const pending = activeAttempt.current;
-        if (pending)
-          void pending.finally(() => {
-            if (mounted.current && AppState.currentState === 'active') void authenticate();
-          });
-        else void authenticate();
-      }
+    if (initialState !== 'unlocked') void authenticate();
+
+    const handleBackground = () => {
+      inBackground.current = true;
+      generation.current++;
+      needsAuthenticationAfterBackground.current = true;
+      setState('locked');
+      // The keyboard has its own window above the lock and would type into the hidden screen.
+      Keyboard.dismiss();
+    };
+
+    const handleForeground = () => {
+      inBackground.current = false;
+      if (!needsAuthenticationAfterBackground.current) return;
+      needsAuthenticationAfterBackground.current = false;
+      setForegroundTick((n) => n + 1);
+      const pending = activeAttempt.current;
+      if (pending)
+        void pending.finally(() => {
+          if (mounted.current && !inBackground.current) void authenticate();
+        });
+      else void authenticate();
+    };
+
+    // Prefer the native scene lifecycle events when PrivacyCover is linked so return-from-background
+    // handoffs never race AppState and Control Center / Face ID inactivity never re-triggers auth.
+    const detachPrivacyCover = attachPrivacyCoverGate({
+      onDidEnterBackground: (bgGen) => {
+        if (bgGen <= handledBackgroundGen.current) return;
+        handledBackgroundGen.current = bgGen;
+        handleBackground();
+      },
+      onReturnFromBackground: (bgGen) => {
+        if (bgGen <= handledReturnGen.current) return;
+        handledReturnGen.current = bgGen;
+        if (bgGen > handledBackgroundGen.current) {
+          handledBackgroundGen.current = bgGen;
+          handleBackground();
+        }
+        handleForeground();
+      },
     });
+
+    const subscription = hasNativePrivacyCover()
+      ? null
+      : AppState.addEventListener('change', (nextState) => {
+          if (nextState === 'background') handleBackground();
+          if (nextState === 'active') handleForeground();
+        });
+
     return () => {
       mounted.current = false;
       generation.current++;
-      subscription.remove();
+      detachPrivacyCover();
+      subscription?.remove();
     };
-  }, [authenticate]);
+  }, [authenticate, initialState]);
+
+  const locked = state !== 'unlocked';
+  const interactive = effectiveCover === 'none' && !locked;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {hasUnlocked ? (
         <View
-          accessibilityElementsHidden={state !== 'unlocked'}
-          importantForAccessibility={state === 'unlocked' ? 'auto' : 'no-hide-descendants'}
-          pointerEvents={state === 'unlocked' ? 'auto' : 'none'}
-          style={[styles.content, state !== 'unlocked' && styles.hiddenContent]}
+          accessibilityElementsHidden={!interactive}
+          importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+          pointerEvents={interactive ? 'auto' : 'none'}
+          style={[styles.content, locked && styles.hiddenContent]}
         >
-          {children}
+          <FirstScreenReady.Provider value={markFirstScreenReady}>
+            <Unlocked.Provider value={!locked}>{children}</Unlocked.Provider>
+          </FirstScreenReady.Provider>
         </View>
       ) : null}
-      {state !== 'unlocked' ? (
-        <View style={[styles.screen, { backgroundColor: colors.background }]} testID="auth-gate">
-          <View style={[styles.iconWell, { backgroundColor: colors.accentSoft }]}>
-            <SymbolView name="lock.shield.fill" size={34} tintColor={colors.accent} />
+      {/* Sheets and modals are presented above this React tree, so the lock is too. */}
+      {effectiveCover === 'lock' ? (
+        <FullWindowOverlay>
+          <View style={[styles.screen, { backgroundColor: colors.canvas }]} testID="auth-gate">
+            <PageLight first={colors.muted} />
+            <View
+              accessibilityElementsHidden
+              style={[styles.appMark, { backgroundColor: colors.raised }]}
+            >
+              <Image source={scheme === 'dark' ? DARK_ICON : ICON} style={styles.appIcon} />
+            </View>
+            <Text
+              accessibilityLabel={t('moneyMonitorIsLocked')}
+              style={[styles.title, { color: colors.ink }]}
+            >
+              {t('appName')}
+            </Text>
+            {/* The message speaks up only when there is something to do about it. */}
+            {state === 'setup-required' ||
+            message === t('moneyMonitorIsStillLockedTryAgainWhenYouAreReady') ? (
+              <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
+            ) : null}
+            {state === 'locked' && !previewLocked ? (
+              <ScaleButton
+                accessibilityLabel={t('unlockMoneyMonitor')}
+                onPress={() => void authenticate()}
+                style={[styles.unlockButton, { backgroundColor: colors.ink }]}
+              >
+                <SymbolView name="faceid" size={21} tintColor={colors.canvas} />
+                <Text style={[styles.unlockLabel, { color: colors.canvas }]}>{t('unlock')}</Text>
+              </ScaleButton>
+            ) : null}
+            {state === 'setup-required' ? (
+              <ScaleButton
+                accessibilityLabel={t('openIPhoneSettings')}
+                onPress={() => void Linking.openSettings()}
+                style={[styles.unlockButton, { backgroundColor: colors.ink }]}
+              >
+                <SymbolView name="gearshape.fill" size={19} tintColor={colors.canvas} />
+                <Text style={[styles.unlockLabel, { color: colors.canvas }]}>
+                  {t('openSettings')}
+                </Text>
+              </ScaleButton>
+            ) : null}
           </View>
-          <Text style={[styles.title, { color: colors.text }]}>{t('moneyMonitorIsLocked')}</Text>
-          <Text style={[styles.message, { color: colors.secondary }]}>{message}</Text>
-          {state === 'locked' && !previewLocked ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('unlockMoneyMonitor')}
-              onPress={() => void authenticate()}
-              style={({ pressed }) => [
-                styles.unlockButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <SymbolView name="faceid" size={20} tintColor={colors.onAccent} />
-              <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>{t('unlock')}</Text>
-            </Pressable>
-          ) : null}
-          {state === 'setup-required' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('openIPhoneSettings')}
-              onPress={() => void Linking.openSettings()}
-              style={({ pressed }) => [
-                styles.unlockButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <SymbolView name="gearshape.fill" size={19} tintColor={colors.onAccent} />
-              <Text style={[styles.unlockLabel, { color: colors.onAccent }]}>
-                {t('openSettings')}
-              </Text>
-            </Pressable>
-          ) : null}
-          <Text style={[styles.privacyNote, { color: colors.tertiary }]}>
-            {t('protectedOnThisIPhone')}
-          </Text>
-        </View>
+        </FullWindowOverlay>
       ) : null}
     </View>
   );
@@ -175,14 +330,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 36,
   },
-  iconWell: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 28,
+  appMark: {
+    padding: 3,
+    borderRadius: 32,
+    borderCurve: 'continuous',
+    marginBottom: 24,
+    transform: [{ rotate: '-4deg' }],
+    shadowColor: '#0e0f12',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 9,
   },
+  appIcon: { width: 84, height: 84, borderRadius: 29, borderCurve: 'continuous' },
   title: {
     fontSize: 28,
     lineHeight: 34,
@@ -192,16 +351,15 @@ const styles = StyleSheet.create({
   },
   message: { marginTop: 12, fontSize: 17, lineHeight: 24, textAlign: 'center' },
   unlockButton: {
-    minWidth: 164,
-    minHeight: 50,
+    minWidth: 200,
+    minHeight: 56,
     marginTop: 30,
-    borderRadius: 13,
-    paddingHorizontal: 22,
+    borderRadius: 28,
+    paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
   },
-  unlockLabel: { fontSize: 17, fontWeight: '600' },
-  privacyNote: { position: 'absolute', bottom: 44, fontSize: 13 },
+  unlockLabel: { fontSize: 18, fontWeight: '600' },
 });

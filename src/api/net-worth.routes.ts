@@ -1,18 +1,26 @@
 import type { FastifyInstance } from 'fastify';
 import { validateQuery } from './helpers.js';
-import { netWorthHistoryQuerySchema } from './validation.js';
-import { getNetWorth, getNetWorthHistory } from '../services/net-worth.js';
+import type { ErrorBody } from '../shared/api/common.js';
+import {
+  netWorthChangesQuerySchema,
+  netWorthHistoryQuerySchema,
+  type NetWorth,
+  type NetWorthChanges,
+  type NetWorthHistory,
+} from '../shared/api/net-worth.js';
+import { getNetWorth, getNetWorthChanges, getNetWorthHistory } from '../services/net-worth.js';
 
 export async function netWorthRoutes(app: FastifyInstance) {
-
   // GET /api/net-worth
-  app.get('/api/net-worth', async (_request, reply) => {
-    const result = await getNetWorth();
-    return reply.send(result);
+  app.get<{ Reply: NetWorth }>('/api/net-worth', async () => {
+    return getNetWorth();
   });
 
   // GET /api/net-worth/history
-  app.get<{ Querystring: Record<string, string> }>('/api/net-worth/history', async (request, reply) => {
+  app.get<{
+    Querystring: Record<string, string>;
+    Reply: { 200: NetWorthHistory; '4xx': ErrorBody };
+  }>('/api/net-worth/history', async (request, reply) => {
     const query = validateQuery(netWorthHistoryQuerySchema, request.query, reply);
     if (!query) return;
 
@@ -22,6 +30,22 @@ export async function netWorthRoutes(app: FastifyInstance) {
       granularity: query.granularity,
     });
     if ('error' in result) return reply.status(400).send({ error: result.error });
-    return reply.send(result);
+    return result;
+  });
+
+  // GET /api/net-worth/changes
+  app.get<{
+    Querystring: Record<string, string>;
+    Reply: { 200: NetWorthChanges; '4xx': ErrorBody };
+  }>('/api/net-worth/changes', async (request, reply) => {
+    const query = validateQuery(netWorthChangesQuerySchema, request.query, reply);
+    if (!query) return;
+
+    const result = await getNetWorthChanges({
+      from: query.from,
+      to: query.to,
+    });
+    if ('error' in result) return reply.status(400).send({ error: result.error });
+    return result;
   });
 }

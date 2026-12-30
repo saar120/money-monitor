@@ -1,8 +1,13 @@
-import { z } from 'zod';
 import { FinancialCommandError } from '../services/financial-command.js';
 import type { FastifyInstance } from 'fastify';
 import { commitOneZeroImport, createOneZeroImportPreview } from '../services/onezero-import.js';
 import { ONE_ZERO_IMPORT_MAX_BYTES } from '../services/onezero-parser.js';
+import type { ErrorBody } from '../shared/api/common.js';
+import {
+  oneZeroCommandIdSchema,
+  type OneZeroImportCommitResult,
+  type OneZeroImportPreview,
+} from '../shared/api/onezero-import.js';
 import { db } from '../db/connection.js';
 import { accounts } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
@@ -19,6 +24,10 @@ export async function oneZeroImportRoutes(app: FastifyInstance) {
     Params: { id: string };
     Querystring: { fileName?: string; commit?: string };
     Body: Buffer;
+    Reply: {
+      200: OneZeroImportPreview | OneZeroImportCommitResult;
+      '4xx': ErrorBody;
+    };
   }>('/api/accounts/:id/onezero/import', async (request, reply) => {
     const accountId = parseIntParam(request.params.id, 'account ID', reply);
     if (accountId === null) return;
@@ -44,16 +53,14 @@ export async function oneZeroImportRoutes(app: FastifyInstance) {
     }
 
     const commandId = request.headers['x-money-monitor-command-id'];
-    if (request.query.commit === 'true' && !z.string().uuid().safeParse(commandId).success)
+    if (request.query.commit === 'true' && !oneZeroCommandIdSchema.safeParse(commandId).success)
       return reply
         .status(426)
         .send({ code: 'update_required', error: 'Update Money Monitor to import statements.' });
     try {
-      return reply.send(
-        request.query.commit === 'true'
-          ? commitOneZeroImport(accountId, request.body, commandId as string)
-          : createOneZeroImportPreview(accountId, request.body),
-      );
+      return request.query.commit === 'true'
+        ? commitOneZeroImport(accountId, request.body, commandId as string)
+        : createOneZeroImportPreview(accountId, request.body);
     } catch (error) {
       if (error instanceof FinancialCommandError)
         return reply.status(error.status).send({ code: error.code, error: error.code });

@@ -78,8 +78,8 @@ test('monthly chart categories stay stable when a different month is selected', 
     },
   ];
 
-  assert.deepEqual(monthlyCategoryNames(months), ['Housing', 'Dining', 'Groceries']);
-  assert.deepEqual(monthlyCategoryNames([...months].reverse()), ['Housing', 'Dining', 'Groceries']);
+  assert.deepEqual(monthlyCategoryNames(months), ['Housing', 'Groceries', 'Dining']);
+  assert.deepEqual(monthlyCategoryNames([...months].reverse()), ['Housing', 'Groceries', 'Dining']);
 });
 
 test('monthly chart totals keep all spending categories and ignore net-received credits', () => {
@@ -104,9 +104,9 @@ test('monthly chart totals keep all spending categories and ignore net-received 
 test('Hebrew signed amounts keep their sign beside the number', () => {
   setActiveLanguage('he');
   try {
-    assert.match(formatMoney(3430), /\+3,430/);
-    assert.match(formatMoney(-310), /-310/);
-    assert.doesNotMatch(formatMoney(0), /[+-]\d/);
+    assert.match(formatMoney(3430), /\+₪3,430/);
+    assert.match(formatMoney(-310), /−₪310/);
+    assert.doesNotMatch(formatMoney(0), /[+−]/);
   } finally {
     setActiveLanguage('en');
   }

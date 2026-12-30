@@ -1,50 +1,11 @@
 import { and, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { db } from '../db/connection.js';
 import { categories, members, transactions } from '../db/schema.js';
 import { automaticOwnershipValues } from './ownership-resolution.js';
-import {
-  acceptFinancialCommand,
-  financialCommandIdentitySchema,
-  FinancialCommandError,
-} from './financial-command.js';
-export const transactionCommandSchema = financialCommandIdentitySchema
-  .extend({
-    patch: z
-      .object({
-        category: z.string().trim().min(1).max(80).nullable().optional(),
-        ignored: z.boolean().optional(),
-        effectiveDate: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .refine((v) => {
-            const date = new Date(v + 'T00:00:00.000Z');
-            return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === v;
-          })
-          .nullable()
-          .optional(),
-        reviewed: z.literal(true).optional(),
-        note: z
-          .string()
-          .trim()
-          .max(500)
-          .transform((v) => v || null)
-          .nullable()
-          .optional(),
-        confidence: z.number().min(0).max(1).optional(),
-        reviewReason: z.string().trim().min(1).max(500).optional(),
-        owner: z
-          .object({
-            type: z.enum(['member', 'shared', 'unassigned']),
-            memberId: z.number().int().positive().nullable().optional(),
-          })
-          .strict()
-          .optional(),
-      })
-      .strict()
-      .refine((v) => Object.keys(v).length > 0),
-  })
-  .strict();
+import { transactionCommandSchema } from '../shared/api/transactions.js';
+import { LOW_CONFIDENCE_REASON } from '../shared/transaction-review.js';
+import { acceptFinancialCommand, FinancialCommandError } from './financial-command.js';
 
 export function commandTransaction(
   id: number,
@@ -58,7 +19,13 @@ export function commandTransaction(
     clientId,
     command.commandId,
     { kind: 'transaction', id, ...command },
-    () => applyTransactionCommand(id, command, database),
+    () =>
+      applyTransactionCommand(
+        id,
+        command,
+        database,
+        clientId === 'financial-tools' ? 'provider' : 'manual',
+      ),
   );
 }
 
@@ -67,6 +34,7 @@ export function applyTransactionCommand(
   id: number,
   command: z.infer<typeof transactionCommandSchema>,
   database: typeof db,
+  source: 'manual' | 'provider' = 'manual',
 ) {
   const current = database.select().from(transactions).where(eq(transactions.id, id)).get();
   if (!current) throw new FinancialCommandError('not_found', 404);
@@ -74,6 +42,13 @@ export function applyTransactionCommand(
     throw new FinancialCommandError('mutation_conflict', 409, current);
   const patch = command.patch;
   const values: Partial<typeof transactions.$inferInsert> = {};
+  if (patch.category !== undefined || patch.reviewed) {
+    const category = patch.category === undefined ? current.category : patch.category;
+    if (patch.reviewed && category === null)
+      throw new FinancialCommandError('validation_error', 400);
+    values.categorySource = category === null ? 'legacy' : source;
+    if (source === 'provider') values.categorySuggestions = null;
+  }
   if (patch.category !== undefined) {
     const category =
       patch.category === null
@@ -83,9 +58,7 @@ export function applyTransactionCommand(
       throw new FinancialCommandError('validation_error', 400);
     values.category = patch.category;
     values.needsReview = patch.confidence !== undefined && patch.confidence < 0.8;
-    values.reviewReason = values.needsReview
-      ? (patch.reviewReason ?? 'Low confidence categorization')
-      : null;
+    values.reviewReason = values.needsReview ? (patch.reviewReason ?? LOW_CONFIDENCE_REASON) : null;
     values.confidence = patch.confidence ?? null;
     if (current.inclusionSource === 'category')
       values.ignored = category?.ignoredFromStats ?? false;
@@ -96,8 +69,13 @@ export function applyTransactionCommand(
   }
   if (patch.owner) {
     const { type, memberId } = patch.owner;
+    const keepingMember =
+      memberId != null &&
+      current.expenseOwnerType === 'member' &&
+      current.expenseOwnerMemberId === memberId;
     if (
       type === 'member' &&
+      !keepingMember &&
       (!memberId ||
         !database
           .select()

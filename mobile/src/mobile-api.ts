@@ -1,5 +1,7 @@
+import { homeFinanceSchema } from '../../src/shared/api/home.ts';
 import { throwIfAborted } from './abort.ts';
 import { createSseParser } from '../../src/shared/sse-parser.ts';
+import type { RecurringCharge } from '../../src/shared/subscription-calendar.ts';
 import {
   MobileRequestError,
   invalidateAuthentication,
@@ -56,6 +58,8 @@ export type RecurringPayment = {
   merchantKey: string;
   name: string;
   accountName: string;
+  /** Absent when the paired Mac is older. */
+  category?: string;
   currencyCode: string;
   usualAmount: number;
   monthlyCost: number;
@@ -67,6 +71,8 @@ export type RecurringPayment = {
   confidence: 'likely' | 'possible';
   kind: 'subscription' | 'serviceBill';
   source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
+  /** Empty when the paired Mac predates the subscription calendar. */
+  charges: RecurringCharge[];
 };
 export type RecurringPayments = {
   payments: RecurringPayment[];
@@ -597,6 +603,7 @@ export async function fetchHomeData(
       : undefined;
   return {
     snapshot,
+    homeFinance: homeFinanceSchema.safeParse(overview.homeFinance).data,
     currentDate: date(period.endDate, 'overview end date'),
     monthKey: text(period.month, 'overview month'),
     month: new Intl.DateTimeFormat(currentLocale(), { month: 'long', timeZone: 'UTC' }).format(
@@ -735,6 +742,7 @@ function parseRecurringPayment(raw: unknown): RecurringPayment {
     merchantKey: text(payment.merchantKey, 'merchant key'),
     name: text(payment.name, 'payment name'),
     accountName: text(payment.accountName, 'account name'),
+    category: typeof payment.category === 'string' ? payment.category : undefined,
     currencyCode: text(payment.currencyCode, 'currency'),
     usualAmount: nonnegativeNumber(payment.usualAmount, 'usual amount'),
     monthlyCost: nonnegativeNumber(payment.monthlyCost, 'monthly cost'),
@@ -746,6 +754,17 @@ function parseRecurringPayment(raw: unknown): RecurringPayment {
     confidence: confidence as RecurringPayment['confidence'],
     kind: kind as RecurringPayment['kind'],
     source: source as RecurringPayment['source'],
+    charges: (Array.isArray(payment.charges) ? payment.charges : []).map((raw) => {
+      const charge = object(raw, 'recurring charge');
+      const status = text(charge.status, 'charge status');
+      if (status !== 'charged' && status !== 'expected')
+        throw new Error('The Mac returned an invalid recurring charge.');
+      return {
+        date: date(charge.date, 'charge date'),
+        amount: nonnegativeNumber(charge.amount, 'charge amount'),
+        status,
+      };
+    }),
   };
 }
 
@@ -1007,6 +1026,13 @@ function mapTransaction(value: unknown): Transaction {
     accountId: text(account.id, 'transaction account ID'),
     account: `${text(account.displayName, 'account name')} · ${text(account.identifierMask, 'account mask').replace(/^(?:••••|\*{4})\s*/, '')}`,
     pending: status === 'pending',
+    ...(Array.isArray(item.categorySuggestions)
+      ? {
+          categorySuggestions: item.categorySuggestions
+            .slice(0, 3)
+            .map((value) => text(value, 'category suggestion')),
+        }
+      : {}),
     needsReview: boolean(item.needsReview, 'review state'),
     owner,
     included: !boolean(item.excludedFromReports, 'inclusion state'),

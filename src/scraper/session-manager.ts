@@ -5,20 +5,14 @@ import type { Account, ScrapeSession } from '../shared/types.js';
 import { scrapeAccount } from './scraper.service.js';
 import type { ScrapeResult } from './scraper.service.js';
 import { broadcastSseEvent, type ScrapeStage } from '../api/sse.js';
+import type { LiveAccountProgress } from '../shared/api/sync.js';
 import {
   enqueuePostImport,
   runPostImport,
   type PostImportResult,
 } from '../services/post-import.js';
 
-export interface LiveAccountProgress {
-  accountId: number;
-  status: 'queued' | 'scraping' | 'done' | 'error';
-  transactionsFound?: number;
-  transactionsNew?: number;
-  durationMs?: number;
-  error?: string;
-}
+export type { LiveAccountProgress };
 
 interface ActiveSession {
   session: ScrapeSession;

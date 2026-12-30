@@ -1,10 +1,17 @@
+import type { OwnerSource, OwnerType } from './types.js';
+
+/** Reasons the app itself writes. The interface translates them; an AI's own words stay as they are. */
+export const LOW_CONFIDENCE_REASON = 'Low confidence categorization';
+export const NO_CATEGORY_REASON = 'Choose a category';
+
 /** Fields owned by a review decision; bank data is never part of its Undo. */
 export interface TransactionReviewState {
   category: string | null;
+  categorySource?: 'legacy' | 'manual' | 'local' | 'provider';
   effectiveDate: string | null;
-  expenseOwnerType: string;
+  expenseOwnerType: OwnerType;
   expenseOwnerMemberId: number | null;
-  ownerSource: string;
+  ownerSource: OwnerSource;
   ownerConfidence: number | null;
   ownerReviewReason: string | null;
   ignored: boolean;
@@ -16,6 +23,7 @@ export interface TransactionReviewState {
 
 export const reviewFields = [
   'category',
+  'categorySource',
   'effectiveDate',
   'expenseOwnerType',
   'expenseOwnerMemberId',
@@ -37,7 +45,9 @@ export function reviewState(
   return Object.fromEntries(
     reviewFields.map((key) => [
       key,
-      key === 'inclusionSource' ? (transaction.inclusionSource ?? 'legacy') : transaction[key],
+      key === 'inclusionSource' || key === 'categorySource'
+        ? (transaction[key] ?? 'legacy')
+        : transaction[key],
     ]),
   ) as unknown as TransactionReviewState;
 }

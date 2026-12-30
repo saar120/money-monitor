@@ -1,0 +1,5 @@
+# Windows checkouts keep LF: Prettier, generated files and shell scripts depend on it.
+* text=auto eol=lf
+# cmd.exe can misread batch files that end lines with LF.
+*.cmd text eol=crlf
+src/ai/categorization/merchants.json linguist-generated=true

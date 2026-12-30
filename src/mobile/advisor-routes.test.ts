@@ -7,9 +7,12 @@ import { createMobileServer } from './mobile-server.js';
 import { appendMessage, createSession, getSession, listSessions } from '../ai/sessions.js';
 import type { ChatEvent } from '../ai/agent.js';
 
-const { dir } = vi.hoisted(() => ({
-  dir: `/tmp/mm-advisor-${Math.random().toString(36).slice(2)}`,
-}));
+const { dir } = await vi.hoisted(async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  return { dir: mkdtempSync(join(tmpdir(), 'mm-advisor-')) };
+});
 vi.mock('../paths.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../paths.js')>()),
   sessionsDir: dir,

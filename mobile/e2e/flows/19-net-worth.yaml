@@ -1,0 +1,49 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Net worth line, range and tiles
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn: 'Explore, tab, 3 of 4'
+- scrollUntilVisible:
+    element:
+      id: explore-card-net-worth
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-net-worth
+- assertVisible:
+    id: net-worth-detail
+- assertVisible:
+    text: 'Net worth'
+    id: net-worth-live-date
+- assertVisible:
+    text: '₪1,284,500'
+    id: net-worth-live-amount
+- assertVisible: '₪29,400 more this month'
+- assertVisible: 'Assets, ₪1,512,000'
+- assertVisible: 'Debts, ₪227,500'
+# The chart's press activates after a hold, so the drag has to be slow. The pick stays.
+- swipe:
+    start: 80%, 45%
+    end: 5%, 45%
+    duration: 4500
+- assertVisible:
+    text: 'April 2026'
+    id: net-worth-live-date
+- assertVisible:
+    text: '₪1,198,000'
+    id: net-worth-live-amount
+# Another range returns to today.
+- tapOn: '3M'
+- assertVisible:
+    text: 'Net worth'
+    id: net-worth-live-date
+- assertVisible:
+    text: '₪1,284,500'
+    id: net-worth-live-amount
+- tapOn:
+    id: page-back
+- assertVisible:
+    id: explore-screen

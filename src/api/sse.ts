@@ -1,37 +1,9 @@
 import type { ServerResponse } from 'node:http';
+import type { ScrapeEvent, ScrapeEventType, ScrapeStage } from '../shared/api/sync.js';
 
-export type SseEventType =
-  | 'connected'
-  | 'otp-required'
-  | 'manual-action-required'
-  | 'session-updated'
-  | 'session-started'
-  | 'session-completed'
-  | 'account-scrape-started'
-  | 'account-scrape-done'
-  | 'account-scrape-error';
-
-export type ScrapeStage = 'scraping' | 'categorizing' | 'alerts' | 'cancelling';
-
-export interface SseEvent {
-  type: SseEventType;
-  sessionId?: number;
-  challengeId?: string;
-  revision?: number;
-  accountId?: number;
-  accountIds?: number[];
-  trigger?: string;
-  stage?: ScrapeStage;
-  message?: string;
-  transactionsFound?: number;
-  transactionsNew?: number;
-  categorizedCount?: number;
-  categorizationError?: string;
-  durationMs?: number;
-  error?: string;
-  errorType?: string;
-  status?: string;
-}
+export type SseEventType = ScrapeEventType;
+export type SseEvent = ScrapeEvent;
+export type { ScrapeStage };
 
 const clients = new Set<ServerResponse>();
 

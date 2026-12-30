@@ -29,3 +29,12 @@ test('removing grouped filters clears both underlying fields and preserves other
     ['direction', 'inclusion'],
   );
 });
+
+test('monthly links preserve commas and allow category filters to be replaced or removed', () => {
+  const link = (raw: string) => monthlyActivity('2026-09-07', 'net', raw);
+  assert.equal(link('["Food, drinks"]').category, 'Food, drinks');
+  const group = link('["Housing","Bills"]');
+  const chip = activeFilters(group).find((filter) => filter.key === 'categories')!;
+  assert.equal({ ...group, ...chip.clear }.categories, undefined);
+  for (const invalid of ['food', '{}', '[1]', '[""]']) assert.deepEqual(link(invalid), link('[]'));
+});

@@ -1,960 +1,1388 @@
-import { MorphingArea, MorphingLine } from '@/MorphingChart';
-import { DetailLink } from '@/DetailLink';
-import { MonthSwipe, MotionRow, RollingAmount } from '@/Motion';
-import { BudgetBar, budgetStatusColor } from '@/BudgetBar';
-import { DirectionalChevron } from '@/DirectionalChevron';
-import { categoryLabel } from '@/translations';
-import { t } from '@/localization';
-import { Text } from '@/LocalizedText';
-import { Circle, DashPathEffect, Line as SkiaLine, vec } from '@shopify/react-native-skia';
-import { CartesianChart, useChartPressState } from 'victory-native';
-import { router, type Href } from 'expo-router';
-import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated';
+import { shiftMonth } from '../../../../src/shared/subscription-calendar.ts';
+import { GlassButton } from '@/design/GlassButton';
+import { useSavedViewRoom } from '@/SavedViewStrip';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActionSheetIOS,
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
+  Settings,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionState } from '@/ConnectionState';
-import { MonthPicker } from '@/MonthPicker';
-import { useMoneyData, useOverviewMonth } from '@/MoneyData';
+import { DetailLink } from '@/DetailLink';
+import { DirectionalChevron } from '@/DirectionalChevron';
+import { BottomFade } from '@/design/BottomFade';
+import { Figure } from '@/design/Figure';
 import {
-  formatMoney,
-  formatSpendingChange,
-  formatUnsignedMoney,
-  overviewCashFlow,
-  spendingTotal,
-} from '@/money';
+  buildPhoneDayFeed,
+  categoryColorFor,
+  budgetLabelKey,
+  computePhoneHomeModel,
+  daysInMonth,
+  type HomeAttentionEntry,
+  type HomeCategoryItem,
+} from '@/design/home-model';
+import { Mark, Sticker } from '@/design/Mark';
+import { fixtureRecurringPayments } from '@/subscriptions/fixtures.ts';
+import { PageLight } from '@/design/PageLight';
+import { RollingFigure } from '@/design/RollingFigure';
+import { formatFigureParts, NEUTRAL_MARK_BG } from '@/design/tokens';
+import { getFixtureScenario } from '@/fixture-selection';
+import { fixtureHomeMonthTransactions, type HomeData, type Transaction } from '@/fixtures';
+import { LARGE_TEXT, ListRow } from '@/ListRow';
+import { currentLocale, t } from '@/localization';
+import { Text } from '@/LocalizedText';
+import { fetchRecurringPayments, type RecurringPayment } from '@/mobile-api';
+import {
+  useActivityTransactions,
+  useMoneyData,
+  useOverviewMonth,
+  type ActivityCriteria,
+} from '@/MoneyData';
 import { useAppColors, type AppColors } from '@/theme';
+import { categoryLabel, fixtureCategoryName, ownerLabel } from '@/translations';
+import { MonthBoard, type BoardView } from '@/design/MonthBoard';
+import { useFirstScreenReadyLayout } from '@/security/AuthGate';
 
-const trendKeys: ('current' | 'previous')[] = ['current', 'previous'];
-const trendPadding = { top: 14, bottom: 8, left: 2, right: 2 };
-const trendPress = { pan: { activateAfterLongPress: 80 } };
+const MAX_DAY_ROWS = 4;
+const MAX_UPCOMING_ROWS = 3;
+
+function formatMonthWithYear(monthKey: string): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${monthKey}-01T12:00:00Z`));
+}
+
+function formatDayMonth(date: string): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function formatWeekdayDayMonth(date: string): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function formatDayHeading(date: string, today: string): string {
+  if (date === today) return t('today');
+  const todayMs = new Date(`${today}T12:00:00Z`).getTime();
+  const dateMs = new Date(`${date}T12:00:00Z`).getTime();
+  if (Math.round((todayMs - dateMs) / 86_400_000) === 1) return t('yesterday');
+  return formatWeekdayDayMonth(date);
+}
+
+/**
+ * Single seam resolving transactions for Home's calendar stickers and day lists.
+ * Uses the phone's transaction API when available; falls back to `fixtureHomeMonthTransactions`
+ * for historical fixture months because `/api/mobile/v1/overview` does not yet return per-day
+ * top merchants or historical month transactions directly.
+ */
+function resolveHomeMonthTransactions(
+  source: 'fixture' | 'live',
+  monthKey: string,
+  apiTransactions: readonly Transaction[],
+): readonly Transaction[] {
+  if (source === 'fixture') {
+    const scenario = getFixtureScenario();
+    if (monthKey === scenario.monthKey) return apiTransactions;
+    return fixtureHomeMonthTransactions(scenario, monthKey);
+  }
+  return apiTransactions;
+}
 
 export default function HomeScreen() {
   const colors = useAppColors();
+  const onFirstScreenLayout = useFirstScreenReadyLayout();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= LARGE_TEXT;
+  const insets = useSafeAreaInsets();
   const money = useMoneyData();
   const selected = useOverviewMonth();
-  const { error, status, reload } = money;
+  const { error, status, reload, source, credential } = money;
+  const savedViewRoom = useSavedViewRoom();
   const home = selected.overview;
-  const [refreshing, setRefreshing] = useState(false);
-  if (status !== 'ready') return <ConnectionState />;
-  const header = (
-    <View style={styles.topBar}>
-      <MonthPicker
-        month={selected.month}
-        months={selected.months}
-        onSelect={selected.selectMonth}
-        testID="home-month-picker"
-      />
-      <Pressable
-        accessibilityLabel={t('settings')}
-        accessibilityRole="button"
-        hitSlop={10}
-        onPress={() => router.push('/settings')}
-        style={({ pressed }) => [
-          styles.settingsButton,
-          { backgroundColor: colors.surface, opacity: pressed ? 0.6 : 1 },
-        ]}
-        testID="open-settings"
-      >
-        <SymbolView name="gearshape" size={20} tintColor={colors.secondary} />
-      </Pressable>
-    </View>
-  );
-  if (!home)
-    return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: colors.background }}
-        contentContainerStyle={styles.content}
-      >
-        {header}
-        {selected.error ? (
-          <Text style={[styles.heroComparison, { color: colors.warning }]}>{selected.error}</Text>
-        ) : (
-          <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
-        )}
-      </ScrollView>
-    );
 
-  const primaryBudget = home.budgets[0] ?? null;
-  const staleAccounts = home.freshness.filter((account) => account.state === 'stale');
-  const attentionBudgets = home.budgets.filter((budget) => budget.status !== 'on_track');
-  const topCategories = [...home.categories]
-    .filter((category) => category.spent > 0)
-    .sort((a, b) => b.spent - a.spent)
-    .slice(0, 4);
-  const cashFlow = overviewCashFlow(home.income, home.spent);
-  const activity = (flow: 'debit' | 'credit' | 'net') => ({
-    pathname: '/monthly-activity' as const,
-    params: { through: home.currentDate, flow },
-  });
-  const openBudgets = () => router.push({ pathname: '/budgets', params: { month: home.monthKey } });
-  const refresh = async () => {
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [boardView, setBoardView] = useState<BoardView>(() =>
+    Settings.get('homeBoardView') === 'calendar' ? 'calendar' : 'pace',
+  );
+  const [scope, setScope] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [scrubDay, setScrubDay] = useState<number | null>(null);
+  const [attentionOpen, setAttentionOpen] = useState(false);
+  const [liveRecurring, setLiveRecurring] = useState<RecurringPayment[]>([]);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const monthKey = home?.monthKey ?? selected.month;
+  const monthCriteria = useMemo<ActivityCriteria>(() => {
+    if (!monthKey) return {};
+    const endDay = String(daysInMonth(monthKey)).padStart(2, '0');
+    return {
+      startDate: `${monthKey}-01`,
+      endDate: `${monthKey}-${endDay}`,
+      inclusion: 'included',
+    };
+  }, [monthKey]);
+
+  const activity = useActivityTransactions('', 'all', monthCriteria, false);
+
+  useEffect(() => {
+    if (source !== 'live' || status !== 'ready' || !credential) return;
+    const controller = new AbortController();
+    void fetchRecurringPayments(credential, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setLiveRecurring(res.payments);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [credential, money.revision, source, status]);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  const recurring = useMemo(() => {
+    if (source === 'fixture') return fixtureRecurringPayments(getFixtureScenario()).payments;
+    return liveRecurring;
+  }, [liveRecurring, source]);
+
+  const today = money.home?.currentDate ?? home?.currentDate ?? '2026-09-07';
+
+  const transactions = useMemo(
+    () => (monthKey ? resolveHomeMonthTransactions(source, monthKey, activity.transactions) : []),
+    [activity.transactions, monthKey, source],
+  );
+
+  const model = useMemo(() => {
+    if (!home) return null;
+    return computePhoneHomeModel({
+      overview: home,
+      today,
+      scope,
+      transactions,
+      recurring,
+    });
+  }, [home, recurring, scope, today, transactions]);
+
+  // Reset selected day when switching months.
+  const prevMonthKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!model) return;
+    if (prevMonthKey.current !== model.monthKey) {
+      prevMonthKey.current = model.monthKey;
+      setSelectedDay(null);
+      setScrubDay(null);
+    }
+  }, [model]);
+
+  const pickedDay = model && selectedDay && selectedDay <= model.daysTotal ? selectedDay : null;
+
+  const dayFeed = useMemo(() => {
+    if (!model) return null;
+    return buildPhoneDayFeed(
+      model.monthKey,
+      transactions,
+      model.upcomingCharges,
+      pickedDay,
+      model.liveDay,
+      scope,
+    );
+  }, [pickedDay, model, scope, transactions]);
+  // The day the list below the calendar shows.
+  const activeDay = pickedDay ?? dayFeed?.day ?? model?.liveDay ?? 0;
+
+  const orderedMonths = useMemo(
+    () => [...new Set([...selected.months, selected.month].filter(Boolean))].sort(),
+    [selected.month, selected.months],
+  );
+
+  const handleSwipeMonth = useCallback(
+    (step: -1 | 1) => {
+      if (selected.loading || orderedMonths.length < 2) return;
+      const index = orderedMonths.indexOf(selected.month);
+      if (index < 0) return;
+      const next = orderedMonths[index + step];
+      if (next) selected.selectMonth(next);
+    },
+    [orderedMonths, selected],
+  );
+
+  const openMonthMenu = useCallback(() => {
+    if (orderedMonths.length === 0) return;
+    const descMonths = [...orderedMonths].reverse();
+    const options = [...descMonths.map((m) => formatMonthWithYear(m)), t('cancel')];
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: t('chooseMonth'),
+        options,
+        cancelButtonIndex: options.length - 1,
+      },
+      (buttonIndex) => {
+        if (buttonIndex >= 0 && buttonIndex < descMonths.length) {
+          const picked = descMonths[buttonIndex];
+          if (picked && picked !== selected.month) {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            selected.selectMonth(picked);
+          }
+        }
+      },
+    );
+  }, [orderedMonths, selected]);
+
+  const openScopeMenu = useCallback(() => {
+    const owners = model?.owners ?? [];
+    const options = [
+      `${scope === null ? '✓ ' : ''}${t('everyone')}`,
+      ...owners.map((owner) => `${scope === owner ? '✓ ' : ''}${ownerLabel(owner)}`),
+      t('settings'),
+      t('cancel'),
+    ];
+    const settingsIndex = options.length - 2;
+    const cancelIndex = options.length - 1;
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: t('householdScope'),
+        options,
+        cancelButtonIndex: cancelIndex,
+      },
+      (buttonIndex) => {
+        if (buttonIndex === 0) {
+          setScope(null);
+        } else if (buttonIndex > 0 && buttonIndex <= owners.length) {
+          setScope(owners[buttonIndex - 1] ?? null);
+        } else if (buttonIndex === settingsIndex) {
+          router.push('/settings');
+        }
+      },
+    );
+  }, [model?.owners, scope]);
+
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await reload();
+      const updated = money.home?.freshness[0]?.detail ?? t('updatedJustNow');
+      setRefreshNotice(updated);
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      noticeTimer.current = setTimeout(() => setRefreshNotice(null), 2000);
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [money.home?.freshness, reload]);
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
-      showsVerticalScrollIndicator={false}
-      testID="home-screen"
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void refresh()}
-          tintColor={colors.accent}
-        />
-      }
-    >
-      {header}
+  if (status !== 'ready') return <ConnectionState />;
 
-      <MonthSwipe
-        style={styles.hero}
-        testID="home-primary-money"
-        month={home.monthKey}
-        months={selected.months}
-        onSelect={(month) => {
-          if (!selected.loading) selected.selectMonth(month);
-        }}
-      >
-        <View style={styles.heroHeader}>
-          <Text maxFontSizeMultiplier={1.3} style={[styles.heroLabel, { color: colors.text }]}>
-            {t('totalSpending')}
-          </Text>
-          {error || !staleAccounts.length ? (
-            <Text
-              maxFontSizeMultiplier={1.25}
-              numberOfLines={1}
-              style={[styles.freshness, { color: error ? colors.danger : colors.secondary }]}
-            >
-              {error
-                ? t('couldnTRefreshPullToRetry')
-                : (home.freshness[0]?.detail ?? t('updatedOnYourMac'))}
-            </Text>
-          ) : null}
-        </View>
-        <DetailLink
-          href={activity('debit')}
-          testID="home-expenses"
-          accessibilityLabel={`${t('totalSpending')}, ${formatUnsignedMoney(home.spent, home.currencyCode)}`}
-          accessibilityHint={t('viewTransactions')}
-          style={({ pressed }) => [styles.amountLink, { opacity: pressed ? 0.65 : 1 }]}
-        >
-          <View style={{ flexShrink: 1 }}>
-            <RollingAmount
-              style={[styles.heroValue, { color: colors.text }]}
-              value={formatUnsignedMoney(home.spent, home.currencyCode)}
-            />
-          </View>
-          <DirectionalChevron direction="forward" size={14} tintColor={colors.tertiary} />
-        </DetailLink>
-        <Text style={[styles.heroComparison, { color: colors.secondary }]}>
-          {home.spent === home.previousSpent
-            ? t('inLineWithLastMonth')
-            : t(home.spent < home.previousSpent ? 'slowerPace' : 'higherPace', {
-                amount: formatUnsignedMoney(
-                  Math.abs(home.spent - home.previousSpent),
-                  home.currencyCode,
-                ),
-              })}
-        </Text>
-      </MonthSwipe>
-
-      {home.reviewCount ||
-      attentionBudgets.length ||
-      staleAccounts.length ||
-      home.sinceLastVisit?.transactions ? (
-        <View
-          style={[styles.attention, { backgroundColor: colors.surface }]}
-          testID="home-attention"
-        >
-          {home.reviewCount ? (
-            <AttentionRow
-              symbol="checkmark.circle"
-              title={t('transactionsToReview', { count: home.reviewCount })}
-              colors={colors}
-              onPress={() => router.push('/review')}
-              testID="start-review"
-            />
-          ) : null}
-          {attentionBudgets.length ? (
-            <AttentionRow
-              symbol="exclamationmark.triangle"
-              title={t('budgetsNeedAttention', { count: attentionBudgets.length })}
-              detail={attentionBudgets[0]!.name}
-              colors={colors}
-              tone="warning"
-              onPress={openBudgets}
-              testID="budget-attention"
-            />
-          ) : null}
-          {staleAccounts.length ? (
-            <AttentionRow
-              symbol="arrow.trianglehead.2.clockwise.rotate.90"
-              title={t('accountsNeedAttention', { count: staleAccounts.length })}
-              detail={
-                staleAccounts.length === 1
-                  ? staleAccounts[0]!.account
-                  : t('nameAndMore', {
-                      name: staleAccounts[0]!.account,
-                      count: staleAccounts.length - 1,
-                    })
-              }
-              colors={colors}
-              tone="danger"
-              href="/accounts-attention"
-              testID="account-attention"
-            />
-          ) : null}
-          {home.sinceLastVisit?.transactions ? (
-            <AttentionRow
-              symbol="clock.arrow.circlepath"
-              title={t('sinceYourLastVisit')}
-              detail={t('newSpent', {
-                count: home.sinceLastVisit.transactions,
-                amount: formatUnsignedMoney(home.sinceLastVisit.spent, home.currencyCode),
-              })}
-              colors={colors}
-              onPress={() => router.navigate('/(tabs)/activity')}
-              testID="since-last-visit"
-            />
-          ) : null}
-        </View>
-      ) : error ? null : (
-        <View style={styles.caughtUp} testID="home-calm-state">
-          <SymbolView name="checkmark.circle.fill" size={18} tintColor={colors.positive} />
-          <Text style={[styles.caughtUpText, { color: colors.secondary }]}>
-            {t('everythingLooksCurrent')}
-          </Text>
-        </View>
-      )}
-
-      <SpendingTrendCard
-        colors={colors}
-        currencyCode={home.currencyCode}
-        currentDate={home.currentDate}
-        isLatestMonth={home.monthKey === [...selected.months].sort().at(-1)}
-        spent={home.spent}
-        trend={home.trend}
-      />
-
-      <View style={[styles.cashflowRow, { borderBottomColor: colors.separator }]}>
-        <DetailLink
-          href={activity('credit')}
-          testID="home-credit"
-          accessibilityLabel={`${t('income')}, ${formatUnsignedMoney(home.income, home.currencyCode)}`}
-          accessibilityHint={t('viewTransactions')}
-          style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
-        >
-          <View style={styles.amountLink}>
-            <Text
-              maxFontSizeMultiplier={1.25}
-              style={[styles.supportLabel, { color: colors.secondary }]}
-            >
-              {t('income')}
-            </Text>
-            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
-          </View>
-          <Text
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={1.5}
-            numberOfLines={1}
-            style={[styles.supportValue, { color: colors.text }]}
-          >
-            {formatUnsignedMoney(home.income, home.currencyCode)}
-          </Text>
-        </DetailLink>
-        <DetailLink
-          href={activity('net')}
-          testID="home-net"
-          accessibilityLabel={`${t('netCashFlow')}, ${formatMoney(cashFlow, home.currencyCode)}`}
-          accessibilityHint={t('viewTransactions')}
-          style={({ pressed }) => [styles.cashflowItem, { opacity: pressed ? 0.65 : 1 }]}
-        >
-          <View style={styles.amountLink}>
-            <Text
-              maxFontSizeMultiplier={1.25}
-              numberOfLines={1}
-              style={[styles.supportLabel, { color: colors.secondary }]}
-            >
-              {t('netCashFlow')}
-            </Text>
-            <DirectionalChevron direction="forward" size={10} tintColor={colors.tertiary} />
-          </View>
-          <Text
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={1.5}
-            numberOfLines={1}
-            style={[
-              styles.supportValue,
-              { color: cashFlow >= 0 ? colors.positive : colors.danger },
-            ]}
-          >
-            {formatMoney(cashFlow, home.currencyCode)}
-          </Text>
-        </DetailLink>
-      </View>
-
-      {primaryBudget ? (
-        <BudgetPace
-          budget={primaryBudget}
-          colors={colors}
-          currencyCode={home.currencyCode}
-          onPress={openBudgets}
-        />
-      ) : (
-        <Pressable
-          accessibilityHint={t('opensSpendingInsights')}
-          accessibilityRole="button"
-          onPress={() => router.push('/(tabs)/explore')}
-          style={styles.noBudget}
-          testID="no-budget-state"
-        >
-          <Text style={[styles.noBudgetTitle, { color: colors.text }]}>{t('noMonthlyBudget')}</Text>
-        </Pressable>
-      )}
-
-      <View style={styles.categorySectionHeader}>
-        <Text
-          maxFontSizeMultiplier={1.4}
-          style={[styles.categorySectionTitle, { color: colors.text }]}
-        >
-          {t('whereItWent')}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/explore')}>
-          <Text
-            maxFontSizeMultiplier={1.4}
-            style={[styles.categorySectionAction, { color: colors.accent }]}
-          >
-            {t('explore')}
-          </Text>
-        </Pressable>
-      </View>
-      <View style={styles.categoryList} testID="category-spending">
-        {topCategories.length ? (
-          topCategories.map((category) => {
-            const delta = category.spent - category.previous;
-            const total = spendingTotal(category.spent, home.currencyCode);
-            return (
-              <MotionRow key={category.name}>
-                <DetailLink
-                  accessibilityLabel={`${categoryLabel(category.name)}, ${total.amount} ${total.label}, ${formatSpendingChange(delta, home.currencyCode)}`}
-                  accessibilityHint={t('opensSpendingDetails', {
-                    name: categoryLabel(category.name),
-                  })}
-                  accessibilityRole="button"
-                  href={{
-                    pathname: '/category/[name]',
-                    params: { name: category.name, month: home.monthKey },
-                  }}
-                  style={({ pressed }) => [styles.categoryRow, { opacity: pressed ? 0.62 : 1 }]}
-                  testID={`home-category-${category.name}`}
-                >
-                  <View style={styles.categoryTop}>
-                    <Text numberOfLines={1} style={[styles.categoryName, { color: colors.text }]}>
-                      {categoryLabel(category.name)}
-                    </Text>
-                    <Text
-                      maxFontSizeMultiplier={1.5}
-                      numberOfLines={1}
-                      style={[styles.categoryAmount, { color: colors.text }]}
-                    >
-                      {total.amount}
-                    </Text>
-                  </View>
-                  <View style={styles.categoryBottom}>
-                    <View style={[styles.categoryTrack, { backgroundColor: colors.separator }]}>
-                      <View
-                        style={[
-                          styles.categoryFill,
-                          {
-                            backgroundColor: category.color,
-                            width: `${Math.min(1, category.spent / Math.max(1, home.spent)) * 100}%`,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <Text
-                      maxFontSizeMultiplier={1.4}
-                      numberOfLines={1}
-                      style={[
-                        styles.categoryDelta,
-                        {
-                          color:
-                            delta > 0
-                              ? colors.warning
-                              : delta < 0
-                                ? colors.positive
-                                : colors.secondary,
-                        },
-                      ]}
-                    >
-                      {delta === 0 ? t('noChange') : formatMoney(delta, home.currencyCode)}
-                    </Text>
-                  </View>
-                </DetailLink>
-              </MotionRow>
-            );
-          })
-        ) : (
-          <Text style={[styles.emptyText, { color: colors.secondary }]}>
-            {t('noSpendingToShowYet')}
-          </Text>
-        )}
-      </View>
-
-      <Pressable
-        accessibilityHint={t('opensNetWorthDetails')}
-        accessibilityRole="button"
-        onPress={() => router.push('/net-worth')}
-        style={[styles.netWorthRow, { borderTopColor: colors.separator }]}
-        testID="net-worth-summary"
-      >
-        <View style={styles.netWorthCopy}>
-          <Text style={[styles.netWorthLabel, { color: colors.secondary }]}>{t('netWorth')}</Text>
-          <Text
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={1.4}
-            minimumFontScale={0.8}
-            numberOfLines={1}
-            style={[styles.netWorthValue, { color: colors.text }]}
-          >
-            {formatUnsignedMoney(home.netWorth, home.currencyCode)}
-          </Text>
-        </View>
-        <View style={styles.netWorthTrailing}>
-          {home.netWorthChange !== null ? (
-            <Text
-              maxFontSizeMultiplier={1.3}
-              style={[
-                styles.netWorthChange,
-                { color: home.netWorthChange >= 0 ? colors.positive : colors.danger },
-              ]}
-            >
-              {formatMoney(home.netWorthChange, home.currencyCode)} {t('thisMonth')}
-            </Text>
-          ) : null}
-          <DirectionalChevron direction="forward" size={13} tintColor={colors.tertiary} />
-        </View>
-      </Pressable>
-    </ScrollView>
-  );
-}
-
-function SpendingTrendCard({
-  colors,
-  currencyCode,
-  currentDate,
-  isLatestMonth,
-  spent,
-  trend,
-}: {
-  colors: AppColors;
-  currencyCode: string;
-  currentDate: string;
-  isLatestMonth: boolean;
-  spent: number;
-  trend: Array<{ day: number; current: number; previous: number }>;
-}) {
-  const day = Number(currentDate.slice(8, 10));
-  const max = Math.max(1, ...trend.flatMap((point) => [point.current, point.previous]));
-  const domain = useMemo(() => ({ y: [0, max * 1.08] as [number, number] }), [max]);
-  const { state, isActive } = useChartPressState({
-    x: trend.at(-1)?.day ?? day,
-    y: { current: trend.at(-1)?.current ?? spent, previous: trend.at(-1)?.previous ?? 0 },
-  });
-  const guideTop = useDerivedValue(() => vec(state.x.position.value, 10));
-  const guideBottom = useDerivedValue(() => vec(state.x.position.value, 142));
-  const [selection, setSelection] = useState<{ trend: typeof trend; index: number } | null>(null);
-  const selectedIndex =
-    selection?.trend === trend ? selection.index : Math.max(0, trend.length - 1);
-  const selectIndex = (index: number) => setSelection({ trend, index });
-  useAnimatedReaction(
-    () => (state.isActive.value ? state.matchedIndex.value : -1),
-    (index, previous) => {
-      if (index >= 0 && index !== previous) runOnJS(selectIndex)(index);
-    },
-  );
-
-  const selected = trend[selectedIndex] ?? { day, current: spent, previous: spent };
-  const delta = selected.current - selected.previous;
-  if (!trend.length) {
+  if (!home || !model) {
     return (
-      <View
-        style={[
-          styles.spendingHero,
-          styles.noChart,
-          { backgroundColor: colors.surface, borderColor: colors.separator },
-        ]}
-        testID="home-spending-chart"
+      <ScrollView
+        onLayout={onFirstScreenLayout}
+        style={{ backgroundColor: colors.canvas }}
+        contentContainerStyle={[styles.loadingWrap, { paddingTop: insets.top + 24 }]}
       >
-        <Text style={[styles.noChartText, { color: colors.secondary }]}>
-          {t('noPostedSpendingYet')}
-        </Text>
-      </View>
+        {selected.error ? (
+          <Text style={[styles.mutedCenter, { color: colors.warning }]}>{selected.error}</Text>
+        ) : (
+          <ActivityIndicator color={colors.ink} style={{ marginTop: 48 }} />
+        )}
+      </ScrollView>
     );
   }
+
+  const activityHref = (flow: 'debit' | 'credit' | 'net', throughDate = home.currentDate) => ({
+    pathname: '/monthly-activity' as const,
+    params: { through: throughDate, flow, owner: scope ?? undefined },
+  });
+
+  // Hero state (live vs scrubbed).
+  const isScrubbing = scrubDay !== null && boardView === 'pace';
+  const f = model.finance;
+  const heroAmount = isScrubbing ? model.paceSeries[scrubDay]?.value : f ? f.free : model.heroValue;
+  const heroLabel =
+    refreshNotice ??
+    (isScrubbing
+      ? formatWeekdayDayMonth(model.monthKey + '-' + String(scrubDay).padStart(2, '0'))
+      : f
+        ? t(f.upcoming.length ? 'estimatedCash' : 'freeCash')
+        : t(model.heroMode === 'left' ? budgetLabelKey(model.isOverBudget) : 'spent'));
+  const year = home.monthKey.slice(0, 4);
+  const savingsHref = (from: string, through = home.currentDate) => ({
+    pathname: '/monthly-activity' as const,
+    params: { from, through, categories: JSON.stringify(['savings']), title: t('savedMonth') },
+  });
+  const figures = [
+    { label: t('savedMonth'), value: f?.saved, href: savingsHref(home.monthKey + '-01') },
+    { label: t('savedYear', { year }), value: f?.yearSaved, href: savingsHref(year + '-01-01') },
+    {
+      label: t('canSave'),
+      value: f?.capacity,
+      href: {
+        pathname: '/monthly-activity' as const,
+        params: {
+          from: shiftMonth(home.monthKey, -3) + '-01',
+          through: new Date(Date.parse(home.monthKey + '-01') - 86400000)
+            .toISOString()
+            .slice(0, 10),
+        },
+      },
+    },
+  ];
+  const stack = fontScale >= 1.3 || figures.some((fig) => Math.abs(fig.value ?? 0) >= 100000);
+  const shortComparisonText = model.comparison
+    ? model.comparison.kind === 'same'
+      ? t('noChange')
+      : t(model.comparison.kind === 'less' ? 'amountLess' : 'amountMore', {
+          amount: formatFigureParts(model.comparison.delta, home.currencyCode, { decimals: 0 })
+            .text,
+        })
+    : null;
+
+  const stripItems: HomeCategoryItem[] = [
+    ...model.categories.map((cat) => ({
+      ...cat,
+      label: fixtureCategoryName(categoryLabel(cat.label)),
+    })),
+    ...(model.refunded > 0
+      ? [
+          {
+            id: 'refunded',
+            label: t('refunded'),
+            value: model.refunded,
+            color: NEUTRAL_MARK_BG,
+            categoryKey: 'transfer',
+          },
+        ]
+      : []),
+  ];
+
+  const categoryColorMap = new Map<string, string>(
+    home.categories.map((c) => [c.name.toLowerCase(), c.color]),
+  );
+
+  const primaryAttention = model.attention[0] ?? null;
+  const extraAttentionCount = Math.max(0, model.attention.length - 1);
+
+  const visibleDayTransactions = dayFeed ? dayFeed.transactions.slice(0, MAX_DAY_ROWS) : [];
+  const hiddenDayTransactions = dayFeed
+    ? Math.max(0, dayFeed.transactions.length - MAX_DAY_ROWS)
+    : 0;
+  const visibleUpcoming = model.upcomingCharges.slice(
+    0,
+    f?.expected ? undefined : MAX_UPCOMING_ROWS,
+  );
+  const hiddenUpcoming = Math.max(0, model.upcomingCharges.length - visibleUpcoming.length);
+
   return (
     <View
-      style={[
-        styles.spendingHero,
-        { backgroundColor: colors.surface, borderColor: colors.separator },
-      ]}
-      testID="home-spending-chart"
+      onLayout={onFirstScreenLayout}
+      style={[styles.screen, { backgroundColor: colors.canvas }]}
     >
-      <View style={styles.chartHeader}>
-        {isActive ? (
-          <>
-            <Text style={[styles.chartMetricStrong, { color: colors.text }]}>
-              {t('dayAmount', {
-                day: selected.day,
-                amount: formatUnsignedMoney(selected.current, currencyCode),
-              })}
-            </Text>
-            <Text style={[styles.chartMetric, { color: colors.secondary }]}>
-              {delta === 0
-                ? t('inLineWithLastMonth')
-                : t(delta < 0 ? 'slowerPace' : 'higherPace', {
-                    amount: formatUnsignedMoney(Math.abs(delta), currencyCode),
-                  })}
-            </Text>
-          </>
-        ) : (
-          <View style={styles.chartLegend}>
-            <View style={styles.chartLegendItem}>
-              <View style={[styles.legendLine, { backgroundColor: colors.chart }]} />
-              <Text style={[styles.chartSourceText, { color: colors.secondary }]}>
+      <PageLight first={model.pageLight?.first} second={model.pageLight?.second} height={420} />
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 36 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        testID="home-screen"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colors.ink}
+          />
+        }
+      >
+        {/* Transparent floating glass header over PageLight */}
+        <View style={styles.header}>
+          {primaryAttention ? (
+            <GlassButton
+              onPress={() => {
+                if (extraAttentionCount === 0 && primaryAttention.kind === 'review') {
+                  router.push('/review');
+                } else {
+                  setAttentionOpen(true);
+                }
+              }}
+
+              testID={
+                extraAttentionCount === 0 && primaryAttention.kind === 'review'
+                  ? 'start-review'
+                  : 'home-attention'
+              }
+            >
+              {primaryAttention.kind === 'review' ? (
+                <>
+                  {model.reviewMarks.length > 0 ? (
+                    <View style={styles.fan}>
+                      {model.reviewMarks.map((item, idx) => (
+                        <View
+                          key={`${item.name}-${idx}`}
+                          style={[
+                            idx > 0 && styles.fanOverlap,
+                            { transform: [{ rotate: idx === 1 ? '6deg' : '0deg' }] },
+                          ]}
+                        >
+                          <Sticker
+                            name={item.name}
+                            category={item.category}
+                            categoryColor={item.categoryColor}
+                            size={24}
+                            surface="raised"
+                            ringWidth={1.8}
+                            flat
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <SymbolView name="checkmark.circle" size={16} tintColor={colors.ink} />
+                  )}
+                  <Text
+                    maxFontSizeMultiplier={1.3}
+                    numberOfLines={1}
+                    style={[styles.pillText, { color: colors.ink }]}
+                  >
+                    {t('reviewCount', { count: primaryAttention.count ?? home.reviewCount })}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <SymbolView
+                    name="exclamationmark.triangle.fill"
+                    size={15}
+                    tintColor={
+                      primaryAttention.tone === 'critical' ? colors.critical : colors.warning
+                    }
+                  />
+                  <Text
+                    maxFontSizeMultiplier={1.3}
+                    numberOfLines={1}
+                    style={[styles.pillText, { color: colors.ink }]}
+                  >
+                    {primaryAttention.kind === 'savings'
+                      ? t('checkSavings')
+                      : primaryAttention.kind === 'stale-account'
+                        ? t('accountsNeedAttention', { count: primaryAttention.count ?? 1 })
+                        : (primaryAttention.name ?? t('attentionSheetTitle'))}
+                  </Text>
+                </>
+              )}
+              {extraAttentionCount > 0 ? (
+                <View style={[styles.plusBadge, { backgroundColor: colors.fill }]}>
+                  <Text
+                    allowFontScaling={false}
+                    style={[styles.plusBadgeText, { color: colors.muted }]}
+                  >
+                    {t('plusMoreCount', { count: extraAttentionCount })}
+                  </Text>
+                </View>
+              ) : null}
+            </GlassButton>
+          ) : (
+            <View testID="home-calm-state" />
+          )}
+
+          <GlassButton
+            accessibilityLabel={scope ? `${ownerLabel(scope)}, ${t('settings')}` : t('settings')}
+            hitSlop={8}
+            icon={scope ? 'person.fill' : 'person.2'}
+            onPress={openScopeMenu}
+            onLongPress={() => router.push('/settings')}
+
+            testID="open-settings"
+          ></GlassButton>
+        </View>
+
+        <View style={{ height: savedViewRoom }} />
+
+        {error ? (
+          <Text style={[styles.errorLine, { color: colors.critical }]}>
+            {t('couldnTRefreshPullToRetry')}
+          </Text>
+        ) : null}
+
+        <View style={styles.hero} testID="home-primary-money">
+          <Text style={[styles.heroLabel, { color: colors.muted }]}>{heroLabel}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              if (!f && model.heroMode === 'left') {
+                router.push({ pathname: '/budgets', params: { month: home.monthKey } });
+              } else router.push(activityHref(f ? 'net' : 'debit'));
+            }}
+            testID="home-hero-figure"
+          >
+            {heroAmount == null ? (
+              <Text style={{ fontSize: 52, color: colors.muted }}>—</Text>
+            ) : largeText || Math.abs(heroAmount) >= 100000 ? (
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={{
+                  fontSize: 56,
+                  fontWeight: '700',
+                  color: heroAmount < 0 ? colors.critical : colors.ink,
+                }}
+              >
+                {formatFigureParts(heroAmount, 'ILS').text}
+              </Text>
+            ) : (
+              <RollingFigure
+                value={heroAmount}
+                currencyCode="ILS"
+                size="hero"
+                tone={heroAmount < 0 ? 'critical' : 'default'}
+                decimals={2}
+                sign="auto"
+                align="center"
+                instant={isScrubbing}
+              />
+            )}
+          </Pressable>
+          {f && (
+            <View
+              style={{
+                width: '100%',
+                flexDirection: stack ? 'column' : 'row',
+                gap: 6,
+                marginTop: 10,
+              }}
+            >
+              {figures.map((fig) => (
+                <Pressable
+                  disabled={fig.value == null}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    fig.label +
+                    ', ' +
+                    (fig.value == null
+                      ? '—'
+                      : formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text)
+                  }
+                  key={fig.label}
+                  onPress={() => router.push(fig.href)}
+                  style={{
+                    flex: stack ? undefined : 1,
+                    flexDirection: stack ? 'row' : 'column',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 3,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 13,
+                      textAlign: 'center',
+                      flexShrink: 1,
+                    }}
+                  >
+                    {fig.label}
+                  </Text>
+                  <Text
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 19,
+                      fontWeight: '600',
+                      fontVariant: ['tabular-nums'],
+                      color: colors.ink,
+                      flexShrink: 1,
+                    }}
+                  >
+                    {fig.value == null
+                      ? '—'
+                      : '⁦' + formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text + '⁩'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+        {/* The Calendar / Pace Board */}
+        <View style={styles.boardWrap}>
+          <MonthBoard
+            model={model}
+            view={boardView}
+            onViewChange={(next) => {
+              setBoardView(next);
+              Settings.set({ homeBoardView: next });
+            }}
+            selectedDay={activeDay}
+            onSelectDay={setSelectedDay}
+            scrubDay={scrubDay}
+            onScrubDay={setScrubDay}
+            onPressMonth={openMonthMenu}
+            onSwipeMonth={handleSwipeMonth}
+          />
+        </View>
+
+        {stripItems.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.strip}
+            testID="category-spending"
+          >
+            {stripItems.map((item, index) => {
+              const amount = formatFigureParts(item.value, home.currencyCode, { decimals: 0 }).text;
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label + ', ' + amount}
+                  testID={'home-category-' + item.id}
+                  style={({ pressed }) => [
+                    styles.category,
+                    { backgroundColor: pressed ? colors.press : colors.raised },
+                  ]}
+                  onPress={() =>
+                    router.push(
+                      item.id === 'refunded'
+                        ? activityHref('credit')
+                        : {
+                            pathname: '/monthly-activity',
+                            params: {
+                              through: home.currentDate,
+                              categories: JSON.stringify([item.id]),
+                              owner: scope ?? undefined,
+                              title: item.label,
+                            },
+                          },
+                    )
+                  }
+                >
+                  <Mark
+                    name={item.label}
+                    category={item.categoryKey}
+                    categoryColor={item.color}
+                    size={34}
+                  />
+                  {index === 0 || stripItems.length <= 2 ? (
+                    <View style={{ maxWidth: 118 }}>
+                      <Text
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={1.4}
+                        style={{ fontSize: 12, color: colors.muted }}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text
+                        maxFontSizeMultiplier={1.4}
+                        style={{ fontSize: 15, fontWeight: '600', color: colors.ink }}
+                      >
+                        {amount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        <View style={styles.body}>
+          {/* Day Activity Section */}
+          {dayFeed ? (
+            <View style={styles.section} testID="home-day-feed">
+              <View style={styles.sectionHead}>
+                <Text
+                  maxFontSizeMultiplier={1.4}
+                  numberOfLines={1}
+                  style={[styles.sectionTitle, { color: colors.ink }]}
+                >
+                  {formatDayHeading(dayFeed.date, model.today)}
+                </Text>
+                {dayFeed.totalIls !== null ? (
+                  <Figure
+                    value={dayFeed.totalIls}
+                    currencyCode={home.currencyCode}
+                    size="row"
+                    tone="muted"
+                    sign={dayFeed.totalIls > 0 ? 'always' : 'auto'}
+                  />
+                ) : null}
+              </View>
+
+              {visibleDayTransactions.length > 0 ? (
+                <>
+                  {visibleDayTransactions.map((tx) => (
+                    <DetailLink
+                      key={tx.id}
+                      href={{ pathname: '/transaction/[id]', params: { id: tx.id } }}
+                      accessibilityLabel={`${tx.merchant}, ${formatFigureParts(tx.amount, tx.currencyCode ?? home.currencyCode).text}`}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.rowPress,
+                        { backgroundColor: pressed ? colors.press : 'transparent' },
+                      ]}
+                      testID={`home-tx-${tx.id}`}
+                    >
+                      <ListRow
+                        mark={
+                          <Mark
+                            name={tx.merchant}
+                            category={tx.category}
+                            categoryColor={categoryColorFor(tx.category, categoryColorMap)}
+                            size={42}
+                          />
+                        }
+                        title={tx.merchant}
+                        amount={
+                          <Figure
+                            value={tx.amount}
+                            currencyCode={tx.currencyCode ?? home.currencyCode}
+                            size="row"
+                            tone={tx.amount > 0 ? 'positive' : 'default'}
+                            sign={tx.amount > 0 ? 'always' : 'auto'}
+                          />
+                        }
+                      />
+                    </DetailLink>
+                  ))}
+                  {hiddenDayTransactions > 0 ? (
+                    <DetailLink
+                      href={activityHref('net', dayFeed.date)}
+                      accessibilityLabel={t('moreCount', { count: hiddenDayTransactions })}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.moreLink, { opacity: pressed ? 0.55 : 1 }]}
+                    >
+                      <Text
+                        maxFontSizeMultiplier={1.4}
+                        style={[styles.moreLinkText, { color: colors.muted }]}
+                      >
+                        {t('moreCount', { count: hiddenDayTransactions })}
+                      </Text>
+                      <DirectionalChevron direction="forward" size={12} tintColor={colors.faint} />
+                    </DetailLink>
+                  ) : null}
+                </>
+              ) : dayFeed.upcoming.length > 0 ? (
+                dayFeed.upcoming.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push('/(tabs)/explore/recurring-payments')}
+                    style={({ pressed }) => [
+                      styles.rowPress,
+                      { backgroundColor: pressed ? colors.press : 'transparent' },
+                    ]}
+                  >
+                    <ListRow
+                      mark={
+                        <Mark
+                          name={item.name}
+                          category={item.category}
+                          categoryColor={item.categoryColor}
+                          size={42}
+                        />
+                      }
+                      title={
+                        item.kind === 'salary'
+                          ? t('expectedSalary')
+                          : item.kind === 'pending'
+                            ? t('pending') + ' · ' + item.name
+                            : item.name
+                      }
+                      detail={formatDayMonth(item.date)}
+                      amount={
+                        <Figure value={-item.amount} currencyCode={item.currencyCode} size="row" />
+                      }
+                    />
+                  </Pressable>
+                ))
+              ) : (
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={[styles.emptyDay, { color: colors.muted }]}
+                >
+                  {t('noActivityOnDay')}
+                </Text>
+              )}
+            </View>
+          ) : null}
+
+          {/* Coming up (next 3 expected charges, late first) */}
+          {visibleUpcoming.length > 0 ? (
+            <View style={styles.section} testID="home-coming-up">
+              <View style={styles.sectionHead}>
+                <Text
+                  maxFontSizeMultiplier={1.4}
+                  style={[styles.sectionTitle, { color: colors.ink }]}
+                >
+                  {t('comingUp')}
+                </Text>
+                {model.stillComing > 0 ? (
+                  <Figure
+                    value={-model.stillComing}
+                    currencyCode={home.currencyCode}
+                    size="row"
+                    tone="muted"
+                    sign="auto"
+                  />
+                ) : null}
+              </View>
+
+              {visibleUpcoming.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  onPress={() => router.push('/(tabs)/explore/recurring-payments')}
+                  style={({ pressed }) => [
+                    styles.rowPress,
+                    {
+                      opacity: item.kind === 'salary' ? 0.65 : 1,
+                      backgroundColor: pressed ? colors.press : 'transparent',
+                    },
+                  ]}
+                  testID={`home-upcoming-${item.id}`}
+                >
+                  <ListRow
+                    mark={
+                      <Mark
+                        name={item.name}
+                        category={item.category}
+                        categoryColor={item.categoryColor}
+                        size={42}
+                      />
+                    }
+                    title={
+                      item.kind === 'salary'
+                        ? t('expectedSalary')
+                        : item.kind === 'pending'
+                          ? t('pending') + ' · ' + item.name
+                          : item.name
+                    }
+                    detail={
+                      item.late
+                        ? `${t('late')} · ${formatDayMonth(item.date)}`
+                        : formatDayMonth(item.date)
+                    }
+                    detailColor={item.late ? colors.warning : colors.muted}
+                    accessory={
+                      item.late ? (
+                        <SymbolView
+                          name="clock.fill"
+                          size={14}
+                          tintColor={colors.warning}
+                          accessibilityLabel={t('late')}
+                        />
+                      ) : undefined
+                    }
+                    amount={
+                      <Figure value={-item.amount} currencyCode={item.currencyCode} size="row" />
+                    }
+                  />
+                </Pressable>
+              ))}
+
+              {hiddenUpcoming > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/(tabs)/explore/recurring-payments')}
+                  style={({ pressed }) => [styles.moreLink, { opacity: pressed ? 0.55 : 1 }]}
+                >
+                  <Text
+                    maxFontSizeMultiplier={1.4}
+                    style={[styles.moreLinkText, { color: colors.muted }]}
+                  >
+                    {t('moreCount', { count: hiddenUpcoming })}
+                  </Text>
+                  <DirectionalChevron direction="forward" size={12} tintColor={colors.faint} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* This month: Income, Spent with comparison, Still coming (or Left over) */}
+          <View style={styles.section} testID="home-this-month">
+            <View style={styles.sectionHead}>
+              <Text
+                maxFontSizeMultiplier={1.4}
+                style={[styles.sectionTitle, { color: colors.ink }]}
+              >
                 {t('thisMonth2')}
               </Text>
             </View>
-            <View style={styles.chartLegendItem}>
-              <View
-                style={[
-                  styles.legendLine,
-                  { borderColor: colors.chartComparison, borderTopWidth: 2, borderStyle: 'dashed' },
+
+            <View style={styles.summaryRow}>
+              <DetailLink
+                href={activityHref('credit')}
+                testID="home-credit"
+                accessibilityRole="button"
+                accessibilityLabel={`${t('homeCredits')}, ${formatFigureParts(model.income, home.currencyCode, { decimals: 0 }).text}`}
+                style={({ pressed }) => [
+                  styles.summaryCell,
+                  largeText && styles.summaryCellWide,
+                  { opacity: pressed ? 0.6 : 1 },
                 ]}
-              />
-              <Text style={[styles.chartSourceText, { color: colors.secondary }]}>
-                {t('previousMonth')}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
-      <View
-        style={styles.chartBody}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={t('spendingThroughDayNumber', { count: day })}
-        accessibilityValue={{
-          min: 1,
-          max: trend.length,
-          now: selectedIndex + 1,
-          text: t('dayAmount', {
-            day: selected.day,
-            amount: formatUnsignedMoney(selected.current, currencyCode),
-          }),
-        }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) =>
-          selectIndex(
-            Math.max(
-              0,
-              Math.min(
-                trend.length - 1,
-                selectedIndex + (event.nativeEvent.actionName === 'increment' ? 1 : -1),
-              ),
-            ),
-          )
-        }
-      >
-        <CartesianChart
-          chartPressConfig={trendPress}
-          chartPressState={state}
-          data={trend}
-          domain={domain}
-          padding={trendPadding}
-          xKey="day"
-          yKeys={trendKeys}
-          yAxis={[
-            {
-              yKeys: trendKeys,
-              lineColor: colors.separator,
-              lineWidth: StyleSheet.hairlineWidth,
-              tickCount: 4,
-            },
-          ]}
-        >
-          {({ points, chartBounds }) => (
-            <>
-              <MorphingArea
-                color={colors.chart}
-                curveType="linear"
-                opacity={0.08}
-                points={points.current}
-                y0={chartBounds.bottom}
-              />
-              <MorphingLine
-                color={colors.chartComparison}
-                curveType="linear"
-                points={points.previous}
-                strokeWidth={2}
               >
-                <DashPathEffect intervals={[5, 5]} />
-              </MorphingLine>
-              <MorphingLine
-                color={colors.chart}
-                curveType="linear"
-                points={points.current}
-                strokeWidth={2.8}
-              />
-              {isActive ? (
-                <>
-                  <SkiaLine
-                    p1={guideTop}
-                    p2={guideBottom}
-                    color={colors.secondary}
-                    strokeWidth={1}
-                  />
-                  <Circle
-                    color={colors.accentSoft}
-                    cx={state.x.position}
-                    cy={state.y.current.position}
-                    r={12}
-                  />
-                  <Circle
-                    color={colors.chart}
-                    cx={state.x.position}
-                    cy={state.y.current.position}
-                    r={5}
-                  />
-                </>
-              ) : null}
-            </>
-          )}
-        </CartesianChart>
-      </View>
-      <View style={styles.chartAxis}>
-        <Text style={[styles.chartAxisText, { color: colors.secondary }]}>{t('day1')}</Text>
-        <Text style={[styles.chartAxisText, { color: colors.secondary }]}>
-          {isLatestMonth ? t('todayDay', { count: day }) : t('dayNumber', { count: day })}
-        </Text>
-      </View>
-    </View>
-  );
-}
+                <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
+                  style={[styles.summaryLabel, { color: colors.muted }]}
+                >
+                  {t('homeCredits')}
+                </Text>
+                <Figure
+                  value={model.income}
+                  currencyCode={home.currencyCode}
+                  size="sm"
+                  decimals={0}
+                  sign="never"
+                />
+              </DetailLink>
 
-function BudgetPace({
-  budget,
-  colors,
-  currencyCode,
-  onPress,
-}: {
-  budget: NonNullable<ReturnType<typeof useMoneyData>['home']>['budgets'][number];
-  colors: AppColors;
-  currencyCode: string;
-  onPress: () => void;
-}) {
-  const over = budget.status === 'over_budget';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('budgetAccessibility', {
-        elapsed: Math.round(budget.elapsedPercent),
-        used: Math.round(budget.usedPercent),
-        name: budget.name,
-      })}
-      onPress={onPress}
-      style={({ pressed }) => [styles.budgetPace, { opacity: pressed ? 0.62 : 1 }]}
-      testID="budget-status"
-    >
-      <View style={styles.budgetHeading}>
-        <Text
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-          style={[styles.budgetTitle, { color: colors.text }]}
-        >
-          {budget.name}
-        </Text>
-        <Text
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-          style={[styles.budgetRemaining, { color: over ? colors.danger : colors.secondary }]}
-        >
-          {over
-            ? t('amountOver', {
-                amount: formatUnsignedMoney(Math.abs(budget.remaining), currencyCode),
-              })
-            : t('amountLeft', { amount: formatUnsignedMoney(budget.remaining, currencyCode) })}
-        </Text>
-        <DirectionalChevron direction="forward" size={12} tintColor={colors.tertiary} />
-      </View>
-      <BudgetBar
-        color={budgetStatusColor(budget.status, colors)}
-        elapsedPercent={budget.elapsedPercent}
-        usedPercent={budget.usedPercent}
+              <DetailLink
+                href={activityHref('debit')}
+                testID="home-expenses"
+                accessibilityRole="button"
+                accessibilityLabel={`${t('homeDebits')}, ${formatFigureParts(model.spent, home.currencyCode, { decimals: 0 }).text}${shortComparisonText ? ', ' + shortComparisonText : ''}`}
+                style={({ pressed }) => [
+                  styles.summaryCell,
+                  largeText && styles.summaryCellWide,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
+                  style={[styles.summaryLabel, { color: colors.muted }]}
+                >
+                  {t('homeDebits')}
+                </Text>
+                <Figure
+                  value={model.spent}
+                  currencyCode={home.currencyCode}
+                  size="sm"
+                  decimals={0}
+                  sign="never"
+                />
+                {shortComparisonText ? (
+                  <Text
+                    maxFontSizeMultiplier={1.25}
+                    numberOfLines={1}
+                    style={[
+                      styles.summaryMeta,
+                      {
+                        color: model.comparison?.kind === 'less' ? colors.positive : colors.muted,
+                      },
+                    ]}
+                  >
+                    {shortComparisonText}
+                  </Text>
+                ) : null}
+              </DetailLink>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (model.monthKind === 'past') {
+                    router.push(activityHref('net'));
+                  } else {
+                    router.push('/(tabs)/explore/recurring-payments');
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.summaryCell,
+                  largeText && styles.summaryCellWide,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                testID="home-net"
+              >
+                <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
+                  style={[styles.summaryLabel, { color: colors.muted }]}
+                >
+                  {model.monthKind === 'past' ? t('leftOver') : t('stillComing')}
+                </Text>
+                <Figure
+                  value={model.monthKind === 'past' ? model.leftOver : model.stillComing}
+                  currencyCode={home.currencyCode}
+                  size="sm"
+                  decimals={0}
+                  tone={model.monthKind === 'past' && model.leftOver > 0 ? 'positive' : 'default'}
+                  sign={model.monthKind === 'past' ? 'auto' : 'never'}
+                />
+              </Pressable>
+            </View>
+
+            {/* All activity link */}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.navigate('/(tabs)/activity')}
+              style={({ pressed }) => [
+                styles.allActivityRow,
+                { backgroundColor: pressed ? colors.press : 'transparent' },
+              ]}
+              testID="home-all-activity"
+            >
+              <Text
+                maxFontSizeMultiplier={1.4}
+                style={[styles.allActivityText, { color: colors.ink }]}
+              >
+                {t('allActivity')}
+              </Text>
+              <DirectionalChevron direction="forward" size={13} tintColor={colors.faint} />
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+
+      <BottomFade />
+
+      {/* Attention Sheet when multiple items wait (review, over budget, stale accounts) */}
+      <AttentionSheet
+        visible={attentionOpen}
+        items={model.attention}
+        home={home}
+        colors={colors}
+        onClose={() => setAttentionOpen(false)}
       />
-      <View style={styles.budgetCaption}>
-        <Text
-          maxFontSizeMultiplier={1.3}
-          style={[styles.budgetCaptionText, { color: colors.secondary }]}
-        >
-          {t('percentUsed', { count: Math.round(budget.usedPercent) })}
-        </Text>
-        <Text
-          maxFontSizeMultiplier={1.3}
-          style={[styles.budgetCaptionText, { color: colors.secondary }]}
-        >
-          {t('monthElapsed', { count: Math.round(budget.elapsedPercent) })}
-        </Text>
-      </View>
-    </Pressable>
+    </View>
   );
 }
 
-function AttentionRow({
-  symbol,
-  title,
-  detail,
+function AttentionSheet({
+  visible,
+  items,
+  home,
   colors,
-  tone,
-  onPress,
-  href,
-  testID,
+  onClose,
 }: {
-  symbol: SFSymbol;
-  title: string;
-  detail?: string;
+  visible: boolean;
+  items: readonly HomeAttentionEntry[];
+  home: HomeData;
   colors: AppColors;
-  tone?: 'warning' | 'danger';
-  onPress?: () => void;
-  href?: Href;
-  testID?: string;
+  onClose: () => void;
 }) {
-  const tint =
-    tone === 'danger' ? colors.danger : tone === 'warning' ? colors.warning : colors.accent;
-  const content = (
-    <>
-      <SymbolView name={symbol} size={18} tintColor={tint} />
-      <View style={styles.attentionText}>
-        <Text maxFontSizeMultiplier={1.6} style={[styles.attentionTitle, { color: colors.text }]}>
-          {title}
-        </Text>
-        {detail ? (
-          <Text
-            maxFontSizeMultiplier={1.6}
-            style={[styles.attentionDetail, { color: colors.secondary }]}
-          >
-            {detail}
-          </Text>
-        ) : null}
-      </View>
-      {onPress || href ? (
-        <DirectionalChevron direction="forward" size={12} tintColor={colors.tertiary} />
-      ) : null}
-    </>
-  );
-  if (href)
-    return (
-      <DetailLink
-        accessibilityLabel={detail ? `${title}, ${detail}` : title}
-        href={href}
-        accessibilityRole="button"
-        testID={testID}
-        style={({ pressed }) => [styles.attentionRow, { opacity: pressed ? 0.62 : 1 }]}
-      >
-        {content}
-      </DetailLink>
-    );
-  return onPress ? (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      testID={testID}
-      style={({ pressed }) => [styles.attentionRow, { opacity: pressed ? 0.62 : 1 }]}
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
     >
-      {content}
-    </Pressable>
-  ) : (
-    <View style={styles.attentionRow} testID={testID}>
-      {content}
-    </View>
+      <View style={[styles.sheet, { backgroundColor: colors.raised }]}>
+        <View style={styles.sheetHeader}>
+          <Text style={[styles.sheetTitle, { color: colors.ink }]}>{t('attentionSheetTitle')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('done')}
+            onPress={onClose}
+            style={({ pressed }) => [
+              styles.sheetClose,
+              { backgroundColor: colors.fill, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <SymbolView name="xmark" size={14} tintColor={colors.ink} />
+          </Pressable>
+        </View>
+
+        <View style={styles.sheetList}>
+          {items.map((item) => {
+            const onPress = () => {
+              onClose();
+              if (item.kind === 'savings' && home.homeFinance?.pair)
+                router.push({
+                  pathname: '/monthly-activity',
+                  params: {
+                    categories: JSON.stringify(['savings']),
+                    from: home.homeFinance.pair.from,
+                    through: home.homeFinance.pair.to,
+                    title: t('checkSavings'),
+                  },
+                });
+              else if (item.kind === 'review') router.push('/review');
+              else if (item.kind === 'stale-account') router.push('/accounts-attention');
+              else router.push({ pathname: '/budgets', params: { month: home.monthKey } });
+            };
+            const title =
+              item.kind === 'savings'
+                ? t('checkSavings')
+                : item.kind === 'review'
+                  ? t('transactionsToReview', { count: item.count ?? home.reviewCount })
+                  : item.kind === 'stale-account'
+                    ? t('accountsNeedAttention', { count: item.count ?? 1 })
+                    : item.kind === 'budget-over' && item.amount !== undefined
+                      ? `${item.name} · ${t('amountOver', {
+                          amount: formatFigureParts(item.amount, home.currencyCode, { decimals: 0 })
+                            .text,
+                        })}`
+                      : (item.name ?? t('budgets'));
+            const iconName =
+              item.kind === 'review'
+                ? 'checkmark.circle.fill'
+                : item.kind === 'stale-account'
+                  ? 'arrow.trianglehead.2.clockwise.rotate.90'
+                  : 'exclamationmark.triangle.fill';
+            const tint =
+              item.tone === 'critical'
+                ? colors.critical
+                : item.tone === 'warning'
+                  ? colors.warning
+                  : colors.ink;
+            const testID =
+              item.kind === 'review'
+                ? 'start-review'
+                : item.kind === 'stale-account'
+                  ? 'account-attention'
+                  : 'budget-attention';
+
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={title}
+                onPress={onPress}
+                testID={testID}
+                style={({ pressed }) => [
+                  styles.sheetRow,
+                  { backgroundColor: pressed ? colors.press : colors.fill },
+                ]}
+              >
+                <SymbolView name={iconName} size={18} tintColor={tint} />
+                <Text style={[styles.sheetRowTitle, { color: colors.ink }]} numberOfLines={2}>
+                  {title}
+                </Text>
+                <DirectionalChevron direction="forward" size={12} tintColor={colors.faint} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingBottom: 36 },
-  topBar: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+  screen: {
+    flex: 1,
+    position: 'relative',
   },
-  settingsButton: {
-    width: 44,
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+  },
+  loadingWrap: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+  },
+  mutedCenter: {
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 24,
+  },
+  header: {
     height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  freshness: { flexShrink: 1, fontSize: 12.5 },
-  hero: { paddingTop: 20, paddingBottom: 20 },
-  heroComparison: { marginTop: 8, fontSize: 14, lineHeight: 20 },
-  heroHeader: {
-    marginBottom: 8,
+    paddingHorizontal: 16,
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    zIndex: 6,
   },
-  heroValue: {
-    fontSize: 52,
-    lineHeight: 60,
-    fontWeight: '600',
-    letterSpacing: -2,
-    fontVariant: ['tabular-nums'],
+  fan: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  heroLabel: {
-    fontSize: 17,
-    lineHeight: 22,
+  fanOverlap: {
+    marginStart: -9,
+  },
+  pillText: {
+    fontSize: 16,
+    lineHeight: 20,
     fontWeight: '600',
     letterSpacing: -0.2,
   },
-  spendingHero: {
-    marginTop: 20,
-    overflow: 'hidden',
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 14,
+  plusBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
   },
-  chartHeader: { minHeight: 38, justifyContent: 'center' },
-  chartSourceText: { fontSize: 12, lineHeight: 17 },
-  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
-  chartLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendLine: { width: 18, height: 2 },
-  chartBody: { height: 152, marginTop: 4, direction: 'ltr' },
-  noChart: { minHeight: 96, alignItems: 'center', justifyContent: 'center' },
-  noChartText: { fontSize: 13 },
-  chartAxis: {
-    direction: 'ltr',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 3,
-  },
-  chartAxisText: { fontSize: 11 },
-  chartMetric: { fontSize: 12, lineHeight: 17 },
-  chartMetricStrong: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  categorySectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 36,
-    marginBottom: 12,
-  },
-  categorySectionTitle: {
-    flexShrink: 1,
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: '700',
-    letterSpacing: -0.35,
-  },
-  categorySectionAction: { minHeight: 44, paddingTop: 12, fontSize: 14, fontWeight: '600' },
-  categoryList: { gap: 10 },
-  categoryRow: { minHeight: 64, paddingVertical: 6 },
-  categoryTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  categoryName: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '600' },
-  categoryAmount: { flexShrink: 0, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  categoryBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 7 },
-  categoryTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
-  categoryFill: { height: '100%', borderRadius: 2 },
-  categoryDelta: {
-    flexShrink: 0,
-    fontSize: 12.5,
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
-  },
-  cashflowRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 24,
-    marginTop: 4,
-    paddingVertical: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  amountLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cashflowItem: { flex: 1, minWidth: 0, minHeight: 44 },
-  supportLabel: { flexShrink: 1, fontSize: 13, fontWeight: '500' },
-  supportValue: {
-    marginTop: 3,
-    fontSize: 19,
-    lineHeight: 24,
+  plusBadgeText: {
+    fontSize: 12,
+    lineHeight: 15,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
-  budgetPace: { marginTop: 22 },
-  budgetHeading: {
+  errorLine: {
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 20,
+  },
+  hero: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginTop: 10,
+  },
+  heroLabel: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '500',
+    marginBottom: 2,
+    textAlign: 'center',
+  },
+  heroSub: {
+    fontSize: 16,
+    lineHeight: 21,
+    marginTop: 3,
+    textAlign: 'center',
+  },
+  heroSubSpacer: {
+    height: 24,
+  },
+  boardWrap: {
+    marginTop: 22,
+  },
+  body: {
+    paddingHorizontal: 20,
+  },
+  section: {
+    marginTop: 26,
+  },
+  sectionHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 10,
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 12,
   },
-  budgetTitle: { flex: 1, minWidth: 0, fontSize: 17, fontWeight: '600' },
-  budgetRemaining: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  budgetCaption: {
+  sectionTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    flexShrink: 1,
+  },
+  rowPress: {
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+  },
+  emptyDay: {
+    fontSize: 15,
+    lineHeight: 20,
+    paddingVertical: 14,
+  },
+  moreLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 10,
+    alignSelf: 'flex-start',
+  },
+  moreLinkText: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  summaryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: 12,
+    gap: 12,
     marginTop: 8,
   },
-  budgetCaptionText: { fontSize: 12.5, fontVariant: ['tabular-nums'] },
-  noBudget: { minHeight: 68, marginTop: 28, justifyContent: 'center' },
-  noBudgetTitle: { fontSize: 16, fontWeight: '600' },
-  attention: { borderRadius: 20, paddingHorizontal: 14 },
-  attentionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  attentionText: { flex: 1, minWidth: 0, paddingVertical: 10 },
-  attentionTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  attentionDetail: { marginTop: 2, fontSize: 13, lineHeight: 18 },
-  caughtUp: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44 },
-  caughtUpText: { fontSize: 14 },
-  emptyText: { fontSize: 14, lineHeight: 20 },
-  netWorthRow: {
-    minHeight: 82,
-    marginTop: 34,
-    paddingTop: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  summaryCell: {
+    flexGrow: 1,
+    flexBasis: 100,
+    gap: 3,
+    paddingVertical: 4,
+  },
+  summaryCellWide: {
+    flexBasis: '100%',
+  },
+  summaryLabel: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '500',
+  },
+  summaryMeta: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
+  },
+  strip: { paddingHorizontal: 20, paddingTop: 14, gap: 8 },
+  category: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 6, borderRadius: 16 },
+  allActivityRow: {
+    marginTop: 18,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  netWorthLabel: { fontSize: 13 },
-  netWorthValue: {
-    marginTop: 3,
-    fontSize: 24,
-    lineHeight: 29,
+  allActivityText: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600',
+  },
+  sheet: {
+    flex: 1,
+    padding: 20,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  sheetTitle: {
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: '700',
     letterSpacing: -0.4,
-    fontVariant: ['tabular-nums'],
   },
-  netWorthTrailing: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  netWorthCopy: { flex: 1, minWidth: 0, marginEnd: 12 },
-  netWorthChange: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetList: {
+    gap: 10,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+  },
+  sheetRowTitle: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600',
+  },
 });

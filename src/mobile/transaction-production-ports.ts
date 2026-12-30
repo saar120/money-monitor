@@ -1,10 +1,8 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../db/schema.js';
-import {
-  applyTransactionCommand,
-  transactionCommandSchema,
-} from '../services/transaction-command.js';
+import { applyTransactionCommand } from '../services/transaction-command.js';
+import { transactionCommandSchema } from '../shared/api/transactions.js';
 import { acceptFinancialCommand, FinancialCommandError } from '../services/financial-command.js';
 import { MobileBootstrapSectionReadError } from './bootstrap-adapter.js';
 import {
@@ -71,6 +69,7 @@ interface ProjectableTransactionRow {
   chargedAmount: number;
   chargedCurrency: string;
   transactionStatus: string;
+  categorySuggestions: string[] | null;
   categoryName: string | null;
   categoryId: number | null;
   categoryLabel: string | null;
@@ -114,7 +113,36 @@ export function createProductionMobileTransactionPorts(
   const transactionIdsByPublicId = new Map<string, number>();
   let highestMappedTransactionId = 0;
 
-  function projectRow(row: ProjectableTransactionRow): MobileTransactionItem {
+  function suggestionLabels() {
+    return new Map(
+      options.db
+        .select({ name: schema.categories.name, label: schema.categories.label })
+        .from(schema.categories)
+        .all()
+        .map((c) => [c.name, boundedMobileText(c.label, 'Category', 80)]),
+    );
+  }
+  // Resolve labels at most once per response, only if a row has suggestions.
+  function projector() {
+    let labels: ReturnType<typeof suggestionLabels> | undefined;
+    return (row: ProjectableTransactionRow) => {
+      const suggestions = new Set<string>();
+      if (row.needsReview && row.categorySuggestions?.length) {
+        labels ??= suggestionLabels();
+        for (const name of row.categorySuggestions) {
+          const label = labels.get(name);
+          if (label) suggestions.add(label);
+          if (suggestions.size === 3) break;
+        }
+      }
+      return projectRow(row, [...suggestions]);
+    };
+  }
+
+  function projectRow(
+    row: ProjectableTransactionRow,
+    suggestions: string[],
+  ): MobileTransactionItem {
     if (row.accountId === null || row.accountName === null) {
       throw new MobileBootstrapSectionReadError('source_unavailable', false);
     }
@@ -139,6 +167,7 @@ export function createProductionMobileTransactionPorts(
         displayName: boundedMobileText(row.accountName, 'Account', 80),
         identifierMask: maskAccountIdentifier(row.accountNumber),
       },
+      ...(suggestions.length ? { categorySuggestions: suggestions } : {}),
       needsReview: row.needsReview,
       excludedFromReports: row.ignored,
       effectiveOn: row.effectiveOn ? financialDate(row.effectiveOn) : null,
@@ -189,6 +218,7 @@ export function createProductionMobileTransactionPorts(
     chargedAmount: schema.transactions.chargedAmount,
     chargedCurrency: schema.transactions.chargedCurrency,
     transactionStatus: schema.transactions.status,
+    categorySuggestions: schema.transactions.categorySuggestions,
     categoryName: schema.transactions.category,
     categoryId: schema.categories.id,
     categoryLabel: schema.categories.label,
@@ -306,7 +336,7 @@ export function createProductionMobileTransactionPorts(
     const lastRow = pageRows.at(-1);
     return {
       financialDate: context.financialDate,
-      transactions: pageRows.map(projectRow),
+      transactions: pageRows.map(projector()),
       page: {
         hasMore,
         nextCursor:
@@ -350,7 +380,7 @@ export function createProductionMobileTransactionPorts(
       return null;
     }
 
-    const item = projectRow(row);
+    const item = projector()(row);
     return item as MobileTransactionDetail;
   }
 
@@ -386,9 +416,7 @@ export function createProductionMobileTransactionPorts(
       () => {
         const transactionId = localTransactionId(publicTransactionId);
         if (transactionId === null) throw new FinancialCommandError('not_found', 404);
-        const values: import('zod').z.infer<
-          typeof import('../services/transaction-command.js').transactionCommandSchema
-        >['patch'] = {};
+        const values: import('zod').z.infer<typeof transactionCommandSchema>['patch'] = {};
         if (patch.category !== undefined) {
           const matches = options.db
             .select({ name: schema.categories.name, ignored: schema.categories.ignoredFromStats })
@@ -461,13 +489,14 @@ export function createProductionMobileTransactionPorts(
               .where(eq(schema.members.id, row.expenseOwnerMemberId))
               .get()
           : null;
-        return projectRow({
+        return projector()({
           transactionId: row.id,
           resourceVersion: row.resourceVersion,
           occurredOn: row.date,
           reportingOn: row.reportingDate,
           description: row.description,
           note: row.note,
+          categorySuggestions: row.categorySuggestions,
           chargedAmount: row.chargedAmount,
           chargedCurrency: row.chargedCurrency,
           transactionStatus: row.status,
@@ -521,7 +550,7 @@ export function createProductionMobileTransactionPorts(
       .leftJoin(schema.members, eq(schema.transactions.expenseOwnerMemberId, schema.members.id))
       .where(inArray(schema.transactions.id, visibleIds))
       .all();
-    return { categorized, transactions: updatedRows.map(projectRow) };
+    return { categorized, transactions: updatedRows.map(projector()) };
   }
 
   return Object.freeze({ list, detail, update, categorize, reviewOptions });

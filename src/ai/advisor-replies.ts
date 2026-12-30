@@ -1,22 +1,10 @@
 import type { FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
-import { advisorChartSchema, type AdvisorChart } from './advisor-chart.js';
+import { advisorChartSchema, type AdvisorChart, type AdvisorReply } from '../shared/api/advisor.js';
 import type { ChatEvent, ChatMessage } from './agent.js';
 import { getSession, listSessions, updateSession, type Session } from './sessions.js';
 
-export interface ReplyOperation {
-  type: 'reply';
-  id: string;
-  sessionId: string;
-  clientId: string;
-  questionDigest: string;
-  state: 'generating' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
-  acceptedAt: string;
-  finishedAt?: string;
-  text?: string;
-  chart?: AdvisorChart;
-  error?: string;
-}
+export type ReplyOperation = AdvisorReply;
 export interface ReplyStore {
   get(id: string): Session | null;
   update(id: string, change: (session: Session) => Session): Session | null;
@@ -80,7 +68,8 @@ export function createAdvisorReplies(store: ReplyStore) {
         throw new ReplyAdmissionError('submission_id_reused');
       const running = active.get(sessionId);
       if (running?.operation.id === prior.id) return running;
-      const outcome = read(sessionId, prior.id)!;
+      const outcome = read(sessionId, prior.id);
+      if (!outcome) throw new ReplyAdmissionError('not_found');
       return {
         operation: outcome,
         completion: Promise.resolve(outcome),
@@ -100,8 +89,20 @@ export function createAdvisorReplies(store: ReplyStore) {
       state: 'generating',
       acceptedAt: now,
     };
+    const previous = session.replies?.at(-1);
+    const last = session.messages.at(-1);
+    const retry =
+      previous &&
+      previous.state !== 'completed' &&
+      previous.state !== 'generating' &&
+      last?.role === 'user' &&
+      last.id === `${previous.id}:user` &&
+      last.content === input.message;
     const history = [
-      ...session.messages.map(({ role, content }) => ({ role, content })),
+      ...(retry ? session.messages.slice(0, -1) : session.messages).map(({ role, content }) => ({
+        role,
+        content,
+      })),
       { role: 'user' as const, content: input.message },
     ];
     const accepted = store.update(sessionId, (value) => ({
@@ -109,10 +110,15 @@ export function createAdvisorReplies(store: ReplyStore) {
       meta: {
         ...value.meta,
         updatedAt: now,
-        title: value.meta.title === 'New chat' ? input.message.slice(0, 60) : value.meta.title,
+        title:
+          value.meta.title === 'New chat'
+            ? input.message.length > 60
+              ? `${input.message.slice(0, 57)}...`
+              : input.message
+            : value.meta.title,
       },
       messages: [
-        ...value.messages,
+        ...(retry ? value.messages.slice(0, -1) : value.messages),
         {
           type: 'message',
           id: `${input.id}:user`,
@@ -142,47 +148,65 @@ export function createAdvisorReplies(store: ReplyStore) {
         let state: ReplyOperation['state'] = 'failed';
         let error: string | undefined = 'generation_ended_without_result';
         try {
-          for await (const event of generate(history, {
+          const iterator = generate(history, {
             replyId: input.id,
             signal: controller.signal,
-          })) {
-            if (controller.signal.aborted) {
-              state = 'cancelled';
-              error = 'generation_cancelled';
-              break;
+          })[Symbol.asyncIterator]();
+          const cancelled = new Promise<null>((resolve) => {
+            controller.signal.addEventListener('abort', () => resolve(null), { once: true });
+          });
+          try {
+            while (true) {
+              const next = controller.signal.aborted
+                ? null
+                : await Promise.race([iterator.next(), cancelled]);
+              if (!next || controller.signal.aborted) {
+                state = 'cancelled';
+                error = 'generation_cancelled';
+                break;
+              }
+              if (next.done) break;
+              const event = next.value;
+              if (event.type === 'error') {
+                error = /authentication|api[ _-]?key|unauthorized|invalid credentials|401/i.test(
+                  event.text,
+                )
+                  ? 'authentication_failed'
+                  : 'generation_failed';
+                break;
+              }
+              if (event.type === 'result') {
+                text = event.text;
+                state = 'completed';
+                error = undefined;
+                break;
+              }
+              if (event.type === 'chart') {
+                const parsed = advisorChartSchema.safeParse(event.chart);
+                if (!parsed.success) continue;
+                chart = parsed.data;
+              }
+              emit(event);
             }
-            if (event.type === 'error') {
-              error = 'generation_failed';
-              break;
-            }
-            if (event.type === 'result') {
-              text = event.text;
-              state = 'completed';
-              error = undefined;
-              break;
-            }
-            if (event.type === 'chart') {
-              const parsed = advisorChartSchema.safeParse(event.chart);
-              if (!parsed.success) continue;
-              chart = parsed.data;
-            }
-            emit(event);
+          } finally {
+            void iterator.return?.().catch(() => {});
           }
         } catch {
           state = controller.signal.aborted ? 'cancelled' : 'failed';
           error = state === 'cancelled' ? 'generation_cancelled' : 'generation_failed';
         }
+        const finishedAt = new Date().toISOString();
         const outcome: ReplyOperation = {
           ...operation,
           state,
-          finishedAt: new Date().toISOString(),
+          finishedAt,
           ...(state === 'completed' ? { text, ...(chart ? { chart } : {}) } : {}),
           ...(error ? { error } : {}),
         };
         if (
           !store.update(sessionId, (value) => ({
             ...value,
-            meta: { ...value.meta, updatedAt: outcome.finishedAt! },
+            meta: { ...value.meta, updatedAt: finishedAt },
             messages:
               state === 'completed'
                 ? [
@@ -192,7 +216,7 @@ export function createAdvisorReplies(store: ReplyStore) {
                       id: `${input.id}:assistant`,
                       role: 'assistant',
                       content: text,
-                      timestamp: outcome.finishedAt!,
+                      timestamp: finishedAt,
                       ...(chart ? { chart } : {}),
                     },
                   ]
@@ -225,6 +249,12 @@ export function createAdvisorReplies(store: ReplyStore) {
   return {
     read,
     start,
+    async cancel(sessionId: string, replyId: string) {
+      const running = active.get(sessionId);
+      if (running?.operation.id !== replyId) return read(sessionId, replyId);
+      running.controller.abort();
+      return running.completion;
+    },
     busy: (id: string) => active.has(id),
     async whenIdle(id: string) {
       while (active.has(id)) await active.get(id)!.completion.catch(() => {});

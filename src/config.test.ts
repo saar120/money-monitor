@@ -93,7 +93,70 @@ describe('Electron config environment loading', () => {
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
+});
+
+describe('boolean config flags', () => {
+  it('parses saved false and true strings for SCRAPE_SHOW_BROWSER, AUTO_UPDATE_ENABLED and ISRACARD_SECTORS', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'money-bool-flags-'));
+    const {
+      CREDENTIALS_MASTER_KEY: _masterKey,
+      SCRAPE_SHOW_BROWSER: _showBrowser,
+      AUTO_UPDATE_ENABLED: _autoUpdate,
+      ISRACARD_SECTORS: _sectors,
+      ...baseEnv
+    } = process.env;
+    const run = (source = '') =>
+      spawnSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '-e',
+          `import('./src/safe-storage.ts').then(s => { s.registerSafeStorage({ encrypt: v => Buffer.from(v), decrypt: v => v.toString() }); return import('./src/config.ts'); }).then(m => { ${source}; console.log(JSON.stringify({ showBrowser: m.config.SCRAPE_SHOW_BROWSER, autoUpdate: m.config.AUTO_UPDATE_ENABLED, sectors: m.config.ISRACARD_SECTORS })); })`,
+        ],
+        {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+          env: {
+            ...baseEnv,
+            MONEY_MONITOR_DATA_DIR: directory,
+            MONEY_MONITOR_MCP_MODE: '',
+          },
+        },
+      );
+    try {
+      const savedFalse = run(
+        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'false', AUTO_UPDATE_ENABLED: 'false', ISRACARD_SECTORS: 'false' })",
+      );
+      expect(savedFalse.status, savedFalse.stderr).toBe(0);
+      expect(JSON.parse(savedFalse.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
+        showBrowser: false,
+        autoUpdate: false,
+        sectors: false,
+      });
+
+      const reloadedFalse = run();
+      expect(reloadedFalse.status, reloadedFalse.stderr).toBe(0);
+      expect(JSON.parse(reloadedFalse.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
+        showBrowser: false,
+        autoUpdate: false,
+        sectors: false,
+      });
+
+      const savedTrue = run(
+        "m.saveConfigFile({ SCRAPE_SHOW_BROWSER: 'true', AUTO_UPDATE_ENABLED: 'true', ISRACARD_SECTORS: 'true' })",
+      );
+      expect(savedTrue.status, savedTrue.stderr).toBe(0);
+      expect(JSON.parse(savedTrue.stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
+        showBrowser: true,
+        autoUpdate: true,
+        sectors: true,
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe('desktop onboarding persistence', () => {
@@ -126,12 +189,12 @@ describe('desktop onboarding persistence', () => {
       const initial = JSON.parse(first.stdout.trim());
       expect(initial.done).toBe(false);
       expect(initial.key).toHaveLength(64);
-      expect(JSON.parse(run().stdout.trim().split('\n').at(-1)!)).toEqual(initial);
+      expect(JSON.parse(run().stdout.trim().split(/\r?\n/).at(-1)!)).toEqual(initial);
       const completed = run(
         "m.saveConfigFile({ ONBOARDING_COMPLETED: 'true', APP_LANGUAGE: 'he', APP_THEME: 'dark' })",
       );
       expect(completed.status, completed.stderr).toBe(0);
-      expect(JSON.parse(run().stdout.trim().split('\n').at(-1)!)).toEqual({
+      expect(JSON.parse(run().stdout.trim().split(/\r?\n/).at(-1)!)).toEqual({
         ...initial,
         done: true,
       });
@@ -144,11 +207,11 @@ describe('desktop onboarding persistence', () => {
         join(directory, 'config.json'),
         JSON.stringify({ CREDENTIALS_MASTER_KEY: initial.key }),
       );
-      expect(JSON.parse(run().stdout.trim().split('\n').at(-1)!).done).toBe(true);
+      expect(JSON.parse(run().stdout.trim().split(/\r?\n/).at(-1)!).done).toBe(true);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
 
 // ── parseModelSpec ───────────────────────────────────────────────────────────

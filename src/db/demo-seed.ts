@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { Database as BetterSqlite3Database } from 'better-sqlite3';
+import { LOW_CONFIDENCE_REASON } from '../shared/transaction-review.js';
 import * as schema from './schema.js';
 
 /**
@@ -416,7 +417,7 @@ export function seedDemoData(
       { description: 'שכר דירה', category: 'rent', amount: -4500, accountIdx: 0 },
       { description: 'הלוואה - משכנתא', category: 'loans', amount: -3200, accountIdx: 0 },
       { description: 'קרן השתלמות', category: 'savings', amount: -1500, accountIdx: 0 },
-      { description: 'העברה לחסכון', category: 'transfer', amount: -2000, accountIdx: 0 },
+      { description: 'העברה לחסכון', category: 'savings', amount: -2000, accountIdx: 0 },
       { description: 'YouTube Premium', category: 'subscriptions', amount: -29.9, accountIdx: 2 },
     ];
 
@@ -436,7 +437,7 @@ export function seedDemoData(
           .values({
             accountId: accountIds[fixed.accountIdx],
             date: dateStr,
-            processedDate: dateStr,
+            processedDate: cardProcessedDate(txDate, fixed.accountIdx),
             originalAmount: fixed.amount,
             originalCurrency: 'ILS',
             chargedAmount: fixed.amount,
@@ -454,6 +455,20 @@ export function seedDemoData(
           .run();
       }
     }
+
+    const refundDate = formatDate(now);
+    db.insert(schema.transactions)
+      .values({
+        accountId: accountIds[2],
+        date: refundDate,
+        processedDate: refundDate,
+        originalAmount: 84.9,
+        chargedAmount: 84.9,
+        description: 'Market refund',
+        category: 'groceries',
+        hash: randomUUID(),
+      })
+      .run();
 
     // Generate variable transactions (~25-35 per month)
     for (let monthBack = 0; monthBack < 6; monthBack++) {
@@ -477,7 +492,7 @@ export function seedDemoData(
           .values({
             accountId: accountIds[template.accountIdx],
             date: dateStr,
-            processedDate: dateStr,
+            processedDate: cardProcessedDate(txDate, template.accountIdx),
             originalAmount: amount,
             originalCurrency: 'ILS',
             chargedAmount: amount,
@@ -496,12 +511,13 @@ export function seedDemoData(
       }
     }
 
-    const reviewDate = formatDate(daysAgo(2));
+    const reviewTxDate = daysAgo(2);
+    const reviewDate = formatDate(reviewTxDate);
     db.insert(schema.transactions)
       .values({
         accountId: accountIds[2],
         date: reviewDate,
-        processedDate: reviewDate,
+        processedDate: cardProcessedDate(reviewTxDate, 2),
         originalAmount: -219.9,
         originalCurrency: 'ILS',
         chargedAmount: -219.9,
@@ -513,7 +529,7 @@ export function seedDemoData(
         ownerSource: 'account',
         ownerConfidence: 1,
         needsReview: true,
-        reviewReason: 'Low confidence categorization',
+        reviewReason: LOW_CONFIDENCE_REASON,
         confidence: 0.55,
         hash: randomUUID(),
       })
@@ -571,8 +587,8 @@ export function seedDemoData(
       },
       {
         assetId: brokerage.id,
-        name: 'אג"ח ממשלתי 0526',
-        type: 'bond',
+        name: 'קרן סל אג"ח ממשלתי',
+        type: 'etf',
         currency: 'ILS',
         quantity: 50000,
         costBasis: 48500,
@@ -582,7 +598,7 @@ export function seedDemoData(
       {
         assetId: brokerage.id,
         name: 'קרן כספית',
-        type: 'fund',
+        type: 'fund_units',
         currency: 'ILS',
         quantity: 30000,
         costBasis: 30000,
@@ -622,14 +638,12 @@ export function seedDemoData(
     for (let monthBack = 0; monthBack < 6; monthBack++) {
       const snapDate = new Date(now.getFullYear(), now.getMonth() - monthBack, 1);
       const dateStr = formatDate(snapDate);
-      const brokerageGrowth = 1 + (5 - monthBack) * 0.015;
-      const realEstateGrowth = 1 + (5 - monthBack) * 0.005;
 
       db.insert(schema.assetSnapshots)
         .values({
           assetId: brokerage.id,
           date: dateStr,
-          totalValueIls: Math.round(140000 * brokerageGrowth),
+          totalValueIls: Math.round(308000 * (1 - monthBack * 0.015)),
         })
         .run();
 
@@ -637,7 +651,7 @@ export function seedDemoData(
         .values({
           assetId: realEstate.id,
           date: dateStr,
-          totalValueIls: Math.round(1100000 * realEstateGrowth),
+          totalValueIls: Math.round(1147000 * (1 - monthBack * 0.004)),
         })
         .run();
     }
@@ -658,12 +672,12 @@ export function seedDemoData(
 
     // ─── Account Balance History ───
 
-    for (let weekBack = 0; weekBack < 26; weekBack++) {
+    for (let weekBack = 1; weekBack < 26; weekBack++) {
       const date = daysAgo(weekBack * 7);
       const dateStr = formatDate(date);
 
-      const hapoalimBalance = 20000 + seededRandom(weekBack) * 10000;
-      const leumiBalance = 80000 + weekBack * 200;
+      const hapoalimBalance = 24350.8 - weekBack * 90 + (seededRandom(weekBack) - 0.5) * 3000;
+      const leumiBalance = 85200 - weekBack * 200;
 
       db.insert(schema.accountBalanceHistory)
         .values({
@@ -685,6 +699,16 @@ export function seedDemoData(
 }
 
 // ─── Helpers ───
+
+function cardProcessedDate(txDate: Date, accountIdx: number): string {
+  if (accountIdx === 2) {
+    return formatDate(new Date(txDate.getFullYear(), txDate.getMonth() + 1, 2));
+  }
+  if (accountIdx === 3) {
+    return formatDate(new Date(txDate.getFullYear(), txDate.getMonth() + 1, 10));
+  }
+  return formatDate(txDate);
+}
 
 function formatDate(d: Date): string {
   const year = d.getFullYear();

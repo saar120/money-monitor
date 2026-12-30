@@ -1,6 +1,5 @@
 export type AdvisorBlock =
-  | { kind: 'text'; text: string }
-  | { kind: 'table'; headers: string[]; rows: string[][] };
+  { kind: 'text'; text: string } | { kind: 'table'; headers: string[]; rows: string[][] };
 
 /** Use the first strong letter so an English sentence mentioning a Hebrew merchant stays LTR. */
 export function isHebrewText(text: string | null | undefined): boolean {
@@ -55,4 +54,41 @@ export function advisorBlocks(content: string): AdvisorBlock[] {
   }
   flush();
   return blocks;
+}
+
+export type InlinePart = { kind: 'plain' | 'bold' | 'code' | 'amount'; text: string };
+
+// A number with a currency sign on either side; Hebrew formatting puts direction marks between.
+const AMOUNT =
+  /[\u200e\u200f]?[+\-−]?(?:[₪$€£][\u200e\u200f]?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?[\u200e\u200f]?[₪$€£])/;
+const INLINE = new RegExp(`(\\*\\*[^*\\n]+\\*\\*|\`[^\`\\n]+\`|${AMOUNT.source})`, 'g');
+
+/** Splits a line of a reply into plain words, bold, code and amounts. */
+export function inlineParts(text: string): InlinePart[] {
+  return text
+    .split(INLINE)
+    .map((part, index): InlinePart => {
+      // `split` puts every match at an odd index.
+      if (!(index % 2)) return { kind: 'plain', text: part };
+      if (part.startsWith('**')) return { kind: 'bold', text: part.slice(2, -2) };
+      if (part.startsWith('`')) return { kind: 'code', text: part.slice(1, -1) };
+      return { kind: 'amount', text: part };
+    })
+    .filter((part) => part.text);
+}
+
+/** Past chats by the phone's calendar day, keeping their order. Empty groups are left out. */
+export function chatsByDay<T extends { updatedAt: string }>(chats: T[], now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+  const groups = [
+    { key: 'today' as const, chats: [] as T[] },
+    { key: 'yesterday' as const, chats: [] as T[] },
+    { key: 'advisorEarlier' as const, chats: [] as T[] },
+  ];
+  for (const chat of chats) {
+    const at = new Date(chat.updatedAt).getTime();
+    groups[at >= today ? 0 : at >= yesterday ? 1 : 2].chats.push(chat);
+  }
+  return groups.filter((group) => group.chats.length);
 }

@@ -1,4 +1,7 @@
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { readHomeFinance } from '../services/home-finance.js';
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
+import { completedAndIncluded } from '../services/transactions.js';
+import { and, inArray, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../db/schema.js';
 import {
@@ -9,6 +12,7 @@ import {
 import type { MobileOverviewData, MobileOverviewQuery } from './overview-contract.js';
 import type { MobileTransactionReadContext } from './transaction-routes.js';
 
+const inShekels = inArray(schema.transactions.chargedCurrency, [...SHEKEL_CURRENCIES]);
 type Database = BetterSQLite3Database<typeof schema>;
 type NetWorthDetails = {
   total: number;
@@ -22,7 +26,7 @@ export interface MobileOverviewPortsOptions {
   readNetWorthHistory: (
     startDate: string,
     endDate: string,
-  ) => Promise<Array<{ date: string; total: number }>>;
+  ) => Promise<Array<{ date: string; total: number; added: number }>>;
 }
 
 function monthRange(month: string, financialDate: string) {
@@ -83,7 +87,8 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         and(
           gte(schema.transactions.reportingDate, startDate),
           lte(schema.transactions.reportingDate, endDate),
-          eq(schema.transactions.ignored, false),
+          completedAndIncluded,
+          inShekels,
         ),
       )
       .all();
@@ -95,6 +100,9 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
   ): Promise<MobileOverviewData> {
     const requestedMonth = query.month ?? context.financialDate.slice(0, 7);
     if (requestedMonth > context.financialDate.slice(0, 7)) throw new Error('Future month');
+    const homeFinance = await readHomeFinance(options.db, requestedMonth, context.financialDate);
+    if (homeFinance.pair) homeFinance.pair.ids = [];
+    for (const item of homeFinance.upcoming) item.name = mobileTransactionDisplayName(item.name);
     const range = monthRange(requestedMonth, context.financialDate);
     const previous = monthRange(previousMonth(requestedMonth), context.financialDate);
     previous.endDate = `${previous.startDate.slice(0, 7)}-${String(Math.min(range.elapsedDays, previous.daysInMonth)).padStart(2, '0')}`;
@@ -124,7 +132,8 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
           and(
             gte(schema.transactions.reportingDate, range.startDate),
             lte(schema.transactions.reportingDate, range.endDate),
-            eq(schema.transactions.ignored, false),
+            completedAndIncluded,
+            inShekels,
             sql`${schema.transactions.chargedAmount} > 0`,
           ),
         )
@@ -144,6 +153,14 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         .map((category) => [category.name, category] as const),
     );
     const categoryLabel = (name: string) => categoryMeta.get(name)?.label ?? name;
+    // The phone opens categories by display label. Rewind breakdowns are desktop-only.
+    for (const entry of homeFinance.categories)
+      entry.category = boundedMobileText(
+        entry.category === 'uncategorized' ? 'Uncategorized' : categoryLabel(entry.category),
+        'Category',
+        80,
+      );
+    for (const point of homeFinance.daily) point.categories = [];
     const categoryTotals = (rows: typeof currentCategoryRows) => {
       const totals = new Map<string, number>();
       for (const row of rows) {
@@ -278,7 +295,7 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
       ? options.db
           .select({
             transactions: sql<number>`COUNT(*)`,
-            spent: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
+            spent: sql<number>`COALESCE(SUM(CASE WHEN ${completedAndIncluded} AND ${inShekels} AND ${schema.transactions.chargedAmount} < 0 THEN ABS(${schema.transactions.chargedAmount}) ELSE 0 END), 0)`,
           })
           .from(schema.transactions)
           .where(
@@ -293,9 +310,15 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
     const history = netWorthHistory
       .slice(-36)
       .map((point) => ({ date: point.date.slice(0, 10), total: money(point.total) }));
-    const prior = history.length > 1 ? Number(history.at(-2)?.total.value ?? netWorth.total) : null;
+    const past = requestedMonth < context.financialDate.slice(0, 7);
+    const last = netWorthHistory.at(-1);
+    const prior = past
+      ? netWorthHistory.find((point) => point.date === range.startDate)
+      : netWorthHistory.at(-2);
+    const end = past ? last?.total : netWorth.total;
     return {
       financialDate: context.financialDate,
+      homeFinance,
       currencyCode: 'ILS',
       availableMonths: options.db
         .select({ month: monthExpression })
@@ -337,7 +360,11 @@ export function createMobileOverviewProvider(options: MobileOverviewPortsOptions
         : null,
       netWorth: {
         total: money(netWorth.total),
-        change: prior === null ? null : money(netWorth.total - prior),
+        // A newly recorded account, asset or loan is no gain or loss.
+        change:
+          !prior || end === undefined || (past && last?.date !== range.endDate)
+            ? null
+            : money(end - prior.total - (last?.added ?? 0)),
         assets: money(netWorth.assetsTotal),
         liabilities: money(netWorth.liabilitiesTotal),
         history,

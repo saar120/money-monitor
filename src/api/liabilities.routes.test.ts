@@ -81,18 +81,20 @@ describe('liabilities routes', () => {
       expect(body[0].currentBalanceIls).toBe(3600);
     });
 
-    it('includes inactive when querystring set', async () => {
+    it.each([
+      ['true', 2],
+      ['false', 1],
+    ])('reads includeInactive=%s as written', async (includeInactive, count) => {
       insertLiability(testDb.db, { name: 'Active', isActive: true });
       insertLiability(testDb.db, { name: 'Inactive', isActive: false });
 
       const res = await server.inject({
         method: 'GET',
-        url: '/api/liabilities?includeInactive=true',
+        url: `/api/liabilities?includeInactive=${includeInactive}`,
         headers: authHeaders(),
       });
       expect(res.statusCode).toBe(200);
-      const body = JSON.parse(res.body);
-      expect(body).toHaveLength(2);
+      expect(JSON.parse(res.body)).toHaveLength(count);
     });
   });
 

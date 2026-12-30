@@ -1,3 +1,4 @@
+import { canonicalCurrency } from '../shared/currency.js';
 import { FinancialCommandError } from './financial-command.js';
 import { commandTransaction as applyTransactionCommand } from './transaction-command.js';
 import { and, count, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
@@ -7,6 +8,8 @@ import { accounts, transactions } from '../db/schema.js';
 import { searchTransactionIds } from '../db/queries.js';
 import { ownerFilterConditions } from './ownership.js';
 import type { OwnerType } from '../shared/types.js';
+
+export const completedAndIncluded = sql`${eq(transactions.ignored, false)} AND ${eq(transactions.status, 'completed')}`;
 
 // ── Filter builder (moved from helpers.ts) ──
 
@@ -148,18 +151,26 @@ export function listTransactions(
 
   // These are reporting totals over the entire filter, never just the loaded page.
   // Keep currencies separate and omit pending or excluded amounts.
-  const totals = db
+  const groupedTotals = db
     .select({
       currency: transactions.chargedCurrency,
       income: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.chargedAmount} > 0 THEN ${transactions.chargedAmount} ELSE 0 END), 0)`,
       expense: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.chargedAmount} < 0 THEN -${transactions.chargedAmount} ELSE 0 END), 0)`,
     })
     .from(transactions)
-    .where(
-      and(...conditions, eq(transactions.ignored, false), eq(transactions.status, 'completed')),
-    )
+    .where(and(...conditions, completedAndIncluded))
     .groupBy(transactions.chargedCurrency)
     .all();
+
+  const totalsByCurrency = new Map<string, (typeof groupedTotals)[number]>();
+  for (const row of groupedTotals) {
+    const currency = canonicalCurrency(row.currency);
+    const total = totalsByCurrency.get(currency) ?? { currency, income: 0, expense: 0 };
+    total.income += row.income;
+    total.expense += row.expense;
+    totalsByCurrency.set(currency, total);
+  }
+  const totals = [...totalsByCurrency.values()];
 
   const sortColumn =
     opts.sortBy === 'chargedAmount'
@@ -182,7 +193,10 @@ export function listTransactions(
     .all();
 
   return {
-    transactions: rows,
+    transactions: rows.map((row) => ({
+      ...row,
+      chargedCurrency: canonicalCurrency(row.chargedCurrency),
+    })),
     totals,
     pagination: { total, offset, limit, hasMore: offset + limit < total },
   };
@@ -238,7 +252,6 @@ export function categorizeTransaction(input: {
   }
 }
 
-export { transactionCommandSchema } from './transaction-command.js';
 export function commandTransaction(id: number, input: unknown, clientId: string) {
   return applyTransactionCommand(id, input, clientId, db);
 }

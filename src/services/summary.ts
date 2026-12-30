@@ -1,12 +1,21 @@
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { transactions, accounts, members } from '../db/schema.js';
-import { buildTransactionFilters, type TransactionFilterParams } from './transactions.js';
+import {
+  completedAndIncluded,
+  buildTransactionFilters,
+  type TransactionFilterParams,
+} from './transactions.js';
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { monthsAgoStart, toIsraelDateStr } from '../shared/dates.js';
+import type { SummaryGroupBy, SummaryResponse } from '../shared/api/summary.js';
 
 // ── Helpers ──
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Every total here is one shekel amount, so charges in other currencies stay out of it. */
+const inShekels = inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]);
 
 function normalizeDescription(desc: string): string {
   return desc
@@ -22,28 +31,25 @@ function normalizeDescription(desc: string): string {
 
 export function getSpendingSummary(
   filters: TransactionFilterParams,
-  groupBy:
-    | 'category'
-    | 'spending-category'
-    | 'spending-category-month'
-    | 'day'
-    | 'month'
-    | 'account'
-    | 'expense-owner'
-    | 'cashflow'
-    | 'cashflow-detail',
-) {
+  groupBy: SummaryGroupBy,
+): SummaryResponse {
   const { conditions, empty } = buildTransactionFilters(filters);
   if (empty) {
     if (groupBy === 'cashflow-detail') {
       return {
-        groupBy: 'cashflow-detail' as const,
+        groupBy: 'cashflow-detail',
         summary: { income: [], expenses: [], totalIncome: 0, totalExpenses: 0, surplus: 0 },
       };
     }
+    if (groupBy === 'cashflow') return { groupBy, summary: [] };
+    if (groupBy === 'day') return { groupBy, summary: [] };
+    if (groupBy === 'month' || groupBy === 'spending-category-month')
+      return { groupBy, summary: [] };
+    if (groupBy === 'account') return { groupBy, summary: [] };
+    if (groupBy === 'expense-owner') return { groupBy, summary: [] };
     return { groupBy, summary: [] };
   }
-  conditions.push(eq(transactions.ignored, false));
+  conditions.push(completedAndIncluded, inShekels);
   if (groupBy === 'spending-category' || groupBy === 'spending-category-month') {
     conditions.push(
       sql`(${transactions.category} IS NULL OR ${transactions.category} != 'income')`,
@@ -208,7 +214,8 @@ export function comparePeriods(input: {
     const conditions = [
       gte(transactions.reportingDate, start),
       lte(transactions.reportingDate, end),
-      eq(transactions.ignored, false),
+      completedAndIncluded,
+      inShekels,
     ];
     if (input.accountId != null) conditions.push(eq(transactions.accountId, input.accountId));
 
@@ -284,7 +291,7 @@ export function getSpendingTrends(input: {
   const months = Math.min(input.months ?? 6, 24);
   const startStr = monthsAgoStart(months);
 
-  const conditions = [gte(transactions.reportingDate, startStr), eq(transactions.ignored, false)];
+  const conditions = [gte(transactions.reportingDate, startStr), completedAndIncluded, inShekels];
   if (input.category) conditions.push(eq(transactions.category, input.category));
   if (input.accountId != null) conditions.push(eq(transactions.accountId, input.accountId));
 
@@ -362,13 +369,7 @@ export function detectRecurringTransactions(input: {
       date: transactions.date,
     })
     .from(transactions)
-    .where(
-      and(
-        gte(transactions.date, startStr),
-        eq(transactions.ignored, false),
-        eq(transactions.status, 'completed'),
-      ),
-    )
+    .where(and(gte(transactions.date, startStr), completedAndIncluded))
     .orderBy(transactions.description, transactions.date)
     .all();
 
@@ -458,7 +459,7 @@ export function getTopMerchants(input: {
   category?: string;
   accountId?: number;
 }) {
-  const conditions = [eq(transactions.ignored, false), eq(transactions.status, 'completed')];
+  const conditions = [completedAndIncluded, inShekels];
   if (input.startDate) conditions.push(gte(transactions.reportingDate, input.startDate));
   if (input.endDate) conditions.push(lte(transactions.reportingDate, input.endDate));
   if (input.category) conditions.push(eq(transactions.category, input.category));

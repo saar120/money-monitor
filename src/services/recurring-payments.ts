@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import { acceptFinancialCommand, FinancialCommandError } from './financial-command.js';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -6,37 +6,23 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { evaluateTypeSafe, type TypeSafeQuestion } from '../ai/typesafe/client.js';
 import { config } from '../config.js';
 import * as schema from '../db/schema.js';
+import { shiftMonth } from '../shared/subscription-calendar.js';
+import type { OwnerType } from '../shared/types.js';
+import {
+  recurringDecisionCommandSchema,
+  type RecurringFrequency,
+  type RecurringPayment,
+  type RecurringPaymentDetail,
+  type RecurringPaymentsResult,
+} from '../shared/api/recurring.js';
 
-export type RecurringFrequency = 'monthly' | 'everyTwoMonths';
-
-export interface RecurringPayment {
-  resourceVersion?: number;
-  accountId: number;
-  merchantKey: string;
-  name: string;
-  accountName: string;
-  currencyCode: string;
-  usualAmount: number;
-  monthlyCost: number;
-  annualCost: number;
-  frequency: RecurringFrequency;
-  occurrences: number;
-  lastChargeDate: string;
-  nextExpectedDate: string;
-  confidence: 'likely' | 'possible';
-  kind: 'subscription' | 'serviceBill';
-  source: 'automatic' | 'manual' | 'suggestion' | 'excluded';
-}
-
-export interface RecurringPaymentsResult {
-  payments: RecurringPayment[];
-  suggestions: RecurringPayment[];
-  excluded: RecurringPayment[];
-  totals: Array<{ currencyCode: string; monthlyCost: number; annualCost: number }>;
-  asOfDate: string;
-  classificationPending: boolean;
-  classificationStatus?: 'pending' | 'complete' | 'unavailable';
-}
+export { recurringDecisionCommandSchema };
+export type {
+  RecurringFrequency,
+  RecurringPayment,
+  RecurringPaymentDetail,
+  RecurringPaymentsResult,
+};
 
 export interface RecurringTransaction {
   id?: number;
@@ -47,25 +33,15 @@ export interface RecurringTransaction {
   amount: number;
   currencyCode: string;
   category?: string | null;
+  expenseOwnerType?: OwnerType;
+  expenseOwnerMemberId?: number | null;
   type?: string;
   installmentTotal: number | null;
 }
 
-export interface RecurringPaymentDetail {
-  payment: RecurringPayment;
-  previousAmount: number | null;
-  changedOnDate: string | null;
-  transactions: Array<{
-    id: number;
-    date: string;
-    description: string;
-    amount: number;
-    inPattern: boolean;
-  }>;
-}
-
 const DAY = 86_400_000;
 const round = (value: number) => Math.round(value * 100) / 100;
+const CALENDAR_MONTHS = 12;
 const CLASSIFICATION_BATCH = 10;
 const CLASSIFICATION_WAIT_MS = 4_000;
 const classificationCriteria = {
@@ -83,8 +59,8 @@ const classificationCache = new Map<string, Judgment>();
 const classificationInFlight = new Map<string, Promise<void>>();
 let classificationRetryAfter = 0;
 let failedApiKey = '';
-const daysBetween = (a: string, b: string) =>
-  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY);
+const daysBetween = (a: string, b: string) => dayNumber(b) - dayNumber(a);
 
 function addMonths(date: string, months: number): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -96,7 +72,7 @@ function addMonths(date: string, months: number): string {
   return first.toISOString().slice(0, 10);
 }
 
-function merchantName(description: string): string {
+export function merchantName(description: string): string {
   return description
     .normalize('NFKC')
     .trim()
@@ -123,16 +99,6 @@ function paymentId(payment: RecurringPayment): string {
   return `${payment.accountId}\0${payment.currencyCode}\0${payment.merchantKey}`;
 }
 
-export const recurringDecisionCommandSchema = z
-  .object({
-    commandId: z.string().uuid(),
-    expectedVersion: z.number().int().nonnegative(),
-    accountId: z.number().int().positive(),
-    currencyCode: z.string().min(1).max(10),
-    merchantKey: z.string().regex(/^[a-f0-9]{64}$/),
-    decision: z.enum(['include', 'exclude', 'auto']),
-  })
-  .strict();
 export function saveRecurringPaymentDecision(
   db: BetterSQLite3Database<typeof schema>,
   input: z.infer<typeof recurringDecisionCommandSchema>,
@@ -180,6 +146,7 @@ type PatternMatch = {
   entries: RecurringTransaction[];
   frequency: RecurringFrequency;
   next: string;
+  expected: string[];
   monthlyFactor: number;
 };
 
@@ -212,7 +179,22 @@ function amountProfile(entries: readonly RecurringTransaction[]) {
   return null;
 }
 
+/** `group` is sorted by date. A shop visited daily has hundreds of rows, each a possible start. */
 function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMatch | null {
+  const days = group.map((row) => dayNumber(row.date));
+  const amounts = group.map((row) => Math.abs(row.amount));
+  /** Positions of the rows at most `tolerance` days from `day`, as `[from, to)`. */
+  const near = (day: number, tolerance: number): [from: number, to: number] => {
+    let from = 0;
+    for (let high = days.length; from < high;) {
+      const middle = (from + high) >> 1;
+      if (days[middle] < day - tolerance) from = middle + 1;
+      else high = middle;
+    }
+    let to = from;
+    while (to < days.length && days[to] <= day + tolerance) to++;
+    return [from, to];
+  };
   const patterns: Array<{
     frequency: RecurringFrequency;
     monthlyFactor: number;
@@ -233,6 +215,18 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
   ];
   let best: PatternMatch | null = null;
   for (const pattern of patterns) {
+    // Many starts pass through the same dates.
+    const expectedDays = new Map<string, [expected: number, following: number]>();
+    const expectedAfter = (date: string, cycles: number) => {
+      const key = `${date}|${cycles}`;
+      let result = expectedDays.get(key);
+      if (!result) {
+        const expected = pattern.advance(date, cycles);
+        result = [dayNumber(expected), dayNumber(pattern.advance(expected, 1))];
+        expectedDays.set(key, result);
+      }
+      return result;
+    };
     for (let start = 0; start < group.length - 1; start++) {
       const entries = [group[start]];
       let scan = start + 1;
@@ -240,32 +234,24 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
       while (scan < group.length) {
         const last = entries.at(-1)!.date;
         const findMatch = (cycles: number) => {
-          const expected = pattern.advance(last, cycles);
-          const following = pattern.advance(expected, 1);
-          const followingCharges = group.filter(
-            (row) => Math.abs(daysBetween(following, row.date)) <= pattern.tolerance,
-          );
+          const [expected, following] = expectedAfter(last, cycles);
+          const [from, to] = near(expected, pattern.tolerance);
+          const followingAmounts = amounts.slice(...near(following, pattern.tolerance));
           const averageAmount =
             entries.reduce((sum, row) => sum + Math.abs(row.amount), 0) / entries.length;
           let match = -1;
           let bestScore = Infinity;
           let bestAmountDifference = Infinity;
-          for (let index = scan; index < group.length; index++) {
-            const dayDifference = Math.abs(daysBetween(expected, group[index].date));
-            if (dayDifference > pattern.tolerance) continue;
+          for (let index = Math.max(scan, from); index < to; index++) {
+            const dayDifference = Math.abs(days[index] - expected);
             // Prefer the regular charge when a merchant also makes an extra sale nearby.
-            const amountDifference =
-              Math.abs(Math.abs(group[index].amount) - averageAmount) / averageAmount;
-            const nextAmountDifference = followingCharges.length
+            const amountDifference = Math.abs(amounts[index] - averageAmount) / averageAmount;
+            const nextAmountDifference = followingAmounts.length
               ? Math.min(
-                  ...followingCharges.map(
-                    (row) =>
-                      Math.abs(Math.abs(group[index].amount) - Math.abs(row.amount)) /
-                      Math.abs(row.amount),
-                  ),
+                  ...followingAmounts.map((amount) => Math.abs(amounts[index] - amount) / amount),
                 )
               : 0;
-            const score = followingCharges.length
+            const score = followingAmounts.length
               ? dayDifference + Math.min(amountDifference, nextAmountDifference) * 10
               : dayDifference * 3 + amountDifference;
             if (
@@ -297,17 +283,24 @@ function bestPattern(group: RecurringTransaction[], asOfDate: string): PatternMa
       )
         continue;
       let cycles = 1;
-      const anchor = entries[0].date;
+      let anchor = entries[0].date;
       let next = pattern.advance(anchor, cycles);
       while (next <= last) next = pattern.advance(anchor, ++cycles);
       if (Math.abs(daysBetween(pattern.advance(anchor, cycles - 1), last)) > pattern.tolerance) {
-        next = pattern.advance(last, 1);
+        anchor = last;
+        cycles = 1;
+        next = pattern.advance(anchor, cycles);
       }
       if (daysBetween(next, asOfDate) > 7) continue;
+      const expected: string[] = [];
+      const lastMonth = shiftMonth(asOfDate.slice(0, 7), CALENDAR_MONTHS);
+      for (let date = next; date.slice(0, 7) <= lastMonth; date = pattern.advance(anchor, ++cycles))
+        expected.push(date);
       best = {
         entries,
         frequency: pattern.frequency,
         next,
+        expected,
         monthlyFactor: pattern.monthlyFactor,
       };
     }
@@ -343,6 +336,7 @@ export function discoverRecurringPayments(
   const payments: RecurringPayment[] = [];
   const suggestions: RecurringPayment[] = [];
   const excluded: RecurringPayment[] = [];
+  const firstMonth = shiftMonth(asOfDate.slice(0, 7), -CALENDAR_MONTHS);
   for (const [key, group] of groups) {
     if (group.length < 2) continue;
     group.sort((a, b) => a.date.localeCompare(b.date));
@@ -373,6 +367,9 @@ export function discoverRecurringPayments(
       merchantKey: key.split('\0')[2],
       name: merchantName(entries.at(-1)!.description),
       accountName: entries.at(-1)!.accountName,
+      category: entries.at(-1)!.category || null,
+      expenseOwnerType: entries.at(-1)!.expenseOwnerType,
+      expenseOwnerMemberId: entries.at(-1)!.expenseOwnerMemberId,
       currencyCode: entries.at(-1)!.currencyCode,
       usualAmount,
       monthlyCost,
@@ -391,6 +388,20 @@ export function discoverRecurringPayments(
             : automatic
               ? 'automatic'
               : 'suggestion',
+      charges: [
+        ...entries
+          .filter((row) => row.date.slice(0, 7) >= firstMonth)
+          .map((row) => ({
+            date: row.date,
+            amount: round(Math.abs(row.amount)),
+            status: 'charged' as const,
+          })),
+        ...pattern.expected.map((date) => ({
+          date,
+          amount: usualAmount,
+          status: 'expected' as const,
+        })),
+      ],
     };
     if (decision === 'exclude') excluded.push(payment);
     else if (decision === 'include' || automatic) payments.push(payment);
@@ -574,6 +585,9 @@ function loadRecurringRows(
       description: schema.transactions.description,
       amount: schema.transactions.chargedAmount,
       currencyCode: schema.transactions.chargedCurrency,
+      category: schema.transactions.category,
+      expenseOwnerType: schema.transactions.expenseOwnerType,
+      expenseOwnerMemberId: schema.transactions.expenseOwnerMemberId,
       type: schema.transactions.type,
       installmentTotal: schema.transactions.installmentTotal,
     })

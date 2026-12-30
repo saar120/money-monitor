@@ -1,5 +1,6 @@
 import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import type { OwnerSource, OwnerType } from '../shared/types.js';
 
 export const accounts = sqliteTable('accounts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -48,11 +49,15 @@ export const transactions = sqliteTable(
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
     category: text('category'),
-    expenseOwnerType: text('expense_owner_type').notNull().default('unassigned'),
+    categorySuggestions: text('category_suggestions', { mode: 'json' }).$type<string[]>(),
+    categorySource: text('category_source', { enum: ['legacy', 'manual', 'local', 'provider'] })
+      .notNull()
+      .default('legacy'),
+    expenseOwnerType: text('expense_owner_type').$type<OwnerType>().notNull().default('unassigned'),
     expenseOwnerMemberId: integer('expense_owner_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
-    ownerSource: text('owner_source').notNull().default('unassigned'),
+    ownerSource: text('owner_source').$type<OwnerSource>().notNull().default('unassigned'),
     ownerConfidence: real('owner_confidence'),
     ownerReviewReason: text('owner_review_reason'),
     meta: text('meta'),
@@ -153,7 +158,7 @@ export const categories = sqliteTable('categories', {
   label: text('label').notNull(),
   color: text('color'),
   rules: text('rules'),
-  defaultOwnerType: text('default_owner_type').notNull().default('unassigned'),
+  defaultOwnerType: text('default_owner_type').$type<OwnerType>().notNull().default('unassigned'),
   defaultOwnerMemberId: integer('default_owner_member_id').references(() => members.id, {
     onDelete: 'set null',
   }),
@@ -178,7 +183,7 @@ export const ownershipRules = sqliteTable(
     descriptionContains: text('description_contains'),
     minAmount: real('min_amount'),
     maxAmount: real('max_amount'),
-    targetOwnerType: text('target_owner_type').notNull(),
+    targetOwnerType: text('target_owner_type').$type<OwnerType>().notNull(),
     targetOwnerMemberId: integer('target_owner_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
@@ -247,6 +252,8 @@ export const assetMovements = sqliteTable('asset_movements', {
   pricePerUnit: real('price_per_unit'),
   sourceAmount: real('source_amount'),
   sourceCurrency: text('source_currency'),
+  /** The cost a sale or withdrawal took off its holding, for undo. Null in rows from before this column. */
+  removedCostBasis: real('removed_cost_basis'),
   notes: text('notes'),
   createdAt: text('created_at')
     .notNull()

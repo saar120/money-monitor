@@ -110,19 +110,19 @@ export function getReplyImage(owner: ImageOwner, id: string) {
 
 // ── Dashboard chart screenshots ──────────────────────────────────────────────────
 
-const CHART_VIEWS: Record<string, { route: string; selector: string; caption: string }> = {
+export const CHART_VIEWS: Record<string, { route: string; selector: string; caption: string }> = {
   spending_chart: {
-    route: '/',
+    route: '/explore',
     selector: '#chart-spending-by-category',
     caption: 'Spending by Category',
   },
   monthly_trend_chart: {
-    route: '/',
+    route: '/explore/monthly-comparison',
     selector: '#chart-monthly-trend',
     caption: 'Monthly Trend',
   },
   cashflow_chart: {
-    route: '/',
+    route: '/cash-flow',
     selector: '#chart-cashflow',
     caption: 'Cashflow',
   },
@@ -296,19 +296,19 @@ export function buildGenerateTableImageTool(owner: ImageOwner) {
       'Generate a styled PNG image of financial data and send it via Telegram. ' +
       'Use this when the user asks to "show me", "send a chart/table/image", or wants a visual summary. ' +
       'Chart views (spending_chart, monthly_trend_chart, overview_charts, cashflow_chart, networth_*) ' +
-      'capture the actual dashboard charts (ECharts). Table views (transactions, spending_summary, etc.) ' +
+      'use the month of end_date (default this month) for spending and cash flow. Net worth shows current allocation and recent history. Table views (transactions, spending_summary, etc.) ' +
       'render styled data tables. The image is automatically delivered to the chat.',
     label: 'Generating table image',
     parameters: Type.Object({
       view: StringEnum([...ALL_VIEWS] as unknown as string[], {
         description:
-          'Which view to render. Chart views: spending_chart (donut), monthly_trend_chart (bar), ' +
+          'Which view to render. Chart views: spending_chart (category tiles), monthly_trend_chart (bar), ' +
           'overview_charts (both), cashflow_chart (sankey), networth_allocation_chart, networth_trend_chart, ' +
           'networth_charts (both). Table views: transactions, spending_summary, spending_trends, ' +
           'period_comparison, top_merchants, net_worth.',
       }),
       start_date: Type.Optional(
-        Type.String({ description: 'Start date (ISO string, e.g. "2026-01-01")' }),
+        Type.String({ description: 'Table start date (ISO string, e.g. "2026-01-01")' }),
       ),
       end_date: Type.Optional(
         Type.String({ description: 'End date (ISO string, e.g. "2026-01-31")' }),

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
 import { insertAccount, insertTransaction } from '../__tests__/helpers/fixtures.js';
+import type { CashflowDetailData } from '../shared/api/summary.js';
+import { flowOf, spendingParts } from '../shared/spending.js';
 
 let testDb: TestDb;
 
@@ -24,6 +26,25 @@ describe('summary service', () => {
 
   afterAll(() => {
     testDb?.close();
+  });
+
+  it('counts only completed included expenses in summary and budget progress', async () => {
+    const { createBudget, getBudgetProgress } = await import('./budgets.js');
+    const account = insertAccount(testDb.db);
+    for (const overrides of [{}, { ignored: true }, { status: 'pending' }]) {
+      insertTransaction(testDb.db, account.id, {
+        date: '2025-01-05',
+        processedDate: '2025-01-05',
+        category: 'food',
+        chargedAmount: -20,
+        ...overrides,
+      });
+    }
+    const { budget } = createBudget({ name: 'Food', amount: 100, categoryNames: ['food'] });
+    expect(getBudgetProgress(budget.id, false, '2025-01-15')).toMatchObject({ spent: 20 });
+    expect(getSpendingSummary({}, 'category').summary).toMatchObject([
+      { totalAmount: -20, transactionCount: 1 },
+    ]);
   });
 
   // ── getSpendingSummary ──
@@ -113,6 +134,23 @@ describe('summary service', () => {
       const history = getSpendingSummary({ category: 'food' }, 'spending-category-month')
         .summary as Array<{ totalAmount: number }>;
       expect(history).toMatchObject([{ totalAmount: -70 }]);
+    });
+
+    it('gives the same parts as the transactions behind it', () => {
+      const account = insertAccount(testDb.db);
+      const rows = [
+        { category: 'food', chargedAmount: -100.1 },
+        { category: 'food', chargedAmount: 30.05, chargedCurrency: '₪' },
+        { category: 'food', chargedAmount: -9, ignored: true },
+        { category: 'food', chargedAmount: -70, chargedCurrency: 'USD' },
+        { category: 'income', chargedAmount: 500 },
+        { category: null, chargedAmount: 50 },
+        { category: null, chargedAmount: -20.2 },
+      ].map((row) => ({ chargedCurrency: 'ILS', ignored: false, ...row }));
+      for (const row of rows) insertTransaction(testDb.db, account.id, row);
+      const detail = getSpendingSummary({}, 'cashflow-detail').summary as CashflowDetailData;
+      expect(spendingParts(detail)).toEqual(spendingParts(flowOf(rows)));
+      expect(spendingParts(detail)).toMatchObject({ spent: 120.3, refunded: 30.05 });
     });
 
     it('groups daily spending by effective reporting date', () => {
