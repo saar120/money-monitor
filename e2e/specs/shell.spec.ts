@@ -74,11 +74,11 @@ test.describe('navigation and addresses', () => {
     await app.budgets.cancel();
 
     await app.shell.visit('/accounts?add=1');
-    await expect.poll(() => app.shell.busy()).toBe(false);
+    await expect.poll(() => app.shell.focusInDialog()).toBe(true);
     expect(await app.shell.unnamedControls(), 'add account dialog').toEqual([]);
     await app.shell.press('Escape');
-    const [firstAccount] = await app.accounts.accounts();
-    await app.accounts.openAccount(firstAccount!.name);
+    await expect.poll(() => app.shell.focusInDialog()).toBe(false);
+    await app.accounts.openAccount('Isracard Platinum');
     await expect.poll(() => app.accounts.details()).not.toBeNull();
     expect(await app.shell.unnamedControls(), 'account details').toEqual([]);
 
