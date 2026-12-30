@@ -53,15 +53,23 @@ export const test = base.extend<Options & Fixtures>({
 
   network: ({ page, guard }, use) => use(controlNetwork(page, guard)),
 
-  app: async ({ page, backend, guard: _guard, language, theme, desktop }, use) => {
+  storageState: async ({ backend, language, theme }, use) => {
+    await use({
+      cookies: [],
+      origins: [
+        {
+          origin: backend.origin,
+          localStorage: [
+            { name: 'money-monitor-language', value: language },
+            { name: 'money-monitor-theme', value: theme },
+          ],
+        },
+      ],
+    });
+  },
+
+  app: async ({ page, backend, guard: _guard, desktop }, use) => {
     await page.addInitScript(shiftClock, clockOffset());
-    await page.addInitScript(
-      (choice) => {
-        for (const [key, value] of Object.entries(choice))
-          if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
-      },
-      { 'money-monitor-language': language, 'money-monitor-theme': theme },
-    );
     if (desktop) await page.addInitScript(installDesktopBridge, desktop);
     await use(createApp(page, backend.origin));
   },
