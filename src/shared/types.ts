@@ -185,11 +185,6 @@ export interface OwnerTarget {
   memberId?: number | null;
 }
 
-export function normalizeOwnerTarget(target: OwnerTarget): OwnerTarget {
-  if (target.type === 'member') return { type: 'member', memberId: target.memberId ?? null };
-  return { type: target.type, memberId: null };
-}
-
 export interface TransactionMeta {
   bankCategory?: string;
 }

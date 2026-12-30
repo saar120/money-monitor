@@ -3,7 +3,6 @@ import type {
   AccountBalanceHistoryQuery,
   AccountBalanceHistoryResponse,
   AccountBalancePoint,
-  AccountNextCharge,
   AccountResponse,
   AccountsResponse,
   CreateAccountInput,
@@ -16,15 +15,7 @@ import { refresh } from './resources';
 import { ApiError } from './errors';
 import { http } from './http';
 
-export type {
-  Account,
-  AccountBalanceHistoryQuery,
-  AccountBalanceHistoryResponse,
-  AccountBalancePoint,
-  AccountNextCharge,
-  CreateAccountInput,
-  UpdateAccountInput,
-};
+export type { Account, AccountBalancePoint };
 
 export const accountQueries = {
   all: () =>
@@ -102,12 +93,6 @@ export async function checkAccount(original: Account) {
   if (!current || JSON.stringify(editable(current)) !== JSON.stringify(editable(original)))
     throw new ApiError(409, { error: 'Account changed' });
 }
-
-export const createAccount = mutationOptions({
-  gcTime: 0,
-  mutationFn: connectAccount,
-  meta: { changes: ['accounts'] },
-});
 
 export const updateAccount = mutationOptions({
   mutationFn: ({ id, ...body }: UpdateAccountInput & { id: number }) =>

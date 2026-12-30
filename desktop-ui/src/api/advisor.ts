@@ -4,10 +4,7 @@ import type {
   AdvisorReply,
   AdvisorReplyResponse,
   AdvisorReplyState,
-  AdvisorSession,
   AdvisorSessionCreatedResponse,
-  AdvisorSessionMessage,
-  AdvisorSessionMeta,
   AdvisorSessionResponse,
   AdvisorSessionsResponse,
   AdvisorSessionSummary,
@@ -23,16 +20,7 @@ import { http, send } from './http';
 import { queryClient } from './query-client';
 import { refresh } from './resources';
 
-export type {
-  AdvisorChart,
-  AdvisorChatEvent,
-  AdvisorReply,
-  AdvisorReplyState,
-  AdvisorSession,
-  AdvisorSessionMessage,
-  AdvisorSessionMeta,
-  AdvisorSessionSummary,
-};
+export type { AdvisorChart, AdvisorSessionSummary };
 
 export const advisorQueries = {
   sessions: () =>

@@ -1,5 +1,5 @@
-import type { DemoStatusResponse, DemoToggleResponse } from '@shared/api/demo';
-import { mutationOptions, queryOptions } from '@tanstack/react-query';
+import type { DemoToggleResponse } from '@shared/api/demo';
+import { mutationOptions } from '@tanstack/react-query';
 import { http } from './http';
 import { serverResources } from './resources';
 import {
@@ -7,15 +7,6 @@ import {
   flushTransactionEdits,
   hasPendingTransactionEdits,
 } from './transactions';
-
-export const demoQueries = {
-  status: () =>
-    queryOptions({
-      queryKey: ['settings', 'demo'],
-      queryFn: ({ signal }) => http.get<DemoStatusResponse>('/demo/status', { signal }),
-      select: ({ demoMode }) => demoMode,
-    }),
-};
 
 export const toggleDemoMode = mutationOptions({
   mutationFn: async (enabled: boolean) => {

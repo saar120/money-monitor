@@ -1,35 +1,16 @@
 import type { HomeFinance } from '@shared/api/home';
 import type {
-  AccountSummaryItem,
   CashflowDetailData,
-  CashflowItem,
   CategoryAmount,
-  CategorySummaryItem,
-  DaySummaryItem,
-  ExpenseOwnerSummaryItem,
   MonthSummaryItem,
   SummaryGroupBy,
   SummaryQuery,
-  SummaryResponse,
   SummaryResponseFor,
 } from '@shared/api/summary';
 import { queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type {
-  AccountSummaryItem,
-  CashflowDetailData,
-  CashflowItem,
-  CategoryAmount,
-  CategorySummaryItem,
-  DaySummaryItem,
-  ExpenseOwnerSummaryItem,
-  MonthSummaryItem,
-  SummaryGroupBy,
-  SummaryQuery,
-  SummaryResponse,
-  SummaryResponseFor,
-};
+export type { CashflowDetailData, CategoryAmount, MonthSummaryItem };
 
 export type SummaryFilters = Omit<SummaryQuery, 'groupBy'>;
 
@@ -45,17 +26,6 @@ export const summaryQueries = {
       queryFn: ({ signal }) =>
         http.get<SummaryResponseFor<G>>('/transactions/summary', {
           query: { ...filters, groupBy },
-          signal,
-        }),
-      select: ({ summary }) => summary,
-    }),
-
-  cashflow: (filters: SummaryFilters = {}) =>
-    queryOptions({
-      queryKey: ['summary', 'cashflow', filters],
-      queryFn: ({ signal }) =>
-        http.get<SummaryResponseFor<'cashflow'>>('/transactions/summary', {
-          query: { ...filters, groupBy: 'cashflow' },
           signal,
         }),
       select: ({ summary }) => summary,

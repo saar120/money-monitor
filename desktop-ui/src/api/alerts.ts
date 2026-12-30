@@ -6,7 +6,7 @@ import type {
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type { AlertSettings, TestAlertResponse, UpdateAlertSettingsInput };
+export type { AlertSettings };
 
 export const alertQueries = {
   settings: () =>

@@ -116,8 +116,8 @@ export async function createServer({
     : [
         `http://localhost:${config.PORT}`,
         `http://127.0.0.1:${config.PORT}`,
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
       ];
 
   await app.register(cors, {

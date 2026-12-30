@@ -331,15 +331,17 @@ export function buildGenerateTableImageTool(owner: ImageOwner) {
     execute: async (args, { toolCallId }) => {
       const view = args.view as string;
 
-      const dateOpts = { startDate: args.start_date, endDate: args.end_date };
-
       // Multi-chart views — send each chart as a separate image
       if (view in MULTI_CHART_VIEWS) {
         const chartKeys = MULTI_CHART_VIEWS[view];
         const captions: string[] = [];
         for (const key of chartKeys) {
           const chartDef = CHART_VIEWS[key];
-          const buffer = await screenshotDashboard(chartDef.route, chartDef.selector, dateOpts);
+          const buffer = await screenshotDashboard(
+            chartDef.route,
+            chartDef.selector,
+            args.end_date,
+          );
           queueReplyImage(owner, `image:${toolCallId}:${key}`, buffer, chartDef.caption);
           captions.push(chartDef.caption);
         }
@@ -349,7 +351,7 @@ export function buildGenerateTableImageTool(owner: ImageOwner) {
       // Single chart views — screenshot the live dashboard
       if (view in CHART_VIEWS) {
         const chartDef = CHART_VIEWS[view as ChartViewType];
-        const buffer = await screenshotDashboard(chartDef.route, chartDef.selector, dateOpts);
+        const buffer = await screenshotDashboard(chartDef.route, chartDef.selector, args.end_date);
         queueReplyImage(owner, `image:${toolCallId}:${view}`, buffer, chartDef.caption);
         return `Image generated and queued for delivery: ${chartDef.caption}`;
       }

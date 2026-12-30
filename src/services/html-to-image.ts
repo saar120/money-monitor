@@ -75,18 +75,17 @@ export async function renderHtmlToImage(html: string): Promise<Buffer> {
  *
  * @param route - Dashboard route path (e.g. "/" or "/net-worth")
  * @param selector - CSS selector for the element to screenshot
- * @param viewportWidth - Viewport width (default 1280 to match desktop layout)
+ * @param endDate - Selects the month shown in the chart.
  */
 export async function screenshotDashboard(
   route: string,
   selector: string,
-  opts: { viewportWidth?: number; startDate?: string; endDate?: string } = {},
+  endDate?: string,
 ): Promise<Buffer> {
-  const viewportWidth = opts.viewportWidth ?? 1280;
   const b = await getBrowser();
   const page = await b.newPage();
   try {
-    await page.setViewport({ width: viewportWidth, height: 900, deviceScaleFactor: 2 });
+    await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 2 });
 
     // Set auth token in localStorage before navigating
     const port = serverPort ?? config.PORT;
@@ -102,7 +101,7 @@ export async function screenshotDashboard(
       sessionStorage.setItem('chart-capture', 'true');
     }, config.API_TOKEN);
     const url = new URL(`${baseUrl}${route}`);
-    if (opts.endDate) url.searchParams.set('month', opts.endDate.slice(0, 7));
+    if (endDate) url.searchParams.set('month', endDate.slice(0, 7));
 
     // Use domcontentloaded instead of networkidle0 because the dashboard keeps
     // an SSE connection open (/api/scrape/events) which prevents network idle.

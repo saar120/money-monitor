@@ -106,11 +106,6 @@ export const bootstrapMonetaryAggregateSchema = z
 
 export const bootstrapCapabilitySchema = z.enum(['mobile.read', 'unknown']);
 export const bootstrapCompatibilityStatusSchema = z.enum(['compatible', 'not_evaluated']);
-export const bootstrapCompatibilityReasonSchema = z.enum([
-  'client_version_too_old',
-  'protocol_unsupported',
-  'schema_unsupported',
-]);
 export const bootstrapCacheabilityStatusSchema = z.enum(['cacheable', 'not_cacheable']);
 export const bootstrapCompletenessStatusSchema = z.enum(['complete', 'partial']);
 export const bootstrapSectionSchema = z.enum([

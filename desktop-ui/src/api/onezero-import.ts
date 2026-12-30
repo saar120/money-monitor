@@ -1,20 +1,6 @@
-import type {
-  OneZeroImportCommitResult,
-  OneZeroImportPreview,
-  OneZeroImportPreviewRow,
-  OneZeroImportRowStatus,
-  OneZeroInvalidRow,
-} from '@shared/api/onezero-import';
+import type { OneZeroImportCommitResult, OneZeroImportPreview } from '@shared/api/onezero-import';
 import { mutationOptions } from '@tanstack/react-query';
 import { http } from './http';
-
-export type {
-  OneZeroImportCommitResult,
-  OneZeroImportPreview,
-  OneZeroImportPreviewRow,
-  OneZeroImportRowStatus,
-  OneZeroInvalidRow,
-};
 
 export const previewOneZeroImport = mutationOptions({
   mutationFn: ({ accountId, file }: { accountId: number; file: File }) =>

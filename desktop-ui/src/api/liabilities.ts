@@ -6,7 +6,7 @@ import type {
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type { CreateLiabilityInput, Liability, UpdateLiabilityInput };
+export type { Liability };
 
 export const liabilityQueries = {
   list: (includeInactive = false) =>

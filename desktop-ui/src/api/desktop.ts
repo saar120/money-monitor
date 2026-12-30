@@ -1,11 +1,6 @@
 import type {
   DesktopBridge,
-  MobileAccessControlError,
   MobileAccessControlSnapshot,
-  MobileAccessPairingActionResult,
-  MobileAccessPairingCreationResult,
-  MobileAccessPublicDevice,
-  MobileAccessStatus,
   UpdateSnapshot,
 } from '@shared/desktop-bridge';
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
@@ -13,18 +8,7 @@ import { useEffect } from 'react';
 import { bridge } from '@/platform/bridge';
 import { queryClient } from './query-client';
 
-export type {
-  MobileAccessControlError,
-  MobileAccessControlSnapshot,
-  MobileAccessPairingActionResult,
-  MobileAccessPairingCreationResult,
-  MobileAccessPublicDevice,
-  MobileAccessStatus,
-  UpdateSnapshot,
-};
-
-/** True when running inside the Electron shell; false in a plain browser. */
-export const hasDesktopBridge = bridge !== null;
+export type { MobileAccessControlSnapshot, UpdateSnapshot };
 
 const updateStateKey = ['updates', 'state'] as const;
 const mobileAccessStateKey = ['mobileAccess', 'state'] as const;

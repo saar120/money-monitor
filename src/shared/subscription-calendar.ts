@@ -96,8 +96,6 @@ export function calendarHeadline(
   return { kind, totals: due.length ? due : totals.slice(0, 1) };
 }
 
-export const PAGE_FLIP_MS = 760;
-
 export interface CurlStrip {
   /** Top edge of the strip, relative to the binding. Positive z faces the viewer. */
   y: number;

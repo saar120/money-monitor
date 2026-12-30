@@ -1,34 +1,16 @@
 import type {
   NetWorth,
-  NetWorthAsset,
-  NetWorthAssetHolding,
   NetWorthBank,
   NetWorthChangeItem,
-  NetWorthChangeKind,
   NetWorthChanges,
   NetWorthChangesQuery,
   NetWorthHistory,
-  NetWorthHistoryPoint,
   NetWorthHistoryQuery,
-  NetWorthLiability,
 } from '@shared/api/net-worth';
 import { queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type {
-  NetWorth,
-  NetWorthAsset,
-  NetWorthAssetHolding,
-  NetWorthBank,
-  NetWorthChangeItem,
-  NetWorthChangeKind,
-  NetWorthChanges,
-  NetWorthChangesQuery,
-  NetWorthHistory,
-  NetWorthHistoryPoint,
-  NetWorthHistoryQuery,
-  NetWorthLiability,
-};
+export type { NetWorth, NetWorthBank, NetWorthChangeItem };
 
 export const netWorthQueries = {
   current: () =>

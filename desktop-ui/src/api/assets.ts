@@ -1,6 +1,5 @@
 import type {
   Asset,
-  AssetSnapshot,
   AssetSnapshotsResponse,
   CreateAssetInput,
   CreateHoldingInput,
@@ -23,23 +22,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 import { queryClient } from './query-client';
 
-export type {
-  Asset,
-  AssetSnapshot,
-  CreateAssetInput,
-  CreateHoldingInput,
-  CreateMovementInput,
-  Holding,
-  HoldingPricesCommand,
-  Movement,
-  MovementQuery,
-  MovementRow,
-  RecordRentInput,
-  SnapshotsQuery,
-  UpdateAssetInput,
-  UpdateAssetValueInput,
-  UpdateHoldingInput,
-};
+export type { Asset, CreateAssetInput, Holding, Movement };
 
 export const assetQueries = {
   list: (includeInactive = false) =>

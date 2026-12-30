@@ -20,10 +20,6 @@ function buildPalette(scheme: Theme) {
     warningSoft: isDark ? 'rgba(245, 168, 60, 0.16)' : 'rgba(152, 80, 0, 0.12)',
     blue: tokens.accent,
     blueSoft: isDark ? 'rgba(76, 148, 255, 0.18)' : 'rgba(0, 98, 234, 0.1)',
-    chart: tokens.ink,
-    chartComparison: tokens.ghost,
-    chartRaised: tokens.ink,
-    chartSecondary: tokens.faint,
     glass: isDark ? 'rgba(60, 61, 68, 0.46)' : 'rgba(255, 255, 255, 0.62)',
     glassBorder: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(14, 15, 18, 0.08)',
     glassHighlight: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.72)',
@@ -38,22 +34,6 @@ export type AppColors = Record<keyof typeof light, string> & Record<ColorName, s
 
 export function useAppColors(): AppColors {
   return useColorScheme() === 'dark' ? dark : light;
-}
-
-export function chartColors(isDark: boolean) {
-  return isDark
-    ? {
-        primary: dark.chart,
-        previous: dark.chartComparison,
-        fill: dark.fill,
-        grid: dark.separator,
-      }
-    : {
-        primary: light.chart,
-        previous: light.chartComparison,
-        fill: light.fill,
-        grid: light.separator,
-      };
 }
 
 /** Shared by every screen: one large figure, quiet labels, and one raised object surface. */

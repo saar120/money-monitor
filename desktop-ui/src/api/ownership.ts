@@ -11,12 +11,7 @@ import type {
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type {
-  ApplyOwnershipQuery,
-  CreateOwnershipRuleInput,
-  OwnershipRule,
-  UpdateOwnershipRuleInput,
-};
+export type { CreateOwnershipRuleInput, OwnershipRule };
 
 export const ownershipQueries = {
   rules: () =>

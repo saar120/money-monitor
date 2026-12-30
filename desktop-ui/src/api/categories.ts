@@ -9,7 +9,7 @@ import type { DeletedResponse } from '@shared/api/common';
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type { Category, CreateCategoryInput, UpdateCategoryInput };
+export type { Category };
 
 export const categoryQueries = {
   all: () =>

@@ -1,18 +1,15 @@
 import type { AccountsResponse } from '@shared/api/accounts';
 import type { SuccessResponse } from '@shared/api/common';
 import type {
-  ActiveScrapeSession,
   LiveAccountProgress,
   ManualConfirmInput,
   OtpSubmitInput,
   ScrapeChallenge,
   ScrapeEvent,
-  ScrapeLogEntry,
   ScrapeSessionsQuery,
   ScrapeSessionsResponse,
   ScrapeSessionWithLogs,
   ScrapeStage,
-  ScrapeTrigger,
   ScrapeTriggerResponse,
 } from '@shared/api/sync';
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
@@ -22,20 +19,7 @@ import { http, send } from './http';
 import { queryClient } from './query-client';
 import { refresh } from './resources';
 
-export type {
-  ActiveScrapeSession,
-  LiveAccountProgress,
-  ManualConfirmInput,
-  OtpSubmitInput,
-  ScrapeChallenge,
-  ScrapeEvent,
-  ScrapeLogEntry,
-  ScrapeSessionsQuery,
-  ScrapeSessionsResponse,
-  ScrapeSessionWithLogs,
-  ScrapeStage,
-  ScrapeTrigger,
-};
+export type { ScrapeSessionsResponse, ScrapeSessionWithLogs };
 
 export type SyncAccountStatus =
   'queued' | 'scraping' | 'waiting-otp' | 'waiting-login' | 'done' | 'error';

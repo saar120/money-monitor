@@ -8,7 +8,7 @@ import type {
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type { CreateMemberInput, Member, UpdateMemberInput };
+export type { Member };
 
 export const memberQueries = {
   /** Everyone, including people who were removed. */

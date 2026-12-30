@@ -243,15 +243,3 @@ export function brandMark(merchant: string): BrandMark | undefined {
 export function merchantInitial(merchant: string): string {
   return (merchant.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toLocaleUpperCase();
 }
-
-const tones = ['peach', 'sky', 'lavender', 'sage'] as const;
-export type MerchantTone = (typeof tones)[number];
-
-/** A stable pastel per merchant. */
-export function merchantTone(merchant: string): MerchantTone {
-  const hash = [...merchant].reduce(
-    (value, letter) => (value * 31 + letter.charCodeAt(0)) >>> 0,
-    0,
-  );
-  return tones[hash % tones.length] ?? tones[0];
-}

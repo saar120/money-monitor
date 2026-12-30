@@ -1,10 +1,8 @@
 import type {
   RecurringDecision,
   RecurringDecisionCommand,
-  RecurringDecisionReceipt,
   RecurringDecisionResponse,
   RecurringDetailQuery,
-  RecurringFrequency,
   RecurringPayment,
   RecurringPaymentDetail,
   RecurringPaymentsResult,
@@ -16,11 +14,7 @@ import { queryClient } from './query-client';
 export type {
   RecurringDecision,
   RecurringDecisionCommand,
-  RecurringDecisionReceipt,
-  RecurringDetailQuery,
-  RecurringFrequency,
   RecurringPayment,
-  RecurringPaymentDetail,
   RecurringPaymentsResult,
 };
 

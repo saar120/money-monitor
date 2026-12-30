@@ -1,7 +1,5 @@
 import type {
   Budget,
-  BudgetMonthlyBreakdown,
-  BudgetMonthlyView,
   BudgetPeriod,
   BudgetProgress,
   BudgetProgressListResponse,
@@ -17,18 +15,7 @@ import type { DeletedResponse } from '@shared/api/common';
 import { mutationOptions, queryOptions } from '@tanstack/react-query';
 import { http } from './http';
 
-export type {
-  Budget,
-  BudgetMonthlyBreakdown,
-  BudgetMonthlyView,
-  BudgetPeriod,
-  BudgetProgress,
-  BudgetProgressQuery,
-  BudgetTransferResponse,
-  CreateBudgetInput,
-  TransferBudgetInput,
-  UpdateBudgetInput,
-};
+export type { Budget, BudgetPeriod, BudgetProgress, TransferBudgetInput };
 
 export const budgetQueries = {
   all: () =>
@@ -44,13 +31,6 @@ export const budgetQueries = {
       queryFn: ({ signal }) =>
         http.get<BudgetProgressListResponse>('/budgets/progress', { query, signal }),
       select: ({ progress }) => progress,
-    }),
-
-  detailProgress: (id: number, query: BudgetProgressQuery = {}) =>
-    queryOptions({
-      queryKey: ['budgets', 'detail-progress', id, query],
-      queryFn: ({ signal }) =>
-        http.get<BudgetProgress>(`/budgets/${id}/progress`, { query, signal }),
     }),
 };
 

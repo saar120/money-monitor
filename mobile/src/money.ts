@@ -14,27 +14,16 @@ function hebrewCurrency(value: number, currencyCode: string, precise: boolean, s
   return `\u200e${value > 0 ? '+' : '−'}${amount}`;
 }
 
-function shekelAmount(value: number, precise: boolean) {
-  if (currentLanguage() === 'he') {
-    return hebrewCurrency(Math.abs(value), 'ILS', precise, false);
-  }
+export function formatShekels(value: number, precise = false): string {
+  if (currentLanguage() === 'he') return hebrewCurrency(value, 'ILS', precise, true);
   const number = new Intl.NumberFormat('en-IL', {
     minimumFractionDigits: precise ? 2 : 0,
     maximumFractionDigits: precise ? 2 : 0,
   }).format(Math.abs(value));
-  return `₪${number}`;
-}
-
-export function formatShekels(value: number, precise = false): string {
-  if (currentLanguage() === 'he') return hebrewCurrency(value, 'ILS', precise, true);
-  const absolute = shekelAmount(value, precise);
+  const absolute = `₪${number}`;
   if (value > 0) return `+${absolute}`;
   if (value < 0) return `−${absolute}`;
   return absolute;
-}
-
-export function formatUnsignedShekels(value: number): string {
-  return shekelAmount(value, false);
 }
 
 export function formatMoney(value: number, currencyCode = 'ILS', precise = false): string {
