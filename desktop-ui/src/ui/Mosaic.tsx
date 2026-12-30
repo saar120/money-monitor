@@ -13,7 +13,7 @@ import { formatAmountParts } from '@/i18n/format';
 import { useLanguage } from '@/i18n/language';
 import { defineText, useText } from '@/i18n/text';
 import { cn } from '@/lib/cn';
-import { layoutMosaic } from '@/lib/squarify';
+import { layoutMosaic } from '@shared/design/squarify';
 import { textWidth } from '@/lib/text-width';
 import { Amount } from './Amount';
 import { outEasing, prefersReducedMotion } from '@/lib/motion';

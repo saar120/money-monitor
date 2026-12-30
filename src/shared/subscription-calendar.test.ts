@@ -4,8 +4,6 @@ import {
   calendarRange,
   chargesInMonth,
   isLate,
-  monthGrid,
-  pageCurl,
   shiftMonth,
   type RecurringCharge,
 } from './subscription-calendar.js';
@@ -61,20 +59,5 @@ describe('subscription calendar', () => {
     expect(calendarRange(payments, today)).toEqual({ first: '2026-11', last: '2027-01' });
     expect(calendarRange([], today)).toEqual({ first: '2026-12', last: '2026-12' });
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
-  });
-
-  it('starts every page on a Sunday and keeps six weeks', () => {
-    const grid = monthGrid('2027-01');
-    expect(grid).toHaveLength(42);
-    expect([grid[0], grid[5], grid[41]]).toEqual(['2026-12-27', '2027-01-01', '2027-02-06']);
-  });
-
-  it('turns a page from flat on the pad to hanging behind the rings', () => {
-    expect(pageCurl(0, 10, 100).every((strip) => strip.angle === 0)).toBe(true);
-    expect(pageCurl(1, 10, 100).every((strip) => strip.angle === Math.PI * 1.5)).toBe(true);
-    // Mid-turn the bottom edge is folded over while the top is still flat.
-    const middle = pageCurl(0.4, 10, 100);
-    expect(middle[0].angle).toBe(0);
-    expect(middle[9].angle).toBeGreaterThan(Math.PI * 0.9);
   });
 });

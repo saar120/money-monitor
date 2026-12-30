@@ -1,5 +1,5 @@
 import { isShekel } from '../../../src/shared/currency.ts';
-import { flowOf, spendingParts } from './spending-parts.ts';
+import { flowOf, spendingParts } from '../../../src/shared/spending.ts';
 import {
   calendarHeadline,
   chargesInMonth,

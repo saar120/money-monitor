@@ -18,12 +18,7 @@ import {
   ownerLabel,
   t,
 } from './translations.ts';
-import {
-  formatMoney,
-  formatSpendingChange,
-  formatSpendingComparison,
-  formatUnsignedMoney,
-} from './money.ts';
+import { formatMoney, formatUnsignedMoney } from './money.ts';
 
 test('English and Hebrew catalogs cover the same explicit message keys', () => {
   assert.deepEqual(Object.keys(english).sort(), Object.keys(hebrew).sort());
@@ -76,8 +71,6 @@ test('language switching applies plural forms and financial formatting', () => {
   assert.equal(t('accountsNeedAttention', { count: 1 }), 'חשבון אחד דורש טיפול');
   assert.equal(t('accountsNeedAttention', { count: 5 }), '5 חשבונות דורשים טיפול');
   assert.equal(t('transactionCount', { count: 2 }), '2 תנועות');
-  assert.match(formatSpendingChange(120, 'ILS'), /הוצאות גבוהות/);
-  assert.match(formatSpendingComparison(120, 'ILS'), /לעומת החודש הקודם/);
   assert.match(formatMoney(1234, 'ILS'), /1,234/);
   assert.match(formatMoney(1234, 'ILS'), /₪/);
   assert.match(formatMoney(-379.9, 'ILS', true), /−₪379\.90/);

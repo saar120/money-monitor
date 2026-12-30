@@ -3,11 +3,18 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, LinearTransition } from 'react-native-reanimated';
 import { categorySymbolName } from '@/design/Mark';
-import type { MosaicItem } from '@/design/Mosaic';
-import { layoutMosaic } from '@/design/squarify';
+import { squarify } from '../../../src/shared/design/squarify.ts';
 import { formatFigureParts, tone, tones } from '@/design/tokens';
 import { LARGE_TEXT } from '@/ListRow';
 import { Text } from '@/LocalizedText';
+
+export interface MosaicItem {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+  readonly color: string;
+  readonly categoryKey?: string;
+}
 
 const HEIGHT = 240;
 const move = LinearTransition.duration(260).easing(Easing.inOut(Easing.ease));
@@ -28,11 +35,12 @@ export function ExploreMosaic({
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   if (!items.length || fontScale >= LARGE_TEXT) return null;
-  const { rects } = layoutMosaic(items, width, HEIGHT, {
-    gap: 6,
-    minSide: 0,
-    maxVisible: items.length,
-  });
+  const rects = squarify(
+    [...items].sort((a, b) => b.value - a.value),
+    width,
+    HEIGHT,
+    { gap: 6 },
+  );
   return (
     <View
       style={styles.mosaic}
@@ -40,7 +48,7 @@ export function ExploreMosaic({
       testID="explore-mosaic"
     >
       {rects.map((rect) => {
-        const item = rect.item as MosaicItem;
+        const item = rect.item;
         const ink = tone(item.color, tones[scheme].tileInk);
         const amount = formatFigureParts(item.value, currencyCode, { decimals: 0 }).text;
         const named =

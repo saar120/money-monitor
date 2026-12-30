@@ -19,21 +19,10 @@ export interface CalendarHeadline {
   totals: Array<{ currencyCode: string; amount: number }>;
 }
 
-const DAY = 86_400_000;
-
 export function shiftMonth(month: string, by: number): string {
   const first = new Date(`${month}-01T00:00:00Z`);
   first.setUTCMonth(first.getUTCMonth() + by);
   return first.toISOString().slice(0, 7);
-}
-
-/** Six Sunday-first weeks, so the page keeps its height when the month changes. */
-export function monthGrid(month: string): string[] {
-  const first = new Date(`${month}-01T00:00:00Z`);
-  const sunday = first.getTime() - first.getUTCDay() * DAY;
-  return Array.from({ length: 42 }, (_, day) =>
-    new Date(sunday + day * DAY).toISOString().slice(0, 10),
-  );
 }
 
 /** First and last month with a charge, always including the current month. */
@@ -94,39 +83,4 @@ export function calendarHeadline(
     );
   const due = totals.filter((total) => total.amount > 0);
   return { kind, totals: due.length ? due : totals.slice(0, 1) };
-}
-
-export interface CurlStrip {
-  /** Top edge of the strip, relative to the binding. Positive z faces the viewer. */
-  y: number;
-  z: number;
-  /** Radians from lying flat on the pad: π is folded over the rings, 1.5π hangs behind them. */
-  angle: number;
-}
-
-/**
- * Bend a page into horizontal strips. The fold starts at the bottom edge, travels up to the
- * binding, and carries the page over the rings and behind the pad as progress goes 0 → 1.
- */
-export function pageCurl(progress: number, strips: number, height: number): CurlStrip[] {
-  'worklet';
-  const smooth = (value: number) => {
-    const x = Math.min(1, Math.max(0, value));
-    return x * x * (3 - 2 * x);
-  };
-  const arc = 0.4 + 0.5 * progress;
-  const fold = 1 - (1 + arc) * (0.35 * progress + 0.65 * smooth(progress));
-  // The loose end may only drop behind the pad once the fold has cleared most of the page.
-  const reach = Math.PI * (1 + 0.5 * smooth((progress - 0.4) / 0.4));
-  const step = height / strips;
-  const result: CurlStrip[] = [];
-  let y = 0;
-  let z = 0;
-  for (let index = 0; index < strips; index++) {
-    const angle = reach * smooth(((index + 0.5) / strips - fold) / arc);
-    result.push({ y, z, angle });
-    y += Math.cos(angle) * step;
-    z += Math.sin(angle) * step;
-  }
-  return result;
 }

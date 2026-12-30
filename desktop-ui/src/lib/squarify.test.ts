@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutMosaic, squarify } from './squarify';
+import { layoutMosaic, squarify } from '@shared/design/squarify';
 
 describe('squarify', () => {
   it('returns empty for empty, non-positive, or zero-area inputs', () => {

@@ -1,4 +1,4 @@
-import { StyleSheet, useColorScheme } from 'react-native';
+import { useColorScheme } from 'react-native';
 import { phoneColors, type ColorName, type Theme } from '../../src/shared/design/tokens.ts';
 
 function buildPalette(scheme: Theme) {
@@ -35,26 +35,3 @@ export type AppColors = Record<keyof typeof light, string> & Record<ColorName, s
 export function useAppColors(): AppColors {
   return useColorScheme() === 'dark' ? dark : light;
 }
-
-/** Shared by every screen: one large figure, quiet labels, and one raised object surface. */
-export const layout = StyleSheet.create({
-  figureLabel: { fontSize: 16, lineHeight: 21, fontWeight: '500' },
-  figure: {
-    marginTop: 2,
-    fontSize: 44,
-    lineHeight: 50,
-    fontWeight: '700',
-    letterSpacing: -1.4,
-    fontVariant: ['tabular-nums'],
-  },
-  sectionTitle: {
-    marginTop: 36,
-    marginBottom: 8,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  surface: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
-  track: { marginTop: 6, height: 4, borderRadius: 2, overflow: 'hidden' },
-});

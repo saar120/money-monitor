@@ -1,6 +1,5 @@
 import { currencySymbol } from './design/tokens.ts';
 import { currentLanguage, currentLocale } from './locale-state.ts';
-import { t } from './translations.ts';
 
 /** The same form as `formatFigureParts`: the sign, the currency and the digits without spaces. */
 function hebrewCurrency(value: number, currencyCode: string, precise: boolean, signed: boolean) {
@@ -50,27 +49,6 @@ export function formatUnsignedMoney(value: number, currencyCode = 'ILS', precise
   return formatted.startsWith('+') ? formatted.slice(1) : formatted;
 }
 
-export function spendingTotal(value: number, currencyCode = 'ILS') {
-  return {
-    amount: formatUnsignedMoney(value, currencyCode),
-    label: value > 0 ? t('netSpent') : value < 0 ? t('netReceived') : t('noNetSpending'),
-  } as const;
-}
-
-export function formatSpendingChange(value: number, currencyCode = 'ILS'): string {
-  if (value === 0) return t('noChange');
-  return t(value > 0 ? 'amountMoreSpent' : 'amountLessSpent', {
-    amount: formatUnsignedMoney(value, currencyCode),
-  });
-}
-
-export function formatSpendingComparison(value: number, currencyCode = 'ILS'): string {
-  if (value === 0) return t('unchangedFromLastMonth');
-  return t(value > 0 ? 'moreSpentThanLastMonth' : 'lessSpentThanLastMonth', {
-    amount: formatUnsignedMoney(value, currencyCode),
-  });
-}
-
 // Both inputs are Mac-calculated, posted/included overview aggregates in the same currency.
 export function overviewCashFlow(income: number, spending: number): number {
   return Math.round((income - spending + Number.EPSILON) * 100) / 100;
@@ -114,21 +92,6 @@ export function categoryTransactions<T extends { category: string }>(
   category: string,
 ): T[] {
   return transactions.filter((transaction) => transaction.category === category);
-}
-
-export function niceChartMaximum(value: number, divisions = 4): number {
-  if (value <= 0) return divisions;
-  const roughStep = value / divisions;
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const normalized = roughStep / magnitude;
-  const niceStep = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-  return niceStep * magnitude * divisions;
-}
-
-export function formatCompactNumber(value: number): string {
-  if (value === 0) return '0';
-  if (value >= 1_000) return `${Math.round(value / 1_000)}K`;
-  return String(Math.round(value));
 }
 
 export type CategoryRanking = 'spending' | 'changes';

@@ -1,5 +1,5 @@
 import type { CashflowDetailData } from './api/summary.js';
-import { isShekel } from './currency.js';
+import { isShekel } from './currency.ts';
 
 /** Shared by the desktop and the iPhone, so the parts of a month always add up to its headline. */
 export interface SpendingParts {

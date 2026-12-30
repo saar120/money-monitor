@@ -137,7 +137,7 @@ export function isDestinationActive(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-// Kept for ComingPage while Categories and Sync routes are still placeholders.
+// Additional destinations available through the command palette.
 export const extraDestinationIcons: Record<'categories' | 'sync', LucideIcon> = {
   categories: Tag,
   sync: Activity,

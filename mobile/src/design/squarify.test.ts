@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layoutMosaic, squarify } from './squarify.ts';
+import { layoutMosaic, squarify } from '../../../src/shared/design/squarify.ts';
 
 test('squarify fills its bounds without overlap', () => {
   const items = [

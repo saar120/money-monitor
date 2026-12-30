@@ -3,26 +3,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   cashFlowSummary,
-  formatCompactNumber,
   formatMoney,
   formatUnsignedMoney,
   rankCategories,
-  formatSpendingChange,
   monthlyCategoryNames,
   monthlyCategorySpending,
-  niceChartMaximum,
   overviewCashFlow,
-  spendingTotal,
 } from './money.ts';
 
 test('cash flow reconciles Mac-provided posted income and spending', () => {
   assert.equal(overviewCashFlow(32_512.84, 18_920), 13_592.84);
-});
-
-test('chart scale values stay compact', () => {
-  assert.equal(formatCompactNumber(0), '0');
-  assert.equal(formatCompactNumber(2_000), '2K');
-  assert.equal(formatCompactNumber(850), '850');
 });
 
 test('cash flow summarizes the full selected time span', () => {
@@ -39,27 +29,6 @@ test('cash flow summarizes the full selected time span', () => {
       total: 11_000,
     },
   );
-});
-
-test('spending totals explain whether money was spent or received', () => {
-  assert.deepEqual(spendingTotal(1_823.43), {
-    amount: '₪1,823',
-    label: 'Net spent',
-  });
-  assert.deepEqual(spendingTotal(-2_480.1), {
-    amount: '₪2,480',
-    label: 'Net received',
-  });
-  assert.deepEqual(spendingTotal(0), {
-    amount: '₪0',
-    label: 'No net spending',
-  });
-});
-
-test('spending changes use plain language instead of accounting signs', () => {
-  assert.equal(formatSpendingChange(89), '₪89 more spent');
-  assert.equal(formatSpendingChange(-2_510.67), '₪2,511 less spent');
-  assert.equal(formatSpendingChange(0), 'No change');
 });
 
 test('monthly chart categories stay stable when a different month is selected', () => {
@@ -96,9 +65,6 @@ test('monthly chart totals keep all spending categories and ignore net-received 
   assert.equal(names.length, 21);
   assert.equal(names[0], 'Housing');
   assert.equal(names.at(-1), 'Other');
-
-  assert.equal(niceChartMaximum(819, 5), 1_000);
-  assert.equal(niceChartMaximum(0, 5), 5);
 });
 
 test('Hebrew signed amounts keep their sign beside the number', () => {
