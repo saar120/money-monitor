@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import type { AppCommand, Appearance, DesktopBridge } from '../../src/shared/desktop-bridge.js';
 import {
@@ -70,6 +71,21 @@ test('opens the UI on isolated data, keeps secrets encrypted and quits cleanly',
 
   expect(await quit()).toBe(0);
   await expect.poll(() => processesUsing(dataDir)).toEqual([]);
+});
+
+test('quits cleanly when a client stalls partway through HTTP headers', async () => {
+  const { page, quit } = await open();
+  const { hostname, port } = new URL(page.url());
+  const client = createConnection(Number(port), hostname);
+  try {
+    await once(client, 'connect');
+    // Windows can report a reset when the server closes the unfinished request.
+    client.on('error', () => {});
+    client.write('GET /api/accounts HTTP/1.1\r\nHost: localhost\r\n');
+    expect(await quit()).toBe(0);
+  } finally {
+    client.destroy();
+  }
 });
 
 test('gives the page its theme, accent and language before the first script and the first paint', async () => {

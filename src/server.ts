@@ -270,7 +270,14 @@ export async function createServer({
       await telegram;
       clearReplyImages();
       const cleanup = await Promise.allSettled([closeImageBrowser()]);
-      await app.close();
+      // A client that sent only part of its headers can outlive Electron's quit
+      // deadline. Give HTTP requests a grace period after background work drains.
+      const deadline = setTimeout(() => app.server.closeAllConnections(), 5_000);
+      try {
+        await app.close();
+      } finally {
+        clearTimeout(deadline);
+      }
       closeAll();
       lifecycle = 'stopped';
       const failures = cleanup.filter((result) => result.status === 'rejected');
