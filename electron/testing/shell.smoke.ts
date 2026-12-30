@@ -111,7 +111,12 @@ test('gives the page its theme, accent and language before the first script and 
     const background = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].getBackgroundColor(),
     );
-    const expected = supportsWindowsMica(process.platform) ? '#00000000' : colors.dark.frame;
+    // Electron returns RGB only. Check the Mica selection separately.
+    const mica = supportsWindowsMica(process.platform);
+    expect(await page.evaluate(() => document.documentElement.dataset.material)).toBe(
+      mica ? 'mica' : undefined,
+    );
+    const expected = mica ? '#000000' : colors.dark.frame;
     expect(background.toLowerCase()).toBe(expected);
   }
 });

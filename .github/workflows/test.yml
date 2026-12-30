@@ -139,6 +139,10 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
+      # The shared Home schema resolves Zod from the root.
+      - run: npm ci --ignore-scripts
+        working-directory: .
+
       - run: npm ci
 
       - run: npm run typecheck

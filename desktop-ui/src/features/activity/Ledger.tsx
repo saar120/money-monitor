@@ -152,7 +152,7 @@ export function Ledger({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          void fetchNextPage();
+          void fetchNextPage({ cancelRefetch: false });
         }
       },
       { rootMargin: '280px' },
@@ -592,7 +592,7 @@ export function Ledger({
             <Button
               variant="secondary"
               disabled={isFetchingNextPage}
-              onClick={() => void fetchNextPage()}
+              onClick={() => void fetchNextPage({ cancelRefetch: false })}
             >
               {text.loadMore}
             </Button>

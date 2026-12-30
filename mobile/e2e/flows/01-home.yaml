@@ -56,4 +56,23 @@ name: Home shows the month as a calendar and as a pace, and leads to what is beh
     direction: UP
 - tapOn: 'Choose month'
 - tapOn: 'August 2026'
-- assertVisible: 'Free cash flow'
+# This historical fixture omits the Mac forecast, as do older Saved Views.
+- assertVisible: 'Spent'
+- assertNotVisible: 'Saved this month, .*'
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-home
+- tapOn:
+    id: open-settings
+- tapOn: 'Saar'
+- assertVisible: 'Spent'
+- assertNotVisible: 'Saved this month, .*'
+- tapOn:
+    id: home-hero-figure
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-shufersal

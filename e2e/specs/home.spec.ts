@@ -322,7 +322,10 @@ test.describe('Rewind', () => {
     await home.open({ month: LAST_MONTH });
     const requests: string[] = [];
     page.on('request', (request) => {
-      if (request.url().includes('/api/')) requests.push(request.url());
+      // The shell polls sync status independently of the Rewind controls.
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith('/api/') && pathname !== '/api/scrape/sessions')
+        requests.push(request.url());
     });
     await home.startRewind();
     for (const [key, day] of [

@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import Fastify from 'fastify';
@@ -156,10 +157,7 @@ it('rejects encoded traversal without reading or deleting files outside sessions
   const app = Fastify();
   await app.register(aiRoutes);
   try {
-    const name = victim
-      .split('/')
-      .at(-1)!
-      .replace(/\.jsonl$/, '');
+    const name = basename(victim, '.jsonl');
     for (const method of ['GET', 'DELETE'] as const) {
       const response = await app.inject({ method, url: `/api/ai/sessions/..%2F${name}` });
       expect(response.statusCode).toBe(400);

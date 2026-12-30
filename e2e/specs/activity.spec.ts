@@ -61,7 +61,7 @@ test.describe('Activity in React', () => {
     const first = (await app.activity.rows()).length;
     let attempts = 0;
     await page.route(
-      (url) => url.pathname === '/api/transactions',
+      (url) => url.pathname === '/api/transactions' && Number(url.searchParams.get('offset')) > 0,
       (route) => {
         attempts++;
         return attempts === 1 ? route.fulfill({ status: 500 }) : route.fallback();

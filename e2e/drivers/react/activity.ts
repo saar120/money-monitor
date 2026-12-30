@@ -117,7 +117,8 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
             : 'Newest first';
       await page.getByRole('menuitem', { name: label }).click();
     },
-    loadMore: () => main.getByRole('button', { name: 'Load more transactions' }).click(),
+    // Scrolling to the footer already triggers infinite scroll. A click can issue a second request.
+    loadMore: () => main.locator('footer').scrollIntoViewIfNeeded(),
     retryLoading: () => loadAlert.first().getByRole('button', { name: 'Retry' }).click(),
     loadError: () => optionalText(loadAlert),
 

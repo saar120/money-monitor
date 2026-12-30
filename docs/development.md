@@ -109,7 +109,7 @@ minimatch 7–10 to `^11.0.1` (GHSA-g3hv-75wg-m249) because electron-builder and
 which have a different export shape, untouched. Drop it once those packages accept
 minimatch 11. The query-string patch adapts
 its CommonJS import to the patched ESM decoder; keep its regression test when upgrading.
-The desktop overrides keep Electron build tools on the patched root tar and semver 7.8.6 or later. Remove them once upstream ranges allow the patched versions.
+The desktop overrides keep Electron build tools on the patched root tar and semver 7.8.6 or later. Node-gyp 13 supports the tar 8 extraction API. Remove them once upstream ranges allow the patched versions.
 The Expo CLI uses the patched Zod 4 override; validate an iOS export after upgrades.
 
 Electron uses a sandboxed CommonJS preload (`electron/preload.cts`). Its initial

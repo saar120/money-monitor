@@ -74,13 +74,15 @@ export function reactNetWorth(page: Page, shell: ShellDriver): NetWorthDriver {
     },
     assets: () => rows('[data-asset]'),
     async liabilities() {
-      return Promise.all(
-        (await main.locator('[data-loan]').all()).map(async (row) => ({
-          name: await textOf(row.locator('bdi').first()),
-          balance: -parseAmount((await row.locator('.sr-only').first().textContent()) ?? ''),
-          paidOffPercent: Number((await textOf(row)).match(/(\d+)% paid off/)?.[1]),
+      // A deleted row can disappear between locator reads. Take one DOM snapshot.
+      const loans = await main.locator('[data-loan]').evaluateAll((nodes) =>
+        nodes.map((row) => ({
+          name: row.querySelector('bdi')?.textContent?.trim() ?? '',
+          balance: row.querySelector('.sr-only')?.textContent ?? '',
+          paidOffPercent: Number(row.textContent?.match(/(\d+)% paid off/)?.[1]),
         })),
       );
+      return loans.map((item) => ({ ...item, balance: -parseAmount(item.balance) }));
     },
     async allocation() {
       return (

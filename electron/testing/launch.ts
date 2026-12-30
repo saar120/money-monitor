@@ -67,13 +67,15 @@ export interface Shell {
 }
 
 export async function launchShell(options: LaunchOptions): Promise<Shell> {
-  const app = await _electron.launch(shellCommand(options));
+  const app = await _electron.launch({ ...shellCommand(options), timeout: 20_000 });
   const child = app.process();
   const quit = async () => {
     if (child.exitCode === null) {
       const exited = once(child, 'exit');
-      // The connection drops while the call is still open, which is the point.
-      await app.evaluate(({ app: electron }) => electron.quit()).catch(() => undefined);
+      // Return the evaluation before quitting tears down Playwright's connection.
+      await app.evaluate(({ app: electron }) => {
+        setImmediate(() => electron.quit());
+      });
       await exited;
     }
     return child.exitCode;
@@ -84,7 +86,7 @@ export async function launchShell(options: LaunchOptions): Promise<Shell> {
     child.kill();
     throw new Error('The shell is not isolated: it uses another data directory');
   }
-  const page = await app.firstWindow();
+  const page = await app.firstWindow({ timeout: 15_000 });
   await page.waitForLoadState();
   return { app, page, quit };
 }
