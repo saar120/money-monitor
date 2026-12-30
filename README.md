@@ -93,7 +93,7 @@ npm ci
 cp .env.example .env
 ```
 
-Configure `.env` using the comments in [.env.example](.env.example). Environment validation and provider choices live in `src/config.ts`. Vite proxies `/api` to the standalone backend; the dashboard does not use a separate `VITE_API_URL` setting.
+Configure `.env` using the comments in [.env.example](.env.example). Environment validation and provider choices live in `src/config.ts`. In development, Vite proxies `/api` to `http://localhost:3000`.
 
 #### 3. Run in development
 
