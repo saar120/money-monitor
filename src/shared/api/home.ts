@@ -7,6 +7,9 @@ export const homeFinanceSchema = z.object({
   yearSaved: amount,
   capacity: amount,
   free: amount,
+  posted: z
+    .object({ credits: z.number(), debits: z.number(), previousDebits: z.number() })
+    .optional(),
   received: z.number(),
   netSpent: z.number(),
   expected: z.number(),

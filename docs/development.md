@@ -109,6 +109,7 @@ minimatch 7–10 to `^11.0.1` (GHSA-g3hv-75wg-m249) because electron-builder and
 which have a different export shape, untouched. Drop it once those packages accept
 minimatch 11. The query-string patch adapts
 its CommonJS import to the patched ESM decoder; keep its regression test when upgrading.
+The desktop overrides keep Electron build tools on the patched root tar and semver 7.8.6 or later. Remove them once upstream ranges allow the patched versions.
 The Expo CLI uses the patched Zod 4 override; validate an iOS export after upgrades.
 
 Electron uses a sandboxed CommonJS preload (`electron/preload.cts`). Its initial
@@ -167,5 +168,7 @@ Advisor question acceptance and the final assistant exchange are atomic session-
 The iPhone stores complete Saved Views in an encrypted file with a device-only Keychain key. Snapshot calculation time governs the 24-hour stale and 7-day deletion boundaries. Partial snapshots cannot replace complete saved data, Saved View cannot mutate, and verified credential invalidation clears feature scopes and local display rights. Keep the small shared SSE parser visible to Metro through `mobile/metro.config.cjs`.
 
 ## Home cash flow
+
+Home counts a pending debit in place of one expected bill only when the account, normalized merchant and amount in agorot match within five days in the reporting month. Different amounts stay separate until the debit posts. Credits and debits below the chart show gross included, posted movements. The comparison uses the same elapsed days of the prior month for the current month.
 
 When a bank bill repeats imported card purchases, mark the bill ignored manually or through an excluded category. Home never drops transactions by amount alone. Categorize the checking side of deposits and withdrawals as savings and ignore the mirrored entry.

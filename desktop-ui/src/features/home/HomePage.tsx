@@ -1,12 +1,15 @@
 import { todayInIsrael } from '@shared/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRouteApi, useRouterState } from '@tanstack/react-router';
+import { Link, getRouteApi, useRouterState } from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountQueries } from '@/api/accounts';
 import { budgetQueries } from '@/api/budgets';
 import { categoryQueries } from '@/api/categories';
 import { summaryQueries } from '@/api/summary';
 import { transactionQueries } from '@/api/transactions';
+import { compareSpending } from '@/domain/comparison';
+import { MonthComparison } from '@/domain/MonthComparison';
+import { Amount } from '@/ui/Amount';
 import { CategoryGlyph } from '@/domain/CategoryMark';
 import { useMonthCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
@@ -101,7 +104,7 @@ export function HomePage() {
     };
   }, []);
 
-  const { current: range } = monthPeriods(month, today);
+  const { current: range, prevMonth, samePoint } = monthPeriods(month, today);
   const whose = ownerFilters(scope);
 
   // Core queries: each degrades independently so one failure never blanks the rest.
@@ -240,6 +243,9 @@ export function HomePage() {
       }
     },
   }));
+  const posted = !rewinding && !financeQuery.isError ? state.finance?.posted : undefined;
+  const comparison =
+    posted && compareSpending(posted.debits, posted.previousDebits, prevMonth, samePoint);
   const summaryFailed = financeQuery.isError;
   const budgetsFailed = budgetsQuery.isError;
   const boardFailed = monthTxQuery.isError;
@@ -355,6 +361,31 @@ export function HomePage() {
                       cardHeight={cardHeight}
                       cardWidth={cardWidth}
                     />
+                  )}
+                  {posted && (
+                    <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-muted">
+                      {(['credits', 'debits'] as const).map((kind) => (
+                        <Link
+                          key={kind}
+                          className="hover:text-ink"
+                          to="/transactions"
+                          search={{
+                            ...range,
+                            owner: scope ?? undefined,
+                            status: 'completed',
+                            inclusion: 'included',
+                            direction: kind === 'credits' ? 'income' : 'expense',
+                          }}
+                        >
+                          {text[kind]} <Amount value={posted[kind]} size="sm" sign="never" />
+                        </Link>
+                      ))}
+                      {comparison && (
+                        <span>
+                          <MonthComparison {...comparison} />
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
 

@@ -11,7 +11,7 @@ const computedFrom = {
   categories: [],
   ownershipRules: ['accounts'],
   transactions: ['accounts', 'categories', 'ownershipRules', 'members'],
-  summary: ['transactions'],
+  summary: ['transactions', 'recurring'],
   budgets: ['transactions', 'categories'],
   recurring: ['transactions', 'accounts', 'settings'],
   assets: ['accounts', 'exchangeRates'],

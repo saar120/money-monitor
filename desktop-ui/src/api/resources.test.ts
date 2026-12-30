@@ -22,5 +22,5 @@ it('follows what is computed from a change, through other resources', () => {
       'sync',
     ]),
   );
-  expect(affectedBy(['settings'])).toEqual(new Set(['settings', 'recurring']));
+  expect(affectedBy(['settings'])).toEqual(new Set(['settings', 'recurring', 'summary']));
 });

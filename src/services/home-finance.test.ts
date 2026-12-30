@@ -41,9 +41,15 @@ it('reconciles salary, refunds, net transfers and pending bills to the agora', (
     currencyCode: 'ILS',
     charges: [{ status: 'expected', amount: 300, date: '2026-09-18' }],
   } as RecurringPayment;
+  // A separate purchase at the same merchant must not cancel a bill.
+  for (const other of [row(-5, 'power'), row(-300, 'power', '2026-09-01')]) {
+    const pending = { ...other, status: 'pending' };
+    expect(calculateHome([pending], month, today, [bill]).free).toBe(other.amount - 300);
+  }
   const result = calculateHome(rows, month, today, [bill, { ...bill, name: 'insurance' }]);
   expect(result).toMatchObject({
     capacity: 12000,
+    posted: { credits: 300.03, debits: 7300.15, previousDebits: 0 },
     received: 0,
     expected: 12000,
     netSpent: 5000.12,

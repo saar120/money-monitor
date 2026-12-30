@@ -156,7 +156,11 @@ export function calculateHome(
         if (c.status !== 'expected' || !c.date.startsWith(month)) continue;
         const match = pending.find(
           (r) =>
-            unused.has(r) && r.accountId === p.accountId && payer(r.description) === payer(p.name),
+            unused.has(r) &&
+            r.accountId === p.accountId &&
+            payer(r.description) === payer(p.name) &&
+            cents(-r.amount) === cents(c.amount) &&
+            Math.abs(day(r.date) - day(c.date)) <= 5,
         );
         if (match) {
           unused.delete(match);
@@ -221,6 +225,14 @@ export function calculateHome(
     yearSaved: pair || !through ? null : (saved - prior) / 100,
     capacity,
     free: unknown || !through ? null : free / 100,
+    posted: {
+      credits: total(current.filter((r) => r.amount > 0)) / 100,
+      debits: Math.abs(total(current.filter((r) => r.amount < 0))) / 100,
+      previousDebits:
+        Math.abs(
+          total(previous[2].filter((r) => r.amount < 0 && (!live || day(r.date) <= through))),
+        ) / 100,
+    },
     received: received / 100,
     netSpent: spent / 100,
     expected: byKind('salary') / 100,

@@ -10,6 +10,7 @@ const bootstrap = ipcRenderer.sendSync('renderer:bootstrap') as {
   origin: string;
   token: string;
   version: string;
+  supportsUpdates: boolean;
   dataPath: string;
   appearance: Appearance;
   material?: 'mica' | null;
@@ -102,6 +103,7 @@ document.addEventListener('drop', (event) => event.preventDefault());
 
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+  supportsUpdates: bootstrap?.supportsUpdates ?? false,
   getAppVersion: () => bootstrap?.version ?? 'unknown',
   getAuthToken: () => (isTrustedDocument() ? (bootstrap?.token ?? '') : ''),
   getDataPath: () => (isTrustedDocument() ? (bootstrap?.dataPath ?? '') : ''),

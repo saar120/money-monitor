@@ -298,9 +298,9 @@ export function MonthBoard({
         daysTotal: model.daysTotal,
         heroMode: model.heroMode,
         planned: model.budgetsPlanned,
-        series: model.finance?.daily ?? [],
-        forecast: model.finance?.forecast ?? [],
-        prevSeries: [],
+        series: model.paceSeries,
+        forecast: model.finance?.forecast,
+        prevSeries: model.prevPaceSeries,
         marks: model.dayMarks,
       }),
     [
@@ -311,6 +311,8 @@ export function MonthBoard({
       model.daysTotal,
       model.heroMode,
       model.finance,
+      model.paceSeries,
+      model.prevPaceSeries,
     ],
   );
 
@@ -400,7 +402,7 @@ export function MonthBoard({
   const weekdays = useMemo(() => weekdayHeaders(), []);
   const selectedCell = calLayout.days.get(selectedDay);
   const chipSign = isRtl ? -1 : 1;
-  const hasPaceSeries = Boolean(model.finance?.daily.length);
+  const hasPaceSeries = model.paceSeries.length > 0;
 
   const toggleSwitch = (
     <View style={[styles.toggle, { backgroundColor: colors.fill }]} accessibilityRole="tablist">

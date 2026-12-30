@@ -22,7 +22,7 @@ Physical-device builds support Xcode 27 through Expo SDK 57's official `ios.enab
 
 Money Monitor for iPhone is a thin, private client of the Mac app. The Mac remains authoritative for financial data, calculations, scraping, AI, credentials, and administration; the phone consumes its authenticated mobile API and stores its device credential in the iOS Keychain.
 
-- **Home** gives a five-second view of spending, income, pace, budgets, and attention items. Tap spending, income, or net cash flow to inspect the included transactions through the selected reporting date without replacing your Activity search.
+- **Home** shows household free cash flow, net savings and typical monthly savings capacity. Pace and Calendar remember the last view. Choosing one person shows spending for that person and keeps the owner filter in Activity. Older Saved Views without cash-flow data show spending or budget room.
 - **Activity** offers shortcuts for this month, pending transactions, expenses, and credits. Remove individual filters above the list or clear the search and filters together.
 - **Review** presents one transaction at a time. Choose a category, change the owner or inclusion, then confirm or defer the card.
 - **Explore** shows a spending mosaic and a ranked list with month-to-month changes. Large text uses the list alone. Open categories and merchants for their history and transactions. The same tab holds cash flow, budgets, subscriptions and net worth. Swipe the subscriptions calendar by month or inspect a payment. Scrub the net worth chart to see past balances.

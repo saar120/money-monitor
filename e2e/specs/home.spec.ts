@@ -19,6 +19,16 @@ test.describe('the month at a glance', () => {
     expect(await home.boardView()).toBe('Pace');
   });
 
+  test('posted debits lead to included purchases through today', async ({ app, backend }) => {
+    await editElsewhere(backend, market.description, { ignored: true });
+    await editElsewhere(backend, books.description, { effectiveDate: `${THIS_MONTH}-28` });
+    const behind = await reported(backend, { ...soFar, maxAmount: '-0.01' });
+    await app.home.open();
+    await app.home.openPosted('Debits');
+    await expect.poll(() => app.activity.count()).toBe(behind.count);
+    expect(await app.activity.totals()).toEqual({ income: 0, spending: behind.spending });
+  });
+
   test('a category total counts refunds and opens its transactions', async ({ app, backend }) => {
     await editElsewhere(backend, refund.description, { category: 'utilities' });
     const behind = await reported(backend, { ...soFar, category: 'utilities' });

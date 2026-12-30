@@ -2,6 +2,8 @@ import { defineText } from '@/i18n/text';
 
 export const homeTexts = defineText({
   en: {
+    credits: 'Credits',
+    debits: 'Debits',
     free: 'Free cash flow',
     estimated: 'Estimated free cash flow',
     saved: 'Saved this month',
@@ -47,6 +49,8 @@ export const homeTexts = defineText({
     missingFigure: '—',
   },
   he: {
+    credits: 'זיכויים',
+    debits: 'חיובים',
     free: 'תזרים חופשי',
     estimated: 'תזרים חופשי משוער',
     saved: 'נחסך החודש',

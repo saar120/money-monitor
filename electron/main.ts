@@ -439,6 +439,7 @@ ipcMain.on('renderer:bootstrap', (event) => {
       origin: trustedRendererOrigin,
       token: authToken,
       version: app.getVersion(),
+      supportsUpdates: app.isPackaged,
       dataPath: dataDir,
       appearance: appearance?.current(),
       material: supportsWindowsMica(process.platform) ? 'mica' : null,

@@ -124,6 +124,7 @@ export type MobileAccessPairingActionResult =
 export interface DesktopBridge {
   /** Node's `process.platform`: `darwin`, `win32` or `linux`. */
   readonly platform: string;
+  readonly supportsUpdates: boolean;
   getAppVersion(): string;
   getAuthToken(): string;
   getDataPath(): string;

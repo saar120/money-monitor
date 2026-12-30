@@ -175,6 +175,7 @@ export function installDesktopBridge(options: DesktopOptions): void {
   const electronAPI: DesktopBridge = {
     platform,
     getAuthToken: () => '',
+    supportsUpdates: true,
     getAppVersion: () => '9.9.9-e2e',
     getDataPath: () => '/e2e/data',
     getAppearance: () => ({ ...appearance }),

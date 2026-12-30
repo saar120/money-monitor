@@ -209,19 +209,12 @@ export function budgetHeadline(
   };
 }
 
-/**
- * Pure model for the iPhone Home screen.
- * Mirrors the desktop Home rules (`3-screens-desktop.md`, `desktop-ui/src/features/home/model.ts`):
- * - Hero is "Left in budgets" (or "Over budgets") for current/future months when scope is Everyone
- *   and monthly budgets exist; otherwise "Spent in <month>".
- * - Shekel totals never mix non-ILS currencies (`isShekel`).
- * - Spending parts and refunds use `spendingParts` / `flowOf` from `src/shared/spending.ts`.
- * - Still coming and late charges use `calendarHeadline`, `chargesInMonth`, `isLate` from
- *   `src/shared/subscription-calendar.ts`.
- * - Pace series last point ALWAYS equals `heroValue`.
- */
+// Use the Mac's cash-flow series when available. Member views and older Saved
+// Views fall back to the existing spending or budget series without forecasting.
 export function computePhoneHomeModel(input: ComputePhoneHomeInput): HomeModel {
-  const { overview, today, scope, transactions, recurring } = input;
+  const { overview, today, scope, transactions } = input;
+  // Older subscription lists have no owner. Never attribute household bills to one person.
+  const recurring = scope || overview.homeFinance ? [] : input.recurring;
   const monthKey = overview.monthKey;
   const daysTotal = daysInMonth(monthKey);
   const monthKind = getMonthKind(monthKey, today);

@@ -254,6 +254,7 @@ test.describe('editing one transaction', () => {
     await expect
       .poll(async () => (await app.activity.rows()).map((row) => row.description))
       .not.toContain(books.description);
+    await expect.poll(() => app.activity.details()).toBeNull();
 
     await app.activity.open({ month: LAST_MONTH });
     await expect

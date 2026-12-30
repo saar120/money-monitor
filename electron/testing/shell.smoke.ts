@@ -52,8 +52,10 @@ test('opens the UI on isolated data, keeps secrets encrypted and quits cleanly',
     dataPath: window.electronAPI.getDataPath(),
     token: window.electronAPI.getAuthToken(),
     platform: window.electronAPI.platform,
+    supportsUpdates: window.electronAPI.supportsUpdates,
   }));
   expect(bridge).toMatchObject({ dataPath: dataDir, platform: process.platform });
+  expect(bridge.supportsUpdates).toBe(Boolean(process.env.MM_SHELL_EXECUTABLE));
   expect(bridge.token).toMatch(/^[0-9a-f]{64}$/);
 
   // SQLite answers through the API, and only with the token.

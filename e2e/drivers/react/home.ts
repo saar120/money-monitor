@@ -126,6 +126,9 @@ export function reactHome(page: Page, shell: ShellDriver): HomeDriver {
       return parseAmount(amount!);
     },
 
+    async openPosted(kind) {
+      await main.getByRole('link', { name: new RegExp('^' + kind) }).click();
+    },
     freeCash: heroAmount,
     openSavings: () => figure('saved').click(),
     // A plain click opens the category in Explore; with the command key, its transactions.

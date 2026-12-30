@@ -23,7 +23,7 @@ name: Inbox-zero, no-budget, and slower-spending states stay truthful
       MM_FIXTURE_SCENARIO: no-budget
 - tapOn:
     id: tab-home
-- assertVisible: 'Free cash flow'
+- assertVisible: 'Spent'
 - assertNotVisible: 'Left in budgets'
 - launchApp:
     clearState: true

@@ -40,6 +40,7 @@ export interface HomeDriver {
   recentTransactions(): Promise<{ description: string; amount: number }[]>;
   attention(): Promise<HomeAttention>;
   cashByDay(day: number): Promise<number>;
+  openPosted(kind: 'Credits' | 'Debits'): Promise<void>;
   freeCash(): Promise<number | null>;
   openSavings(): Promise<void>;
   openCategory(category: string): Promise<void>;

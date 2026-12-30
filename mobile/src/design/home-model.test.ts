@@ -143,3 +143,18 @@ test('the day list opens on the latest day with activity, but an empty day stays
   assert.equal(picked?.day, 31);
   assert.deepEqual(picked?.transactions, []);
 });
+
+test('a single owner has a spending curve without household bills', () => {
+  const overview = fixtureScenarios.normal;
+  const model = computePhoneHomeModel({
+    overview,
+    today: overview.currentDate,
+    scope: 'Saar',
+    transactions: overview.transactions,
+    recurring: fixtureRecurringPayments(overview).payments,
+  });
+  assert.ok(model.spent > 0);
+  assert.equal(model.paceSeries.at(-1)?.value, model.spent);
+  assert.deepEqual(model.upcomingCharges, []);
+  assert.equal(model.stillComing, 0);
+});

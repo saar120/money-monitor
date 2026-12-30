@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { isCategorizing, transactionQueries } from '@/api/transactions';
 import { useMonthCommands, usePageCommands } from '@/domain/commands';
 import { ScopeSelect } from '@/domain/ScopeSelect';
@@ -117,6 +117,28 @@ export function ActivityPage() {
       });
     }
   }
+
+  // Deep links can open records outside the loaded pages. Only dismiss a record
+  // that was actually in the list before the refreshed filters or edits removed it.
+  const previouslyListed = useRef<number | undefined>(undefined);
+  const dismissMissing = useEffectEvent(() => {
+    // Blurring an edited date can refresh the list while a different row is opening.
+    if (lastOpenedIdRef.current !== null && lastOpenedIdRef.current !== transactionId) return;
+    void navigate({
+      search: (current) =>
+        current.transactionId === transactionId
+          ? { ...current, transactionId: undefined }
+          : current,
+      replace: true,
+      resetScroll: false,
+    });
+  });
+  useEffect(() => {
+    if (!listQuery.isSuccess || listQuery.isFetching) return;
+    if (transactionId !== undefined && previouslyListed.current === transactionId && openIndex < 0)
+      dismissMissing();
+    previouslyListed.current = openIndex >= 0 ? transactionId : undefined;
+  }, [transactionId, openIndex, listQuery.isSuccess, listQuery.isFetching]);
 
   function advanceReview(id: number) {
     if (search.review !== 'needed' || id !== transactionId) return;

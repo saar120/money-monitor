@@ -75,6 +75,8 @@ export function ActivityFiltersSheet({
     if (picker === 'account') {
       const account = accounts.find((item) => item.label === selected);
       setDraft((current) => ({ ...current, account: selected, accountId: account?.id }));
+    } else if (picker === 'category') {
+      setDraft((current) => ({ ...current, category: selected, categories: undefined }));
     } else if (picker === 'inclusion') {
       setDraft((current) => ({
         ...current,
@@ -97,6 +99,7 @@ export function ActivityFiltersSheet({
     draft.account ||
     draft.accountId ||
     draft.category ||
+    draft.categories?.length ||
     draft.owner ||
     draft.status ||
     draft.direction ||

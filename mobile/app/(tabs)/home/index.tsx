@@ -26,6 +26,7 @@ import { Figure } from '@/design/Figure';
 import {
   buildPhoneDayFeed,
   categoryColorFor,
+  budgetLabelKey,
   computePhoneHomeModel,
   daysInMonth,
   type HomeAttentionEntry,
@@ -312,18 +313,20 @@ export default function HomeScreen() {
 
   const activityHref = (flow: 'debit' | 'credit' | 'net', throughDate = home.currentDate) => ({
     pathname: '/monthly-activity' as const,
-    params: { through: throughDate, flow },
+    params: { through: throughDate, flow, owner: scope ?? undefined },
   });
 
   // Hero state (live vs scrubbed).
   const isScrubbing = scrubDay !== null && boardView === 'pace';
   const f = model.finance;
-  const heroAmount = isScrubbing ? f?.daily[scrubDay]?.value : f?.free;
+  const heroAmount = isScrubbing ? model.paceSeries[scrubDay]?.value : f ? f.free : model.heroValue;
   const heroLabel =
     refreshNotice ??
     (isScrubbing
       ? formatWeekdayDayMonth(model.monthKey + '-' + String(scrubDay).padStart(2, '0'))
-      : t(f?.upcoming.length ? 'estimatedCash' : 'freeCash'));
+      : f
+        ? t(f.upcoming.length ? 'estimatedCash' : 'freeCash')
+        : t(model.heroMode === 'left' ? budgetLabelKey(model.isOverBudget) : 'spent'));
   const year = home.monthKey.slice(0, 4);
   const savingsHref = (from: string, through = home.currentDate) => ({
     pathname: '/monthly-activity' as const,
@@ -527,7 +530,11 @@ export default function HomeScreen() {
           <Text style={[styles.heroLabel, { color: colors.muted }]}>{heroLabel}</Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push(activityHref('net'))}
+            onPress={() => {
+              if (!f && model.heroMode === 'left') {
+                router.push({ pathname: '/budgets', params: { month: home.monthKey } });
+              } else router.push(activityHref(f ? 'net' : 'debit'));
+            }}
             testID="home-hero-figure"
           >
             {heroAmount == null ? (
@@ -557,58 +564,65 @@ export default function HomeScreen() {
               />
             )}
           </Pressable>
-          <View
-            style={{
-              width: '100%',
-              flexDirection: stack ? 'column' : 'row',
-              gap: 6,
-              marginTop: 10,
-            }}
-          >
-            {figures.map((fig) => (
-              <Pressable
-                disabled={fig.value == null}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  fig.label +
-                  ', ' +
-                  (fig.value == null
-                    ? '—'
-                    : formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text)
-                }
-                key={fig.label}
-                onPress={() => router.push(fig.href)}
-                style={{
-                  flex: stack ? undefined : 1,
-                  flexDirection: stack ? 'row' : 'column',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 3,
-                }}
-              >
-                <Text
-                  style={{ color: colors.muted, fontSize: 13, textAlign: 'center', flexShrink: 1 }}
-                >
-                  {fig.label}
-                </Text>
-                <Text
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
+          {f && (
+            <View
+              style={{
+                width: '100%',
+                flexDirection: stack ? 'column' : 'row',
+                gap: 6,
+                marginTop: 10,
+              }}
+            >
+              {figures.map((fig) => (
+                <Pressable
+                  disabled={fig.value == null}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    fig.label +
+                    ', ' +
+                    (fig.value == null
+                      ? '—'
+                      : formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text)
+                  }
+                  key={fig.label}
+                  onPress={() => router.push(fig.href)}
                   style={{
-                    fontSize: 19,
-                    fontWeight: '600',
-                    fontVariant: ['tabular-nums'],
-                    color: colors.ink,
-                    flexShrink: 1,
+                    flex: stack ? undefined : 1,
+                    flexDirection: stack ? 'row' : 'column',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 3,
                   }}
                 >
-                  {fig.value == null
-                    ? '—'
-                    : '⁦' + formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text + '⁩'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 13,
+                      textAlign: 'center',
+                      flexShrink: 1,
+                    }}
+                  >
+                    {fig.label}
+                  </Text>
+                  <Text
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 19,
+                      fontWeight: '600',
+                      fontVariant: ['tabular-nums'],
+                      color: colors.ink,
+                      flexShrink: 1,
+                    }}
+                  >
+                    {fig.value == null
+                      ? '—'
+                      : '⁦' + formatFigureParts(fig.value, 'ILS', { decimals: 2 }).text + '⁩'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
         {/* The Calendar / Pace Board */}
         <View style={styles.boardWrap}>
@@ -656,6 +670,7 @@ export default function HomeScreen() {
                             params: {
                               through: home.currentDate,
                               categories: JSON.stringify([item.id]),
+                              owner: scope ?? undefined,
                               title: item.label,
                             },
                           },

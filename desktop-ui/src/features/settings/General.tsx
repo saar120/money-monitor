@@ -69,7 +69,7 @@ export function General({ form }: { form: Form }) {
           {appearance.isError && <Failure />}
         </fieldset>
       </GroupedRows>
-      {form.saved.isElectron && (
+      {bridge?.supportsUpdates && (
         <Section loading={<div className="h-36 animate-pulse rounded-card bg-fill" />}>
           <Updates />
         </Section>
