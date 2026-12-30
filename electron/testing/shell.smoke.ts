@@ -138,12 +138,27 @@ test('gives the page its theme, accent and language before the first script and 
 });
 
 test('remembers window bounds across launches', async () => {
-  const bounds = { x: 120, y: 90, width: 960, height: 640 };
   const first = await open();
-  await first.app.evaluate(
-    ({ BrowserWindow }, next) => BrowserWindow.getAllWindows()[0].setBounds(next),
-    bounds,
-  );
+  // Keep the window off-centre but fully inside the runner's usable display.
+  // macOS moves windows that extend past the Dock or screen edge on launch.
+  const bounds = await first.app.evaluate(({ BrowserWindow, screen }) => {
+    const area = screen.getPrimaryDisplay().workArea;
+    const width = Math.min(960, area.width);
+    const height = Math.min(640, area.height);
+    const next = {
+      x: area.x + Math.floor((area.width - width) / 4),
+      y: area.y + Math.floor((area.height - height) / 4),
+      width,
+      height,
+    };
+    BrowserWindow.getAllWindows()[0].setBounds(next);
+    return next;
+  });
+  await expect
+    .poll(() =>
+      first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds()),
+    )
+    .toEqual(bounds);
   expect(await first.quit()).toBe(0);
 
   const second = await open();
