@@ -16,7 +16,7 @@
     "expo-font": "~57.0.3",
     "expo-glass-effect": "~57.0.4",
     "expo-haptics": "~57.0.3",
-    "expo-linking": "~57.0.11",
+    "expo-linking": "~58.0.18",
     "expo-local-authentication": "~57.0.3",
     "expo-localization": "~57.0.2",
     "expo-router": "~57.0.23",
