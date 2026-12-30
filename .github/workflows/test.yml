@@ -75,7 +75,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:shell
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-${{ matrix.os }}
@@ -114,7 +114,7 @@ jobs:
           MM_SHELL_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\Money Monitor.exe
         run: npm run test:shell
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-windows-package
