@@ -119,7 +119,19 @@ export const TransactionRow = memo(function TransactionRow(props: TransactionRow
         data-row-open=""
         title={note ? `${transaction.description}\n${note}` : transaction.description}
         aria-current={open || undefined}
-        onClick={(event) => onOpen(id, event.detail === 0)}
+        onMouseDown={(event) => {
+          // Blurring the date can remove its row and move this button before mouseup.
+          if (
+            event.button === 0 &&
+            document.activeElement?.matches('[data-transaction-details] input[type=date]')
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onOpen(id, event.detail === 0);
+        }}
         className="flex min-h-11 min-w-0 grow items-center gap-2.5 rounded-small py-1.5 text-start focus-ring-inset"
       >
         {showDate && (

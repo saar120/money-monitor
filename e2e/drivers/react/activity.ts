@@ -126,8 +126,16 @@ export function reactActivity(page: Page, shell: ShellDriver): ActivityDriver {
       choose(page, row(description).first().getByRole('combobox'), category),
 
     async openTransaction(description) {
-      await row(description).first().locator('[data-row-open]').click();
-      await inspector.getByRole('heading').first().waitFor();
+      const target = row(description).first();
+      const id = await target.getAttribute('data-transaction');
+      // A normal mouse press gives a blur-triggered save time to reorder the list.
+      const editingDate = await inspector.locator('input[type=date]:focus').count();
+      await target.locator('[data-row-open]').click({ delay: editingDate ? 150 : 0 });
+      await page
+        .locator(`[data-transaction-details="${id}"]`)
+        .getByRole('heading')
+        .first()
+        .waitFor();
     },
     async details() {
       return whileShown(inspector, async () => {
