@@ -1,0 +1,42 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Needs-attention fixture is reproducible
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: needs-attention
+- tapOn:
+    id: tab-home
+- assertVisible:
+    id: home-screen
+- assertVisible: 'Over budgets'
+- tapOn:
+    id: home-attention
+- tapOn:
+    id: budget-attention
+- assertVisible:
+    id: budgets-screen
+- tapOn:
+    point: 7%, 10%
+- tapOn:
+    id: home-attention
+- tapOn:
+    id: account-attention
+- assertVisible:
+    id: account-attention-screen
+- assertVisible: 'Amex · 1004'
+- assertVisible: 'Connection needs attention'
+- assertVisible: 'Isracard · 3098'
+- assertVisible: 'Last updated yesterday'
+- assertVisible: 'Max · 7712'
+- assertVisible: 'Never synced'
+- assertVisible: 'Bank Hapoalim · 2468'
+- assertVisible: 'Last updated 3 days ago'
+- assertVisible: 'Altshuler pension'
+- assertVisible: 'Last valued 8 days ago'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- assertVisible:
+    id: home-screen

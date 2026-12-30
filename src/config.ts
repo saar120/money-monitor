@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { writeFileAtomicSync } from './atomic-write.js';
 import { configPath } from './paths.js';
 import {
   isSafeStorageAvailable,
@@ -8,8 +9,10 @@ import {
   decryptSecret,
   isEncrypted,
 } from './safe-storage.js';
+import { hardenOwnerOnlyFile } from './user-data-permissions.js';
 
 export const isElectronMode = !!process.env.MONEY_MONITOR_DATA_DIR;
+const isMcpMode = process.env.MONEY_MONITOR_MCP_MODE === '1';
 
 // ── Keys whose values are secrets (encrypted at rest, redacted in API responses) ─
 export const SECRET_KEYS = new Set([
@@ -21,7 +24,9 @@ export const SECRET_KEYS = new Set([
   'OPENCODE_API_KEY',
   'GEMINI_API_KEY',
   'OPENROUTER_API_KEY',
+  'TYPESAFE_API_KEY',
   'TELEGRAM_BOT_TOKEN',
+  'MOBILE_PUBLIC_ID_KEY',
 ]);
 
 // ── Config file helpers (Electron mode) ─────────────────────────────────────
@@ -51,24 +56,24 @@ export function loadConfigFile(): Record<string, string> | null {
           `[Config] Failed to decrypt ${key}:`,
           err instanceof Error ? err.message : err,
         );
-        // Remove the corrupted value so the user can re-enter it
-        delete raw[key];
+        throw new Error(
+          `Cannot decrypt ${key}; unlock the original OS keychain before continuing`,
+          { cause: err },
+        );
       }
     }
   }
   return raw;
 }
 
-/** Whether a config file has been written (cached to avoid repeated disk reads). */
-let _configFileExists: boolean | null = null;
-
-export function configFileExists(): boolean {
-  if (_configFileExists !== null) return _configFileExists;
-  _configFileExists = loadRawConfigFile() !== null;
-  return _configFileExists;
-}
-
 export function saveConfigFile(settings: Record<string, string>): void {
+  if (
+    isElectronMode &&
+    !isSafeStorageAvailable() &&
+    Object.entries(settings).some(([key, value]) => SECRET_KEYS.has(key) && value)
+  ) {
+    throw new Error('Secure storage is required to save desktop secrets');
+  }
   const existing = loadRawConfigFile() ?? {};
   // Encrypt secret values when safe storage is available
   const toWrite: Record<string, string> = {};
@@ -80,10 +85,11 @@ export function saveConfigFile(settings: Record<string, string>): void {
     }
   }
   const merged = { ...existing, ...toWrite };
-  writeFileSync(configPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
-  _configFileExists = true;
+  writeFileAtomicSync(configPath, JSON.stringify(merged, null, 2));
+  if (isElectronMode) hardenOwnerOnlyFile(configPath);
   // Update process.env with plaintext values and re-parse config
   for (const [key, value] of Object.entries(settings)) {
+    if (!isKnownConfigEnvironmentKey(key)) continue;
     process.env[key] = String(value);
   }
   config = envSchema.parse(process.env);
@@ -93,9 +99,19 @@ export function saveConfigFile(settings: Record<string, string>): void {
 
 const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 const BATCH_THINKING_LEVELS = ['inherit', ...THINKING_LEVELS] as const;
+
+const booleanEnvValue = z.preprocess((value) => {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+}, z.boolean());
 const envSchema = z.object({
   PORT: z.coerce.number().default(3000),
   HOST: z.string().default('127.0.0.1'),
+  // Existing installations without the flag keep their completed setup.
+  ONBOARDING_COMPLETED: booleanEnvValue.default(true),
+  APP_LANGUAGE: z.enum(['system', 'en', 'he']).default('system'),
+  APP_THEME: z.enum(['system', 'light', 'dark']).default('system'),
   CREDENTIALS_MASTER_KEY: z.string().min(1, 'CREDENTIALS_MASTER_KEY is required'),
   SCRAPE_CRON: z.string().default('0 6 * * *'),
   SCRAPE_TIMEZONE: z.string().default('Asia/Jerusalem'),
@@ -108,6 +124,8 @@ const envSchema = z.object({
   AI_BATCH_PROVIDER: z.string().default(''),
   AI_BATCH_MODEL_ID: z.string().default(''),
   AI_BATCH_THINKING_LEVEL: z.enum(BATCH_THINKING_LEVELS).default('inherit'),
+  CATEGORIZATION_PROVIDER: z.enum(['llm', 'typesafe', 'local']).default('llm'),
+  TYPESAFE_API_KEY: z.string().default(''),
   OPENAI_API_KEY: z.string().default(''),
   OPENCODE_API_KEY: z.string().default(''),
   GEMINI_API_KEY: z.string().default(''),
@@ -119,11 +137,53 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().optional(),
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_ALLOWED_USERS: z.string().optional(),
+  ISRACARD_SECTORS: booleanEnvValue.default(false),
   SCRAPE_TIMEOUT: z.coerce.number().default(120000),
-  SCRAPE_SHOW_BROWSER: z.coerce.boolean().default(false),
+  SCRAPE_SHOW_BROWSER: booleanEnvValue.default(false),
   AI_MAX_TURNS: z.coerce.number().int().min(1).max(20).default(8),
-  AUTO_UPDATE_ENABLED: z.coerce.boolean().default(true),
+  AUTO_UPDATE_ENABLED: booleanEnvValue.default(true),
+  MOBILE_ACCESS_ENABLED: booleanEnvValue.default(false),
+  MOBILE_ACCESS_HTTPS_PORT: z.coerce.number().int().min(1).max(65_535).default(8443),
+  MOBILE_SERVER_ID: z.string().uuid().optional(),
+  MOBILE_PUBLIC_ID_KEY: z.string().min(32).optional(),
 });
+
+const CONFIG_ENVIRONMENT_KEYS = new Set(Object.keys(envSchema.shape));
+
+function isKnownConfigEnvironmentKey(key: string): boolean {
+  return CONFIG_ENVIRONMENT_KEYS.has(key);
+}
+
+/** Apply only schema-owned config fields; unknown fields remain untouched on disk. */
+export function applyConfigFileToEnvironment(
+  raw: Readonly<Record<string, string>>,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  for (const [key, value] of Object.entries(raw)) {
+    if (!isKnownConfigEnvironmentKey(key)) continue;
+    // Don't override env vars set by the Electron main process.
+    if (value == null || environment[key]) continue;
+    let plain = value;
+    if (SECRET_KEYS.has(key) && isEncrypted(value)) {
+      try {
+        plain = decryptSecret(value);
+      } catch (err) {
+        if (!isMcpMode) {
+          console.error(
+            `[Config] Failed to decrypt ${key}:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+        if (!isMcpMode)
+          throw new Error(`Cannot decrypt ${key}; refusing to replace stored secrets`, {
+            cause: err,
+          });
+        continue;
+      }
+    }
+    environment[key] = String(plain);
+  }
+}
 
 export type Config = z.infer<typeof envSchema>;
 export let config: Config;
@@ -138,29 +198,36 @@ if (!isElectronMode) {
   // Electron: load config.json into process.env (single disk read for both load and migration)
   const raw = loadRawConfigFile();
   if (raw) {
-    for (const [key, value] of Object.entries(raw)) {
-      // Don't override env vars set by the Electron main process
-      if (value == null || process.env[key]) continue;
-      let plain = value;
-      if (SECRET_KEYS.has(key) && isEncrypted(value)) {
-        try {
-          plain = decryptSecret(value);
-        } catch (err) {
-          console.error(
-            `[Config] Failed to decrypt ${key}:`,
-            err instanceof Error ? err.message : err,
-          );
-          continue; // skip corrupted value
-        }
-      }
-      process.env[key] = String(plain);
-    }
+    applyConfigFileToEnvironment(raw);
+  }
+  // Security bootstrap creates config.json before the UI opens; track setup separately.
+  if (!raw && !isMcpMode) {
+    process.env.CREDENTIALS_MASTER_KEY ||= randomBytes(32).toString('hex');
+    saveConfigFile({
+      CREDENTIALS_MASTER_KEY: process.env.CREDENTIALS_MASTER_KEY,
+      ONBOARDING_COMPLETED: 'false',
+    });
   }
   // Auto-generate CREDENTIALS_MASTER_KEY if not set (first launch)
   if (!process.env.CREDENTIALS_MASTER_KEY) {
     const key = randomBytes(32).toString('hex');
+    // The MCP helper cannot access Electron safeStorage and never scrapes.
     process.env.CREDENTIALS_MASTER_KEY = key;
-    saveConfigFile({ CREDENTIALS_MASTER_KEY: key });
+    if (!isMcpMode) saveConfigFile({ CREDENTIALS_MASTER_KEY: key });
+  }
+  // Persist a non-secret server identity independently of process ports and
+  // app versions. Pairing profiles use this to detect a different Mac/source.
+  if (!isMcpMode && !process.env.MOBILE_SERVER_ID) {
+    const serverId = randomUUID();
+    process.env.MOBILE_SERVER_ID = serverId;
+    saveConfigFile({ MOBILE_SERVER_ID: serverId });
+  }
+  // Separate pseudonymization from both the desktop bearer token and the bank
+  // credential key. Rotating either must not change public mobile identifiers.
+  if (!isMcpMode && !process.env.MOBILE_PUBLIC_ID_KEY) {
+    const publicIdKey = randomBytes(32).toString('base64url');
+    process.env.MOBILE_PUBLIC_ID_KEY = publicIdKey;
+    saveConfigFile({ MOBILE_PUBLIC_ID_KEY: publicIdKey });
   }
   // Migrate plaintext secrets to encrypted form when safe storage becomes available
   if (isSafeStorageAvailable() && raw) {

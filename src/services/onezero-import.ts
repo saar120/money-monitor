@@ -1,8 +1,9 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { acceptFinancialCommand } from './financial-command.js';
+import { enqueuePostImport, runPostImport } from './post-import.js';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { accounts, transactions } from '../db/schema.js';
-import { applyOwnership } from './ownership.js';
-import { batchCategorize } from '../ai/agent.js';
 import {
   computeCollisionTransactionHash,
   computeLegacyTransactionHash,
@@ -10,28 +11,17 @@ import {
 } from './transaction-identity.js';
 import {
   parseOneZeroWorkbook,
-  type OneZeroInvalidRow,
   type OneZeroParsedRow,
   type OneZeroParseResult,
 } from './onezero-parser.js';
+import type {
+  OneZeroImportCommitResult,
+  OneZeroImportPreview,
+} from '../shared/api/onezero-import.js';
+
+export type { OneZeroImportCommitResult, OneZeroImportPreview };
 
 const REFERENCE_META_KEY = 'oneZeroReference';
-
-export interface OneZeroImportPreview {
-  rowCount: number;
-  dateRange: { from: string; to: string } | null;
-  newCount: number;
-  duplicateCount: number;
-  matchedExistingCount: number;
-  ambiguousCount: number;
-  invalidRows: OneZeroInvalidRow[];
-}
-
-export interface OneZeroImportCommitResult {
-  imported: number;
-  linked: number;
-  duplicates: number;
-}
 
 type ExistingTransaction = typeof transactions.$inferSelect;
 type ImportClassification =
@@ -179,10 +169,51 @@ export function createOneZeroImportPreview(
     matchedExistingCount: analysis.matchedExistingCount,
     ambiguousCount: analysis.ambiguousCount,
     invalidRows: parsed.invalidRows,
+    rows: analysis.classifications.map(({ kind, row }) => ({
+      row: row.row,
+      date: row.valueDate,
+      description: row.description,
+      amount: row.amount,
+      status: kind,
+    })),
   };
 }
 
-export function commitOneZeroImport(accountId: number, buffer: Buffer): OneZeroImportCommitResult {
+export function commitOneZeroImport(
+  accountId: number,
+  buffer: Buffer,
+  commandId: string = randomUUID(),
+): OneZeroImportCommitResult {
+  let jobId: number | undefined;
+  const accepted = acceptFinancialCommand(
+    db,
+    'desktop',
+    commandId,
+    {
+      kind: 'onezero-import',
+      accountId,
+      digest: createHash('sha256').update(buffer).digest('hex'),
+    },
+    () =>
+      applyOneZeroImport(accountId, buffer, (id) => {
+        jobId = id;
+      }),
+  );
+  // Admission happens after the financial effect, enrichment job and receipt commit.
+  if (jobId !== undefined) {
+    try {
+      void runPostImport(jobId).catch(() => {});
+    } catch {
+      /* The committed job remains recoverable on restart. */
+    }
+  }
+  return accepted;
+}
+function applyOneZeroImport(
+  accountId: number,
+  buffer: Buffer,
+  enqueued: (id: number) => void,
+): OneZeroImportCommitResult {
   const parsed = parseOneZeroWorkbook(buffer);
   const analysis = analyzeImport(accountId, parsed);
   if (parsed.invalidRows.length > 0) throw new Error('Import contains invalid rows');
@@ -249,18 +280,17 @@ export function commitOneZeroImport(accountId: number, buffer: Buffer): OneZeroI
       imported += 1;
       insertedIds.push(inserted.id);
     }
+
+    transaction
+      .update(accounts)
+      .set({ lastScrapedAt: new Date().toISOString() })
+      .where(eq(accounts.id, accountId))
+      .run();
   });
 
   if (insertedIds.length > 0) {
-    applyOwnership({ ids: insertedIds });
-    void batchCategorize(insertedIds.length, insertedIds)
-      .then(() => applyOwnership({ ids: insertedIds }))
-      .catch((error) => {
-        console.error(
-          '[OneZero import] Background categorization failed:',
-          error instanceof Error ? error.message : error,
-        );
-      });
+    const jobId = enqueuePostImport(`onezero:${accountId}`, insertedIds);
+    enqueued(jobId);
   }
 
   return { imported, linked, duplicates };

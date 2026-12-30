@@ -9,11 +9,10 @@ import {
   powerMonitor,
   powerSaveBlocker,
   safeStorage,
+  screen,
   shell,
-  systemPreferences,
   Tray,
 } from 'electron';
-import type { BrowserWindowConstructorOptions } from 'electron';
 import pkg from 'electron-updater';
 const { autoUpdater } = pkg;
 import { randomBytes } from 'node:crypto';
@@ -22,6 +21,31 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { NodeExecFileAdapter } from './mobile-access/exec-file-adapter.js';
+import type {
+  AppCommand,
+  MobileAccessControlSnapshot,
+  UpdateSnapshot,
+} from '../dist/shared/desktop-bridge.js';
+import { createAppearance } from './appearance.js';
+import { menuLabels } from './menu-labels.js';
+import { applicationMenu } from './menu-template.js';
+import { MobileAccessControl } from './mobile-access/mobile-access-control.js';
+import { MobileAccessRuntime } from './mobile-access/mobile-access-runtime.js';
+import { FileServeOwnershipStore } from './mobile-access/serve-ownership-store.js';
+import { resolveTailscaleExecutable } from './mobile-access/tailscale-executable.js';
+import { TailscaleServeCoordinator } from './mobile-access/tailscale-serve-coordinator.js';
+import { attachTextMenu, registerNativeShell } from './native-shell.js';
+import { startDesktopServer } from './security/desktop-server-bind-policy.js';
+import { isTrustedRendererURL, safeExternalURL } from './security/trusted-renderer.js';
+import { parsePreferences } from './shell-input.js';
+import {
+  supportsWindowsMica,
+  titleBarOverlay,
+  windowBackground,
+  windowChrome,
+} from './window-chrome.js';
+import { MIN_SIZE, readWindowState, restoreWindow, trackWindowState } from './window-state.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,6 +60,18 @@ const isWin = process.platform === 'win32';
 // "money-monitor" but we want the userData dir to be "Money Monitor".
 app.name = 'Money Monitor';
 
+// One running app per data directory, so an isolated test run never meets the installed app.
+// `exit` stops here; after `quit` the rest of this module would still open the database.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
+if (isWin) {
+  // Must equal the appId in package.json, which the installer puts on the Start menu shortcut.
+  // Without a match, Windows drops notifications and splits the taskbar icon.
+  app.setAppUserModelId(app.isPackaged ? 'com.money-monitor.app' : process.execPath);
+  // Translated x64 apps can stall before showing a window with virtual GPU drivers.
+  if (app.runningUnderARM64Translation) app.disableHardwareAcceleration();
+}
+
 // ── Fix PATH for packaged macOS apps (Finder/Spotlight launch with minimal PATH) ─
 if (isMac && !process.env.PATH?.includes('/usr/local/bin')) {
   try {
@@ -49,25 +85,6 @@ if (isMac && !process.env.PATH?.includes('/usr/local/bin')) {
   }
 }
 
-// ── Strip macOS quarantine from unpacked native modules on first launch ──────
-// When users download and extract the zip, macOS applies com.apple.quarantine
-// to all files.  The app itself is unsigned, so users must right-click → Open
-// on first launch.  Unpacked native binaries (better-sqlite3, puppeteer-core)
-// can still be blocked — stripping the attribute early prevents load errors.
-if (isMac && app.isPackaged) {
-  const appUnpacked = join(process.resourcesPath, 'app.asar.unpacked');
-  const quarantineDone = join(app.getPath('userData'), '.quarantine-stripped');
-  if (!existsSync(quarantineDone)) {
-    try {
-      execFileSync('/usr/bin/xattr', ['-cr', appUnpacked], { timeout: 10000 });
-      writeFileSync(quarantineDone, '', { mode: 0o600 });
-      console.log('[Electron] Quarantine attributes stripped from unpacked modules');
-    } catch (e) {
-      console.warn('[Electron] Failed to strip quarantine:', e instanceof Error ? e.message : e);
-    }
-  }
-}
-
 // ── 1. Set data directory BEFORE any backend import ──────────────────────────
 const dataDir = app.getPath('userData');
 process.env.MONEY_MONITOR_DATA_DIR = dataDir;
@@ -76,83 +93,52 @@ process.env.MONEY_MONITOR_DATA_DIR = dataDir;
 const authToken = randomBytes(32).toString('hex');
 process.env.API_TOKEN = authToken;
 
-// ── Expose app version for preload ───────────────────────────────────────────
-process.env.MM_APP_VERSION = app.getVersion();
+// ── 3. UI, theme and language, known before the window opens ────────────────
+const preferences = parsePreferences(readTextFile(join(dataDir, 'config.json')));
+let appearance: ReturnType<typeof createAppearance> | null = null;
+const windowStateFile = join(dataDir, 'window-state.json');
 
-// ── 3. Get system accent color ───────────────────────────────────────────────
-function getAccentColor(): string {
-  if (isMac || isWin) {
-    try {
-      const hex = systemPreferences.getAccentColor();
-      return `#${hex.slice(0, 6)}`;
-    } catch {
-      // Fall through to default
-    }
+/** Automated runs set this so no window appears on the developer's screen. */
+const isHiddenRun = process.env.MM_SHELL_HIDDEN === '1';
+
+function readTextFile(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
   }
-  return nativeTheme.shouldUseDarkColors ? '#0A84FF' : '#007AFF';
 }
 
-// ── 5. Native menu (platform-aware) ─────────────────────────────────────────
-function buildMenu() {
-  const template: Electron.MenuItemConstructorOptions[] = [];
+function updateDockIcon(): void {
+  if (!isMac || !app.dock) return;
 
-  // macOS gets the app-name submenu with hide/quit actions
-  if (isMac) {
-    template.push({
-      label: app.name,
-      submenu: [
-        { role: 'about' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    });
-  }
+  const filename = nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon-1024.png';
+  const icon = nativeImage.createFromPath(join(__dirname, 'icons', filename));
+  if (!icon.isEmpty()) app.dock.setIcon(icon);
+}
 
-  template.push(
-    {
-      label: 'File',
-      submenu: isMac ? [{ role: 'close' }] : [{ role: 'quit' }],
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    {
-      label: 'View',
-      submenu: [
-        // Only expose dev tools in development builds
-        ...(app.isPackaged
-          ? []
-          : [
-              { role: 'reload' as const },
-              { role: 'forceReload' as const },
-              { role: 'toggleDevTools' as const },
-              { type: 'separator' as const },
-            ]),
-        { role: 'togglefullscreen' },
-      ],
-    },
-    {
-      label: 'Window',
-      submenu: isMac
-        ? [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }]
-        : [{ role: 'minimize' }, { role: 'close' }],
-    },
-  );
+// ── 5. Menus ────────────────────────────────────────────────────────────────
+function currentLabels() {
+  return menuLabels(preferences.language, app.getLocale());
+}
 
+function buildMenus(): void {
+  const labels = currentLabels();
+  const template = applicationMenu({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    labels,
+    send: sendCommand,
+  });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: labels.open, click: showMainWindow },
+      { label: labels.syncAccounts, click: syncAccounts },
+      { type: 'separator' },
+      { label: isMac ? labels.quit : labels.exit, click: () => app.quit() },
+    ]),
+  );
 }
 
 // ── 6. Prevent macOS App Nap from suspending background work ─────────────────
@@ -165,102 +151,385 @@ console.log(`[Electron] Power save blocker started (id: ${powerSaveId})`);
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
+let mobileAccessControl: MobileAccessControl | null = null;
+let trustedRendererOrigin: string | null = null;
+let serverPort: number | null = null;
+let flushWindowState: () => Promise<void> = async () => {};
 
-function sendAccentColor() {
-  if (!mainWindow) return;
-  const color = getAccentColor();
-  mainWindow.webContents.executeJavaScript(
-    `document.documentElement.style.setProperty('--system-accent', '${color}')`,
-  );
+function showMainWindow(): void {
+  if (!mainWindow) {
+    if (serverPort !== null) createWindow(serverPort);
+    return;
+  }
+  if (isHiddenRun) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 }
 
+function sendCommand(command: AppCommand): void {
+  showMainWindow();
+  mainWindow?.webContents.send('shell:command', command);
+}
+
+function assertTrustedRenderer(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): void {
+  const senderURL = event.senderFrame?.url ?? event.sender.getURL();
+  if (
+    event.sender !== mainWindow?.webContents ||
+    event.senderFrame !== mainWindow?.webContents.mainFrame ||
+    !trustedRendererOrigin ||
+    !isTrustedRendererURL(senderURL, trustedRendererOrigin)
+  ) {
+    throw new Error('Renderer is not authorized for this operation');
+  }
+}
+
+function unavailableMobileAccessSnapshot(
+  lastActionError?: 'invalid_request',
+): MobileAccessControlSnapshot {
+  return {
+    enabled: false,
+    transport: {
+      status: 'stopped',
+      diagnostic: isMac ? 'integrationUnavailable' : 'platformUnsupported',
+    },
+    pairingAvailable: false,
+    pendingRequests: [],
+    devices: [],
+    ...(lastActionError ? { lastActionError } : {}),
+  };
+}
+
+function registerMobileAccessIpc(): void {
+  ipcMain.handle('mobile-access:get-state', (event) => {
+    assertTrustedRenderer(event);
+    return mobileAccessControl?.getSnapshot() ?? unavailableMobileAccessSnapshot();
+  });
+
+  ipcMain.handle('mobile-access:set-enabled', (event, enabled: unknown) => {
+    assertTrustedRenderer(event);
+    if (typeof enabled !== 'boolean') return unavailableMobileAccessSnapshot('invalid_request');
+    return mobileAccessControl?.setEnabled(enabled) ?? unavailableMobileAccessSnapshot();
+  });
+
+  ipcMain.handle('mobile-access:create-pairing', (event, replacementDeviceId: unknown) => {
+    assertTrustedRenderer(event);
+    if (replacementDeviceId !== undefined && typeof replacementDeviceId !== 'string') {
+      return { status: 'unavailable', reason: 'invalid_request' };
+    }
+    return (
+      mobileAccessControl?.createPairing(replacementDeviceId) ?? {
+        status: 'unavailable',
+        reason: 'pairing_unavailable',
+      }
+    );
+  });
+
+  ipcMain.handle('mobile-access:retry', (event) => {
+    assertTrustedRenderer(event);
+    return mobileAccessControl?.resume() ?? unavailableMobileAccessSnapshot();
+  });
+
+  ipcMain.handle('mobile-access:approve-pairing', (event, pairingId: unknown) => {
+    assertTrustedRenderer(event);
+    return (
+      mobileAccessControl?.approve(typeof pairingId === 'string' ? pairingId : '') ?? {
+        status: 'operation_failed',
+        reason: 'pairing_unavailable',
+      }
+    );
+  });
+
+  ipcMain.handle('mobile-access:reject-pairing', (event, pairingId: unknown) => {
+    assertTrustedRenderer(event);
+    return (
+      mobileAccessControl?.reject(typeof pairingId === 'string' ? pairingId : '') ?? {
+        status: 'operation_failed',
+        reason: 'pairing_unavailable',
+      }
+    );
+  });
+
+  ipcMain.handle('mobile-access:revoke-device', (event, deviceId: unknown) => {
+    assertTrustedRenderer(event);
+    if (!mobileAccessControl || typeof deviceId !== 'string') {
+      return unavailableMobileAccessSnapshot('invalid_request');
+    }
+    return mobileAccessControl.revoke(deviceId);
+  });
+}
+
+registerMobileAccessIpc();
+
+async function startMobileAccessIfEnabled(): Promise<void> {
+  if (!isMac) {
+    console.info('[MobileAccess] startupSkipped unsupported platformUnsupported');
+    return;
+  }
+
+  try {
+    const { config, saveConfigFile } = await import('../dist/config.js');
+    const connection = await import('../dist/db/connection.js');
+    const { db } = connection;
+    const { getNetWorth, getNetWorthHistory } = await import('../dist/services/net-worth.js');
+    const { createProductionMobileAccess } =
+      await import('../dist/mobile/production-mobile-access.js');
+    const { createMobileServer } = await import('../dist/mobile/mobile-server.js');
+    const advisorSessions = await import('../dist/ai/sessions.js');
+    const { chat: advisorChat, categorizeTransactionsByIds } = await import('../dist/ai/agent.js');
+    const { advisorReplies } = await import('../dist/ai/advisor-replies.js');
+
+    const mobileServerId = config.MOBILE_SERVER_ID;
+    if (!mobileServerId || !config.MOBILE_PUBLIC_ID_KEY) {
+      throw new Error('Mobile identity is unavailable');
+    }
+
+    const production = createProductionMobileAccess({
+      db,
+      serverId: mobileServerId,
+      publicIdKey: config.MOBILE_PUBLIC_ID_KEY,
+      server: {
+        displayName: `${app.getName()} on this Mac`,
+        serverVersion: app.getVersion(),
+        minimumClientVersion: '0.1.0',
+      },
+      readNetWorthIls: async () => (await getNetWorth()).total,
+      readNetWorth: async () => {
+        const value = await getNetWorth();
+        return {
+          total: value.total,
+          assetsTotal: value.banksTotal + value.assetsTotal,
+          liabilitiesTotal: value.liabilitiesTotal,
+        };
+      },
+      readNetWorthHistory: async (startDate, endDate) => {
+        const value = await getNetWorthHistory({ startDate, endDate, granularity: 'monthly' });
+        return 'series' in value && value.series
+          ? value.series.map(({ date, total, added }) => ({ date, total, added }))
+          : [];
+      },
+      categorizeTransactions: async (ids) => {
+        const { categorized } = await categorizeTransactionsByIds(ids);
+        return { categorized };
+      },
+      // The bootstrap ports intentionally retain the real database used for
+      // device credentials. While the desktop swaps to its demo database,
+      // fail the entire mobile snapshot closed instead of mixing sources.
+      isMobileReadAvailable: () => !connection.isDemoMode(),
+    });
+
+    const serveCoordinator = new TailscaleServeCoordinator({
+      process: new NodeExecFileAdapter(),
+      ownershipStore: new FileServeOwnershipStore(
+        join(dataDir, 'mobile-access', 'tailscale-serve-ownership.json'),
+      ),
+      executable: resolveTailscaleExecutable(),
+      httpsPort: config.MOBILE_ACCESS_HTTPS_PORT,
+    });
+
+    const runtime = new MobileAccessRuntime({
+      serverFactory: {
+        async start({ host }) {
+          const server = createMobileServer({
+            bootstrap: production.bootstrapDependencies,
+            pairing: production.pairingDependencies,
+            transactions: production.transactionDependencies,
+            overview: production.overviewDependencies,
+            recurringPayments: production.recurringPaymentsDependencies,
+            advisor: {
+              authenticator: production.deviceRegistry,
+              server: { id: mobileServerId },
+              available: () => !connection.isDemoMode(),
+              list: advisorSessions.listSessions,
+              create: advisorSessions.createSession,
+              get: advisorSessions.getSession,
+              append: advisorSessions.appendMessage,
+              replies: advisorReplies,
+              chat: (history, context) =>
+                advisorChat(history, undefined, { mobileReadOnly: true, ...context }),
+            },
+          });
+          try {
+            const port = await server.start({ host });
+            return { port, close: server.shutdown };
+          } catch {
+            await server.shutdown().catch(() => undefined);
+            throw new Error('Mobile server startup failed');
+          }
+        },
+      },
+      serveCoordinator,
+      logger: {
+        log({ event, status, diagnostic }) {
+          // These are fixed enums. Do not add command output, target URLs,
+          // tokens, pairing payloads, or exception text to this log entry.
+          console.info(`[MobileAccess] ${event} ${status} ${diagnostic}`);
+        },
+      },
+    });
+
+    const control = new MobileAccessControl({
+      runtime,
+      persistEnabled(enabled) {
+        saveConfigFile({ MOBILE_ACCESS_ENABLED: String(enabled) });
+      },
+      createPairingManager(publicUrl) {
+        return production.createPairingManager(publicUrl);
+      },
+      deviceRegistry: production.deviceRegistry,
+      onPairingManagerChanged(manager) {
+        if (!manager) production.clearPairingManager();
+      },
+    });
+
+    mobileAccessControl = control;
+    await control.startFromConfiguration(config.MOBILE_ACCESS_ENABLED);
+  } catch {
+    mobileAccessControl = null;
+    // Mobile Access is opt-in and must never prevent the desktop app from
+    // starting. Details are intentionally omitted because import/process
+    // errors can contain local paths or command output.
+    console.warn('[MobileAccess] startupCompleted failed integrationUnavailable');
+  }
+}
+
+/** Repaints the native parts of the window and tells the page. */
+function broadcastAppearance(): void {
+  updateDockIcon();
+  if (!appearance || !mainWindow) return;
+  const current = appearance.current();
+  const usesMica = supportsWindowsMica(process.platform);
+  mainWindow.setBackgroundColor(
+    windowBackground(process.platform, current.dark, {
+      mica: usesMica,
+    }),
+  );
+  if (!isMac) mainWindow.setTitleBarOverlay(titleBarOverlay(current.dark));
+  mainWindow.webContents.send('shell:appearance', current);
+}
+
+async function savePreference(
+  settings: { APP_THEME: string } | { APP_LANGUAGE: string } | { AUTO_UPDATE_ENABLED: string },
+) {
+  const { saveConfigFile } = await import('../dist/config.js');
+  saveConfigFile({ ...settings });
+}
+
+registerNativeShell({
+  getWindow: () => mainWindow,
+  assertTrusted: assertTrustedRenderer,
+  showWindow: showMainWindow,
+  sendCommand,
+  async setTheme(theme) {
+    appearance?.setTheme(theme);
+    await savePreference({ APP_THEME: theme });
+  },
+  async setLanguage(language) {
+    preferences.language = language;
+    buildMenus();
+    broadcastAppearance();
+    await savePreference({ APP_LANGUAGE: language });
+  },
+});
+
+ipcMain.on('renderer:bootstrap', (event) => {
+  try {
+    assertTrustedRenderer(event);
+    event.returnValue = {
+      origin: trustedRendererOrigin,
+      token: authToken,
+      version: app.getVersion(),
+      supportsUpdates: app.isPackaged,
+      dataPath: dataDir,
+      appearance: appearance?.current(),
+      material: supportsWindowsMica(process.platform) ? 'mica' : null,
+      fullscreen: mainWindow?.isFullScreen() ?? false,
+    };
+  } catch {
+    event.returnValue = null;
+  }
+});
+
 function createWindow(port: number) {
-  const windowOptions: BrowserWindowConstructorOptions = {
-    show: false, // prevent white flash — show only after ready-to-show
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 520,
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id);
+  const restored = restoreWindow(readWindowState(windowStateFile), [
+    primary.workArea,
+    ...others.map((display) => display.workArea),
+  ]);
+
+  mainWindow = new BrowserWindow({
+    show: false, // shown on ready-to-show, when there is something to see
+    ...restored.bounds,
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
     icon: join(__dirname, 'icons', isWin ? 'icon.ico' : 'icon-256.png'),
+    ...windowChrome({
+      platform: process.platform,
+      dark: appearance?.current().dark ?? nativeTheme.shouldUseDarkColors,
+    }),
     webPreferences: {
-      preload: join(__dirname, 'preload.mjs'),
+      preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       backgroundThrottling: false,
       spellcheck: true,
     },
-  };
+  });
+  flushWindowState = trackWindowState(mainWindow, windowStateFile);
+  attachTextMenu(mainWindow, currentLabels);
+  const allowsClipboardWrite = (permission: string, url: string) =>
+    permission === 'clipboard-sanitized-write' &&
+    trustedRendererOrigin !== null &&
+    isTrustedRendererURL(url, trustedRendererOrigin);
+  mainWindow.webContents.session.setPermissionRequestHandler(
+    (_contents, permission, callback, details) =>
+      callback(allowsClipboardWrite(permission, details.requestingUrl)),
+  );
+  mainWindow.webContents.session.setPermissionCheckHandler((_contents, permission, origin) =>
+    allowsClipboardWrite(permission, origin),
+  );
 
-  // macOS-specific window chrome
-  if (isMac) {
-    windowOptions.titleBarStyle = 'hiddenInset';
-    windowOptions.trafficLightPosition = { x: 20, y: 19 };
-    windowOptions.vibrancy = 'under-window';
-    windowOptions.visualEffectState = 'followWindow';
-    windowOptions.backgroundColor = '#00000000';
-    windowOptions.acceptFirstMouse = true; // respond to first click on unfocused window
-  } else {
-    // Windows/Linux: set background to match theme to prevent white flash
-    // and provide correct backdrop for glass compositing in dark mode
-    windowOptions.backgroundColor = nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ffffff';
-    windowOptions.autoHideMenuBar = true;
-  }
-
-  mainWindow = new BrowserWindow(windowOptions);
-
-  // Show window only after content is painted (prevents white flash on startup)
   mainWindow.once('ready-to-show', () => {
+    if (isHiddenRun) return;
+    if (restored.maximized) mainWindow?.maximize();
     mainWindow?.show();
   });
 
-  mainWindow.loadURL(`http://localhost:${port}`);
+  const appOrigin = `http://localhost:${port}`;
+  trustedRendererOrigin = appOrigin;
+  mainWindow.loadURL(appOrigin);
 
-  // Send accent color once page is ready + lock zoom level
+  // Keep user zoom preferences.
   mainWindow.webContents.on('did-finish-load', () => {
-    sendAccentColor();
-    // Lock zoom — desktop apps don't zoom like browsers
-    mainWindow?.webContents.setZoomFactor(1);
-    mainWindow?.webContents.setVisualZoomLevelLimits(1, 1);
+    mainWindow?.webContents.setVisualZoomLevelLimits(1, 3);
   });
 
   // ── Block browser-like navigation (back/forward, dropped URLs, ctrl+click) ──
-  const appOrigin = `http://localhost:${port}`;
-  mainWindow.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(appOrigin)) {
-      e.preventDefault();
-      shell.openExternal(url);
-    }
-  });
+  const handleNavigation = (event: Electron.Event, url: string) => {
+    if (isTrustedRendererURL(url, appOrigin)) return;
+    event.preventDefault();
+    const externalURL = safeExternalURL(url);
+    if (externalURL) void shell.openExternal(externalURL);
+  };
+  mainWindow.webContents.on('will-navigate', handleNavigation);
+  mainWindow.webContents.on('will-redirect', handleNavigation);
 
   // Block ctrl+click / middle-click / target="_blank" from opening new windows
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (!isTrustedRendererURL(url, appOrigin)) {
+      const externalURL = safeExternalURL(url);
+      if (externalURL) void shell.openExternal(externalURL);
+    }
     return { action: 'deny' };
   });
 
-  // ── Block zoom keyboard shortcuts in production ─────────────────────────────
-  if (app.isPackaged) {
-    mainWindow.webContents.on('before-input-event', (event, input) => {
-      const isMeta = input.meta || input.control;
-      // Block zoom shortcuts (Cmd/Ctrl + =/-/0)
-      if (isMeta && ['+', '=', '-', '0'].includes(input.key)) {
-        event.preventDefault();
-      }
-    });
-  }
-
-  // Track focus/blur for UI desaturation
-  mainWindow.on('focus', () => {
-    mainWindow?.webContents.executeJavaScript(
-      `document.documentElement.classList.remove('window-blurred')`,
-    );
-  });
-  mainWindow.on('blur', () => {
-    mainWindow?.webContents.executeJavaScript(
-      `document.documentElement.classList.add('window-blurred')`,
-    );
-  });
+  // The preload turns these into `data-window="inactive"`, `window-blurred`, and `data-fullscreen`.
+  mainWindow.on('focus', () => mainWindow?.webContents.send('shell:focus', true));
+  mainWindow.on('blur', () => mainWindow?.webContents.send('shell:focus', false));
+  mainWindow.on('enter-full-screen', () => mainWindow?.webContents.send('shell:fullscreen', true));
+  mainWindow.on('leave-full-screen', () => mainWindow?.webContents.send('shell:fullscreen', false));
 
   // Hide to tray instead of closing when the user clicks X
   mainWindow.on('close', (e) => {
@@ -271,11 +540,19 @@ function createWindow(port: number) {
   });
 
   mainWindow.on('closed', () => {
+    trustedRendererOrigin = null;
     mainWindow = null;
   });
 }
 
-function createTray(port: number) {
+function syncAccounts(): void {
+  fetch(`http://localhost:${serverPort}/api/scrape/all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+  }).catch((err) => console.error('[Tray] Scrape request failed:', err));
+}
+
+function createTray() {
   let icon: Electron.NativeImage;
   if (isMac) {
     // Electron auto-detects 'Template' in filename and picks up @2x for retina
@@ -289,38 +566,8 @@ function createTray(port: number) {
   tray = new Tray(icon);
   tray.setToolTip('Money Monitor');
 
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Open Money Monitor',
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        } else {
-          createWindow(port);
-        }
-      },
-    },
-    {
-      label: 'Scrape Now',
-      click: () => {
-        fetch(`http://localhost:${port}/api/scrape/all`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${authToken}` },
-        }).catch((err) => console.error('[Tray] Scrape request failed:', err));
-      },
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
-    },
-  ]);
-
-  tray.setContextMenu(contextMenu);
+  // On Windows and Linux a click opens the app; the menu is on the right button.
+  if (!isMac) tray.on('click', showMainWindow);
 }
 
 // ── Auto-updater ────────────────────────────────────────────────────────────
@@ -339,24 +586,63 @@ function isAutoUpdateEnabled(): boolean {
 }
 
 /** Persist the AUTO_UPDATE_ENABLED flag to config.json. */
-function setAutoUpdateEnabled(enabled: boolean): void {
-  let raw: Record<string, string> = {};
-  try {
-    raw = JSON.parse(readFileSync(join(dataDir, 'config.json'), 'utf-8'));
-  } catch {
-    // file doesn't exist yet
-  }
-  raw.AUTO_UPDATE_ENABLED = String(enabled);
-  writeFileSync(join(dataDir, 'config.json'), JSON.stringify(raw, null, 2), { mode: 0o600 });
+async function setAutoUpdateEnabled(enabled: boolean): Promise<void> {
+  await savePreference({ AUTO_UPDATE_ENABLED: String(enabled) });
 }
 
 function sendUpdateStatus(
-  status: string,
-  info?: { version?: string; percent?: number; error?: string },
+  status: UpdateSnapshot['status'],
+  data: { version?: string; percent?: number; error?: string } = {},
 ) {
-  mainWindow?.webContents.send('auto-update:status', { status, ...info });
+  const operationId = updateSnapshot.operationId;
+  const revision = updateSnapshot.revision + 1;
+  if (updateSnapshot.status === 'ready' && status !== 'ready') {
+    if (status === 'error') updateSnapshot = { ...updateSnapshot, warning: data.error, revision };
+  } else if (status === 'ready' || status === 'available') {
+    if (!data.version) return;
+    updateSnapshot = { status, version: data.version, operationId, revision };
+  } else if (status === 'downloading') {
+    if (!('version' in updateSnapshot)) return;
+    updateSnapshot = {
+      status,
+      version: updateSnapshot.version,
+      percent: Math.max(0, Math.min(100, data.percent ?? 0)),
+      operationId,
+      revision,
+    };
+  } else if (status === 'error')
+    updateSnapshot = { status, error: data.error ?? 'Update failed', operationId, revision };
+  else updateSnapshot = { status, operationId, revision };
+  mainWindow?.webContents.send('auto-update:status', updateSnapshot);
 }
 
+let updateSnapshot: UpdateSnapshot = { status: 'idle', operationId: 0, revision: 0 };
+let updateCheck: Promise<UpdateSnapshot> | null = null;
+let installOnQuit = false;
+function installAcceptedUpdate() {
+  if (updateSnapshot.status !== 'ready' || isQuitting) return;
+  installOnQuit = true;
+  isQuitting = true;
+  app.quit();
+}
+async function checkForUpdate(): Promise<UpdateSnapshot> {
+  if (updateCheck) return updateCheck;
+  if (isQuitting || updateSnapshot.status === 'ready' || updateSnapshot.status === 'downloading')
+    return updateSnapshot;
+  updateSnapshot = {
+    status: 'checking',
+    operationId: updateSnapshot.operationId + 1,
+    revision: updateSnapshot.revision + 1,
+  };
+  const check = autoUpdater
+    .checkForUpdatesAndNotify()
+    .then(() => updateSnapshot)
+    .finally(() => {
+      if (updateCheck === check) updateCheck = null;
+    });
+  updateCheck = check;
+  return check;
+}
 function setupAutoUpdater() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -396,8 +682,7 @@ function setupAutoUpdater() {
       ? await dialog.showMessageBox(mainWindow, options)
       : await dialog.showMessageBox(options);
     if (response === 0) {
-      isQuitting = true;
-      autoUpdater.quitAndInstall();
+      installAcceptedUpdate();
     }
   });
 
@@ -406,20 +691,29 @@ function setupAutoUpdater() {
     sendUpdateStatus('error', { error: err.message });
   });
 
-  ipcMain.handle('auto-update:check', async () => {
-    const result = await autoUpdater.checkForUpdatesAndNotify();
-    return { updateAvailable: !!result?.updateInfo };
+  ipcMain.handle('auto-update:check', async (event) => {
+    assertTrustedRenderer(event);
+    return checkForUpdate();
   });
 
-  ipcMain.handle('auto-update:install', () => {
-    isQuitting = true;
-    autoUpdater.quitAndInstall();
+  ipcMain.handle('auto-update:install', (event) => {
+    assertTrustedRenderer(event);
+    installAcceptedUpdate();
+  });
+  ipcMain.handle('auto-update:get-state', (event) => {
+    assertTrustedRenderer(event);
+    return updateSnapshot;
   });
 
-  ipcMain.handle('auto-update:get-enabled', () => isAutoUpdateEnabled());
+  ipcMain.handle('auto-update:get-enabled', (event) => {
+    assertTrustedRenderer(event);
+    return isAutoUpdateEnabled();
+  });
 
-  ipcMain.handle('auto-update:set-enabled', (_event, enabled: boolean) => {
-    setAutoUpdateEnabled(enabled);
+  ipcMain.handle('auto-update:set-enabled', async (event, enabled: unknown) => {
+    assertTrustedRenderer(event);
+    if (typeof enabled !== 'boolean') throw new Error('Invalid auto-update flag');
+    await setAutoUpdateEnabled(enabled);
     if (enabled) {
       startPeriodicChecks();
     } else {
@@ -429,7 +723,7 @@ function setupAutoUpdater() {
   });
 
   if (isAutoUpdateEnabled()) {
-    autoUpdater.checkForUpdatesAndNotify();
+    void checkForUpdate().catch(() => {});
     startPeriodicChecks();
   }
 }
@@ -438,7 +732,7 @@ function startPeriodicChecks() {
   stopPeriodicChecks();
   updateCheckTimer = setInterval(() => {
     console.log('[AutoUpdater] Periodic update check');
-    autoUpdater.checkForUpdatesAndNotify();
+    void checkForUpdate().catch(() => {});
   }, UPDATE_CHECK_INTERVAL);
 }
 
@@ -499,7 +793,6 @@ async function promptMoveToApplications(): Promise<boolean> {
     await execFileAsync('/bin/rm', ['-rf', dest], { timeout: 10000 });
     rmSucceeded = true;
     await execFileAsync('/bin/cp', ['-R', appBundlePath, dest], { timeout: 30000 });
-    await execFileAsync('/usr/bin/xattr', ['-cr', dest], { timeout: 10000 });
 
     // Relaunch from /Applications using the actual binary name from the running process
     app.relaunch({ execPath: join(dest, 'Contents', 'MacOS', basename(process.execPath)) });
@@ -530,6 +823,7 @@ async function promptMoveToApplications(): Promise<boolean> {
 // CRITICAL: Do NOT top-level await app.whenReady() — it deadlocks in ESM.
 app.whenReady().then(async () => {
   try {
+    updateDockIcon();
     if (await promptMoveToApplications()) return;
 
     // About panel
@@ -540,13 +834,21 @@ app.whenReady().then(async () => {
       iconPath: join(__dirname, 'icons', 'icon-512.png'),
     });
 
-    buildMenu();
+    if (isHiddenRun) app.dock?.hide();
+    appearance = createAppearance({
+      preferences,
+      onChange: broadcastAppearance,
+    });
+    buildMenus();
 
     // ── Register OS-level safe storage for secrets ────────────────────────────
     // safeStorage uses macOS Keychain, Windows DPAPI, or Linux libsecret to
     // encrypt/decrypt strings.  Registration must happen before the backend
     // import so config.ts can use it when loading secrets from config.json.
-    if (safeStorage.isEncryptionAvailable()) {
+    if (
+      safeStorage.isEncryptionAvailable() &&
+      safeStorage.getSelectedStorageBackend?.() !== 'basic_text'
+    ) {
       const { registerSafeStorage } = await import('../dist/safe-storage.js');
       registerSafeStorage({
         encrypt: (plaintext: string) => safeStorage.encryptString(plaintext),
@@ -558,46 +860,43 @@ app.whenReady().then(async () => {
         ')',
       );
     } else {
-      console.warn('[Electron] Safe storage not available — secrets will be stored in plaintext');
+      throw new Error(
+        'OS secure storage is unavailable. Unlock your keychain or configure a system keyring, then restart Money Monitor.',
+      );
     }
 
     // Start server import
     const { createServer } = await import('../dist/server.js');
     const { start, shutdown, onResume } = await createServer();
-    const port = await start({ port: 0 });
+    const port = await startDesktopServer(start);
+    serverPort = port;
 
     console.log(`[Electron] Server started on port ${port}`);
 
     console.log(`[Electron] Data directory: ${dataDir}`);
 
+    await startMobileAccessIfEnabled();
+
     createWindow(port);
-    createTray(port);
+    createTray();
+    buildMenus();
 
     // Check for updates (only in packaged builds)
     if (app.isPackaged) {
       setupAutoUpdater();
     }
 
-    // Re-send accent color when system preferences change
-    nativeTheme.on('updated', () => {
-      sendAccentColor();
-    });
-
-    app.on('activate', () => {
-      if (mainWindow) {
-        mainWindow.show();
-        mainWindow.focus();
-      } else {
-        createWindow(port);
-      }
-    });
+    app.on('activate', showMainWindow);
+    app.on('second-instance', showMainWindow);
 
     // After system sleep, node-cron timers may have drifted, the Telegram
     // polling connection will have dropped, and SSE streams will be stale.
     // Restart all background services and reload the page.
     powerMonitor.on('resume', () => {
       console.log('[Electron] System resumed from sleep — restarting background services');
-      onResume();
+      if (!isQuitting)
+        void onResume().catch((error) => console.error('[Electron] Wake recovery failed:', error));
+      void mobileAccessControl?.resume();
       mainWindow?.webContents.reload();
     });
 
@@ -611,9 +910,33 @@ app.whenReady().then(async () => {
       if (quitting) return;
       quitting = true;
       e.preventDefault();
-      shutdown()
+      (async () => {
+        const deadline = setTimeout(() => app.exit(1), 30_000);
+        try {
+          const results = await Promise.allSettled([
+            mobileAccessControl?.shutdown(),
+            shutdown(),
+            flushWindowState(),
+          ]);
+          const failures = results.filter((result) => result.status === 'rejected');
+          if (failures.length)
+            throw new AggregateError(
+              failures.map((result) => result.reason),
+              'Shutdown failed',
+            );
+        } finally {
+          clearTimeout(deadline);
+        }
+      })()
         .catch((err) => console.error('[Electron] Shutdown error:', err))
-        .finally(() => app.exit(0));
+        .finally(() => {
+          // Cleanup can finish without yielding to the event loop. Electron is then still inside
+          // the first quit and ignores the second, leaving a process without a window.
+          setImmediate(() => {
+            if (installOnQuit) autoUpdater.quitAndInstall();
+            else app.quit();
+          });
+        });
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

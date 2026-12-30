@@ -1,17 +1,22 @@
+import { canonicalCurrency } from '../shared/currency.js';
+import { FinancialCommandError } from './financial-command.js';
+import { commandTransaction as applyTransactionCommand } from './transaction-command.js';
 import { and, count, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { accounts, transactions } from '../db/schema.js';
 import { searchTransactionIds } from '../db/queries.js';
-import { isCategoryIgnored } from './categories.js';
-import { applyOwnership, ownerFilterConditions } from './ownership.js';
+import { ownerFilterConditions } from './ownership.js';
 import type { OwnerType } from '../shared/types.js';
+
+export const completedAndIncluded = sql`${eq(transactions.ignored, false)} AND ${eq(transactions.status, 'completed')}`;
 
 // ── Filter builder (moved from helpers.ts) ──
 
 export interface TransactionFilterParams {
   accountType?: string;
   accountId?: number;
+  category?: string;
   startDate?: string;
   endDate?: string;
   expensesOnly?: boolean;
@@ -34,6 +39,13 @@ export function buildTransactionFilters(params: TransactionFilterParams): Transa
   }
   if (params.accountId !== undefined) {
     conditions.push(eq(transactions.accountId, params.accountId));
+  }
+  if (params.category) {
+    conditions.push(
+      params.category === 'uncategorized'
+        ? sql`COALESCE(${transactions.category}, 'uncategorized') = 'uncategorized'`
+        : eq(transactions.category, params.category),
+    );
   }
   if (params.startDate) {
     conditions.push(gte(transactions.reportingDate, params.startDate));
@@ -66,6 +78,22 @@ function accountTypeCondition(accountType: string): SQL | null {
 
 // ── Reads ──
 
+export function getTransactionById(id: number) {
+  return db.select().from(transactions).where(eq(transactions.id, id)).get() ?? null;
+}
+
+export function getActivitySince(since: string) {
+  const row = db
+    .select({
+      transactions: sql<number>`COUNT(*)`,
+      spent: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.chargedAmount} < 0 THEN ABS(${transactions.chargedAmount}) ELSE 0 END), 0)`,
+    })
+    .from(transactions)
+    .where(sql`datetime(${transactions.createdAt}) >= datetime(${since})`)
+    .get();
+  return { transactions: row?.transactions ?? 0, spent: row?.spent ?? 0 };
+}
+
 export interface ListTransactionsOpts {
   offset?: number;
   limit?: number;
@@ -74,9 +102,9 @@ export interface ListTransactionsOpts {
 }
 
 export interface ListTransactionsFilters extends TransactionFilterParams {
-  category?: string;
   status?: string;
   needsReview?: boolean;
+  ignored?: boolean;
   minAmount?: number;
   maxAmount?: number;
   search?: string;
@@ -93,13 +121,14 @@ export function listTransactions(
   if (empty)
     return {
       transactions: [] as typeof rows,
+      totals: [] as typeof totals,
       pagination: { total: 0, offset, limit, hasMore: false },
     };
 
-  if (filters.category) conditions.push(eq(transactions.category, filters.category));
   if (filters.status) conditions.push(eq(transactions.status, filters.status));
   if (filters.needsReview !== undefined)
     conditions.push(eq(transactions.needsReview, filters.needsReview));
+  if (filters.ignored !== undefined) conditions.push(eq(transactions.ignored, filters.ignored));
   if (filters.minAmount !== undefined)
     conditions.push(gte(transactions.chargedAmount, filters.minAmount));
   if (filters.maxAmount !== undefined)
@@ -109,6 +138,7 @@ export function listTransactions(
     if (ftsIds.length === 0) {
       return {
         transactions: [] as typeof rows,
+        totals: [] as typeof totals,
         pagination: { total: 0, offset, limit, hasMore: false },
       };
     }
@@ -118,6 +148,29 @@ export function listTransactions(
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [{ total }] = db.select({ total: count() }).from(transactions).where(where).all();
+
+  // These are reporting totals over the entire filter, never just the loaded page.
+  // Keep currencies separate and omit pending or excluded amounts.
+  const groupedTotals = db
+    .select({
+      currency: transactions.chargedCurrency,
+      income: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.chargedAmount} > 0 THEN ${transactions.chargedAmount} ELSE 0 END), 0)`,
+      expense: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.chargedAmount} < 0 THEN -${transactions.chargedAmount} ELSE 0 END), 0)`,
+    })
+    .from(transactions)
+    .where(and(...conditions, completedAndIncluded))
+    .groupBy(transactions.chargedCurrency)
+    .all();
+
+  const totalsByCurrency = new Map<string, (typeof groupedTotals)[number]>();
+  for (const row of groupedTotals) {
+    const currency = canonicalCurrency(row.currency);
+    const total = totalsByCurrency.get(currency) ?? { currency, income: 0, expense: 0 };
+    total.income += row.income;
+    total.expense += row.expense;
+    totalsByCurrency.set(currency, total);
+  }
+  const totals = [...totalsByCurrency.values()];
 
   const sortColumn =
     opts.sortBy === 'chargedAmount'
@@ -140,7 +193,11 @@ export function listTransactions(
     .all();
 
   return {
-    transactions: rows,
+    transactions: rows.map((row) => ({
+      ...row,
+      chargedCurrency: canonicalCurrency(row.chargedCurrency),
+    })),
+    totals,
     pagination: { total, offset, limit, hasMore: offset + limit < total },
   };
 }
@@ -156,76 +213,45 @@ export function getNeedsReviewCount(): number {
 
 // ── Writes ──
 
-export function resolveReview(id: number, category: string) {
-  const [initial] = db
-    .update(transactions)
-    .set({ category, needsReview: false, reviewReason: null, ignored: isCategoryIgnored(category) })
-    .where(eq(transactions.id, id))
-    .returning()
-    .all();
-  if (!initial) return null;
-  applyOwnership({ ids: [id] });
-  return db.select().from(transactions).where(eq(transactions.id, id)).get() ?? null;
-}
-
-export function setTransactionIgnored(id: number, ignored: boolean) {
-  const [updated] = db
-    .update(transactions)
-    .set({ ignored })
-    .where(eq(transactions.id, id))
-    .returning()
-    .all();
-  return updated ?? null;
-}
-
-export function updateTransactionCategory(id: number, category: string | null) {
-  const [initial] = db
-    .update(transactions)
-    .set({ category, needsReview: false, reviewReason: null, ignored: isCategoryIgnored(category) })
-    .where(eq(transactions.id, id))
-    .returning()
-    .all();
-  if (!initial) return null;
-  applyOwnership({ ids: [id] });
-  return db.select().from(transactions).where(eq(transactions.id, id)).get() ?? null;
-}
-
-export function updateTransactionEffectiveDate(id: number, effectiveDate: string | null) {
-  const [updated] = db
-    .update(transactions)
-    .set({ effectiveDate })
-    .where(eq(transactions.id, id))
-    .returning()
-    .all();
-  return updated ?? null;
-}
-
 export function categorizeTransaction(input: {
   transactionId: number;
   category: string;
   confidence?: number;
   reviewReason?: string;
+  commandId?: string;
+  expectedVersion?: number;
 }) {
-  const existing = db
-    .select({ id: transactions.id })
-    .from(transactions)
-    .where(eq(transactions.id, input.transactionId))
-    .get();
-  if (!existing) return { ok: false as const, error: 'Transaction not found', status: 404 };
+  if (!input.commandId || input.expectedVersion === undefined)
+    return { ok: false as const, error: 'update_required', status: 426 };
+  try {
+    const outcome = applyTransactionCommand(
+      input.transactionId,
+      {
+        commandId: input.commandId,
+        expectedVersion: input.expectedVersion,
+        patch: {
+          category: input.category,
+          confidence: input.confidence,
+          reviewReason: input.reviewReason,
+        },
+      },
+      'financial-tools',
+      db,
+    );
+    return {
+      ok: true as const,
+      transactionId: outcome.transaction.id,
+      category: outcome.transaction.category,
+      resourceVersion: outcome.transaction.resourceVersion,
+      commandId: outcome.commandId,
+    };
+  } catch (cause) {
+    if (cause instanceof FinancialCommandError)
+      return { ok: false as const, error: cause.code, status: cause.status };
+    throw cause;
+  }
+}
 
-  const needsReview = input.confidence !== undefined && input.confidence < 0.8;
-
-  db.update(transactions)
-    .set({
-      category: input.category,
-      confidence: input.confidence ?? null,
-      needsReview,
-      reviewReason: needsReview ? (input.reviewReason ?? 'Low confidence categorization') : null,
-      ignored: isCategoryIgnored(input.category),
-    })
-    .where(eq(transactions.id, input.transactionId))
-    .run();
-  applyOwnership({ ids: [input.transactionId] });
-
-  return { ok: true as const, transactionId: input.transactionId, category: input.category };
+export function commandTransaction(id: number, input: unknown, clientId: string) {
+  return applyTransactionCommand(id, input, clientId, db);
 }

@@ -1,0 +1,36 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Inbox-zero, no-budget, and slower-spending states stay truthful
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: inbox-zero
+- tapOn:
+    id: tab-home
+- assertNotVisible:
+    id: start-review
+- openLink: 'moneymonitor://review'
+# iOS asks before opening an app from a link; an unanswered prompt blocks later flows.
+- tapOn:
+    text: Open
+    optional: true
+- assertVisible:
+    id: review-complete
+- assertVisible: 'All caught up'
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: no-budget
+- tapOn:
+    id: tab-home
+- assertVisible: 'Spent'
+- assertNotVisible: 'Left in budgets'
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: slower-spending
+- tapOn:
+    id: tab-home
+- scrollUntilVisible:
+    element: 'Debits, ₪14,300, ₪5,320 less'
+    direction: DOWN

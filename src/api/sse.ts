@@ -1,29 +1,9 @@
 import type { ServerResponse } from 'node:http';
+import type { ScrapeEvent, ScrapeEventType, ScrapeStage } from '../shared/api/sync.js';
 
-export type SseEventType =
-  | 'connected'
-  | 'otp-required'
-  | 'manual-action-required'
-  | 'session-started'
-  | 'session-completed'
-  | 'account-scrape-started'
-  | 'account-scrape-done'
-  | 'account-scrape-error';
-
-export interface SseEvent {
-  type: SseEventType;
-  sessionId?: number;
-  accountId?: number;
-  accountIds?: number[];
-  trigger?: string;
-  message?: string;
-  transactionsFound?: number;
-  transactionsNew?: number;
-  durationMs?: number;
-  error?: string;
-  errorType?: string;
-  status?: string;
-}
+export type SseEventType = ScrapeEventType;
+export type SseEvent = ScrapeEvent;
+export type { ScrapeStage };
 
 const clients = new Set<ServerResponse>();
 
@@ -38,6 +18,16 @@ export function removeSseClient(res: ServerResponse): void {
 export function broadcastSseEvent(event: SseEvent): void {
   const data = JSON.stringify(event);
   for (const client of clients) {
-    client.write(`data: ${data}\n\n`);
+    try {
+      if (client.destroyed) clients.delete(client);
+      else client.write(`data: ${data}\n\n`);
+    } catch {
+      clients.delete(client);
+    }
   }
+}
+
+export function closeSseClients() {
+  for (const client of clients) client.end();
+  clients.clear();
 }

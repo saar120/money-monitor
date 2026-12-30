@@ -1,0 +1,78 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Home shows the month as a calendar and as a pace, and leads to what is behind it
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-home
+- assertVisible:
+    id: home-screen
+- assertVisible: 'Estimated free cash flow'
+- assertVisible: 'Saved this month, .*'
+- assertVisible: 'Saved in 2026, .*'
+- assertVisible: 'Can save / month, .*'
+- assertVisible:
+    id: home-view-pace
+    selected: true
+- tapOn:
+    id: home-view-calendar
+- assertVisible:
+    id: home-view-calendar
+    selected: true
+- launchApp:
+    clearState: false
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-home
+- assertVisible:
+    id: home-view-calendar
+    selected: true
+- tapOn: 'Friday, 4 September.*'
+- scrollUntilVisible:
+    element: 'Zara.*'
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: home-expenses
+    direction: DOWN
+- assertVisible: 'Credits, ₪50,000'
+- assertVisible: 'Debits, ₪18,920, ₪700 less'
+- scrollUntilVisible:
+    element:
+      id: home-category-Groceries
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: home-category-Groceries
+- assertVisible:
+    id: activity-screen
+- tapOn:
+    point: 7%, 10%
+- scrollUntilVisible:
+    element: 'Choose month'
+    direction: UP
+- tapOn: 'Choose month'
+- tapOn: 'August 2026'
+# This historical fixture omits the Mac forecast, as do older Saved Views.
+- assertVisible: 'Spent'
+- assertNotVisible: 'Saved this month, .*'
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-home
+- tapOn:
+    id: open-settings
+- tapOn: 'Saar'
+- assertVisible: 'Spent'
+- assertNotVisible: 'Saved this month, .*'
+- tapOn:
+    id: home-hero-figure
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-shufersal

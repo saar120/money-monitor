@@ -1,0 +1,238 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Explore cards open month-aware drill-downs
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- tapOn: 'Explore, tab, 3 of 4'
+- assertVisible:
+    id: explore-category-legend
+- assertVisible:
+    id: explore-spending-Travel
+- tapOn:
+    id: explore-ranking-changes
+- assertVisible:
+    id: explore-changes-Housing
+- scrollUntilVisible:
+    element:
+      id: explore-expand-categories
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-expand-categories
+- scrollUntilVisible:
+    element:
+      id: explore-changes-Groceries
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: explore-changes-Other
+- scrollUntilVisible:
+    element:
+      id: explore-expand-categories
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-expand-categories
+- scrollUntilVisible:
+    element:
+      id: explore-changes-Dining
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: explore-changes-Dining
+- assertVisible:
+    id: category-detail
+- assertVisible: 'September'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-ranking-spending
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: explore-ranking-spending
+- tapOn:
+    id: explore-month-picker
+- tapOn: 'August 2026'
+- scrollUntilVisible:
+    element:
+      id: explore-spending-Housing
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-spending-Housing
+- assertVisible: 'August'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn:
+    id: explore-month-picker
+- tapOn: 'September 2026'
+- scrollUntilVisible:
+    element:
+      id: explore-card-categories
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: explore-card-monthly
+- tapOn:
+    id: explore-card-categories
+- assertVisible:
+    id: categories-screen
+- tapOn:
+    id: categories-month-picker
+- tapOn: 'August 2026'
+- assertVisible: 'Spent in August'
+- tapOn:
+    id: categories-month-picker
+- tapOn: 'September 2026'
+- assertVisible: 'Spent in September'
+- tapOn:
+    id: category-row-Dining
+- scrollUntilVisible:
+    element:
+      id: category-merchant-Wolt
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: category-merchant-Wolt
+- assertVisible:
+    id: merchant-detail
+- assertVisible: 'Purchases'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- assertVisible:
+    id: category-detail
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- assertVisible:
+    id: categories-screen
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- assertVisible:
+    id: explore-screen
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-monthly
+- assertVisible:
+    id: monthly-comparison-screen
+- tapOn:
+    id: monthly-bar-2026-04
+- assertVisible: 'Spent in April'
+- scrollUntilVisible:
+    element:
+      id: monthly-category-Dining
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: monthly-category-Dining
+- assertVisible:
+    id: category-detail
+- assertVisible: 'April'
+- assertVisible: 'Average.*'
+- tapOn:
+    id: category-bar-2026-03
+- assertVisible: 'March'
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: monthly-range-12
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: monthly-range-12
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-card-budgets
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-budgets
+- assertVisible:
+    id: budgets-screen
+- tapOn:
+    id: budget-row-Dining
+- assertVisible:
+    id: budget-all
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-card-cash-flow
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-cash-flow
+- assertVisible:
+    id: cash-flow-total
+- scrollUntilVisible:
+    element:
+      id: cash-flow-range-total
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: cash-flow-range-total
+- assertVisible:
+    id: cash-flow-range-average
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: explore-card-recurring
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-recurring
+- assertVisible:
+    id: recurring-payments-screen
+- assertVisible: 'Remaining this month'
+- tapOn:
+    id: calendar-next
+- assertVisible: 'Due in October'
+- tapOn:
+    id: calendar-previous
+- assertVisible: 'Remaining this month'
+- tapOn:
+    id: subscription-day-18
+- stopApp
+- launchApp:
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- assertVisible:
+    id: explore-screen
+- scrollUntilVisible:
+    element:
+      id: explore-card-net-worth
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-net-worth
+- assertVisible:
+    id: net-worth-detail

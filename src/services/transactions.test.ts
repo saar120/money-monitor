@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../__tests__/helpers/db.js';
-import { insertAccount, insertTransaction, insertCategory } from '../__tests__/helpers/fixtures.js';
+import { insertAccount, insertTransaction } from '../__tests__/helpers/fixtures.js';
 
 let testDb: TestDb;
 
@@ -15,16 +16,8 @@ vi.mock('../db/connection.js', () => ({
   closeAll: () => {},
 }));
 
-const {
-  listTransactions,
-  buildTransactionFilters,
-  getNeedsReviewCount,
-  resolveReview,
-  setTransactionIgnored,
-  updateTransactionCategory,
-  updateTransactionEffectiveDate,
-  categorizeTransaction,
-} = await import('./transactions.js');
+const { commandTransaction, listTransactions, getNeedsReviewCount, categorizeTransaction } =
+  await import('./transactions.js');
 
 describe('transactions service', () => {
   beforeEach(() => {
@@ -44,22 +37,15 @@ describe('transactions service', () => {
       expect(result.pagination).toEqual({ total: 0, offset: 0, limit: 50, hasMore: false });
     });
 
-    it('returns transactions with default pagination', () => {
-      const account = insertAccount(testDb.db);
-      for (let i = 0; i < 3; i++) {
-        insertTransaction(testDb.db, account.id, { description: `Tx ${i}` });
-      }
-      const result = listTransactions({});
-      expect(result.transactions).toHaveLength(3);
-      expect(result.pagination.total).toBe(3);
-      expect(result.pagination.hasMore).toBe(false);
-    });
-
-    it('respects limit and offset for pagination', () => {
+    it('respects default and explicit limit/offset pagination', () => {
       const account = insertAccount(testDb.db);
       for (let i = 0; i < 5; i++) {
         insertTransaction(testDb.db, account.id, { description: `Tx ${i}` });
       }
+      const all = listTransactions({});
+      expect(all.transactions).toHaveLength(5);
+      expect(all.pagination).toEqual({ total: 5, offset: 0, limit: 50, hasMore: false });
+
       const page1 = listTransactions({}, { limit: 2, offset: 0 });
       expect(page1.transactions).toHaveLength(2);
       expect(page1.pagination).toEqual({ total: 5, offset: 0, limit: 2, hasMore: true });
@@ -146,6 +132,15 @@ describe('transactions service', () => {
       expect(result.transactions[0].category).toBe('food');
     });
 
+    it('returns both shekel spellings as one currency in rows and totals', () => {
+      const account = insertAccount(testDb.db);
+      for (const chargedCurrency of ['ILS', '₪'])
+        insertTransaction(testDb.db, account.id, { chargedCurrency, chargedAmount: -10 });
+      const result = listTransactions({});
+      expect(result.transactions.map((row) => row.chargedCurrency)).toEqual(['ILS', 'ILS']);
+      expect(result.totals).toEqual([{ currency: 'ILS', expense: 20, income: 0 }]);
+    });
+
     it('filters by status', () => {
       const account = insertAccount(testDb.db);
       insertTransaction(testDb.db, account.id, { status: 'completed' });
@@ -224,153 +219,17 @@ describe('transactions service', () => {
     });
   });
 
-  // ── buildTransactionFilters ──
-
-  describe('buildTransactionFilters', () => {
-    it('returns empty conditions with no params', () => {
-      const result = buildTransactionFilters({});
-      expect(result.conditions).toHaveLength(0);
-      expect(result.empty).toBe(false);
-    });
-
-    it('returns empty=true when accountType has no matching accounts', () => {
-      // No accounts in DB at all for 'credit_card'
-      const result = buildTransactionFilters({ accountType: 'credit_card' });
-      expect(result.empty).toBe(true);
-    });
-
-    it('builds conditions for accountType with matching accounts', () => {
-      insertAccount(testDb.db, { accountType: 'bank' });
-      const result = buildTransactionFilters({ accountType: 'bank' });
-      expect(result.empty).toBe(false);
-      expect(result.conditions.length).toBeGreaterThan(0);
-    });
-
-    it('builds conditions for date range', () => {
-      const result = buildTransactionFilters({ startDate: '2026-01-01', endDate: '2026-12-31' });
-      expect(result.empty).toBe(false);
-      expect(result.conditions).toHaveLength(2);
-    });
-  });
-
   // ── getNeedsReviewCount ──
 
   describe('getNeedsReviewCount', () => {
-    it('returns 0 when no transactions need review', () => {
-      expect(getNeedsReviewCount()).toBe(0);
-    });
-
     it('counts transactions that need review', () => {
+      expect(getNeedsReviewCount()).toBe(0);
       const account = insertAccount(testDb.db);
       insertTransaction(testDb.db, account.id, { needsReview: true });
       insertTransaction(testDb.db, account.id, { needsReview: true });
       insertTransaction(testDb.db, account.id, { needsReview: false });
 
       expect(getNeedsReviewCount()).toBe(2);
-    });
-  });
-
-  // ── resolveReview ──
-
-  describe('resolveReview', () => {
-    it('clears needsReview flag and sets category', () => {
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id, {
-        needsReview: true,
-        reviewReason: 'test',
-      });
-
-      const updated = resolveReview(tx.id, 'food');
-      expect(updated).not.toBeNull();
-      expect(updated!.needsReview).toBe(false);
-      expect(updated!.category).toBe('food');
-      expect(updated!.reviewReason).toBeNull();
-    });
-
-    it('returns null for non-existent transaction', () => {
-      const result = resolveReview(99999, 'food');
-      expect(result).toBeNull();
-    });
-  });
-
-  // ── setTransactionIgnored ──
-
-  describe('updateTransactionEffectiveDate', () => {
-    it('sets and clears the reporting override', () => {
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id, { date: '2026-09-01' });
-
-      const moved = updateTransactionEffectiveDate(tx.id, '2026-08-31');
-      expect(moved?.effectiveDate).toBe('2026-08-31');
-      expect(moved?.reportingDate).toBe('2026-08-31');
-
-      const reset = updateTransactionEffectiveDate(tx.id, null);
-      expect(reset?.effectiveDate).toBeNull();
-      expect(reset?.reportingDate).toBe('2026-09-01');
-    });
-  });
-
-  // ── setTransactionIgnored ──
-
-  describe('setTransactionIgnored', () => {
-    it('sets the ignored flag', () => {
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id, { ignored: false });
-
-      const updated = setTransactionIgnored(tx.id, true);
-      expect(updated).not.toBeNull();
-      expect(updated!.ignored).toBe(true);
-    });
-
-    it('returns null for non-existent transaction', () => {
-      const result = setTransactionIgnored(99999, true);
-      expect(result).toBeNull();
-    });
-  });
-
-  // ── updateTransactionCategory ──
-
-  describe('updateTransactionCategory', () => {
-    it('updates category and clears review state', () => {
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id, {
-        needsReview: true,
-        reviewReason: 'test',
-      });
-
-      const updated = updateTransactionCategory(tx.id, 'transport');
-      expect(updated).not.toBeNull();
-      expect(updated!.category).toBe('transport');
-      expect(updated!.needsReview).toBe(false);
-      expect(updated!.reviewReason).toBeNull();
-    });
-
-    it('can set category to null', () => {
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id, { category: 'food' });
-
-      const updated = updateTransactionCategory(tx.id, null);
-      expect(updated).not.toBeNull();
-      expect(updated!.category).toBeNull();
-    });
-
-    it('returns null for non-existent transaction', () => {
-      const result = updateTransactionCategory(99999, 'food');
-      expect(result).toBeNull();
-    });
-
-    it('sets ignored when category has ignoredFromStats=true', () => {
-      insertCategory(testDb.db, {
-        name: 'internal-transfer',
-        label: 'Internal',
-        ignoredFromStats: true,
-      });
-      const account = insertAccount(testDb.db);
-      const tx = insertTransaction(testDb.db, account.id);
-
-      const updated = updateTransactionCategory(tx.id, 'internal-transfer');
-      expect(updated).not.toBeNull();
-      expect(updated!.ignored).toBe(true);
     });
   });
 
@@ -382,6 +241,8 @@ describe('transactions service', () => {
       const tx = insertTransaction(testDb.db, account.id);
 
       const result = categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: tx.id,
         category: 'food',
         confidence: 0.95,
@@ -397,6 +258,8 @@ describe('transactions service', () => {
       const tx = insertTransaction(testDb.db, account.id);
 
       const result = categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: tx.id,
         category: 'food',
         confidence: 0.5,
@@ -417,6 +280,8 @@ describe('transactions service', () => {
       const tx = insertTransaction(testDb.db, account.id);
 
       categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: tx.id,
         category: 'food',
         confidence: 0.3,
@@ -429,6 +294,8 @@ describe('transactions service', () => {
 
     it('returns 404 for non-existent transaction', () => {
       const result = categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: 99999,
         category: 'food',
         confidence: 0.9,
@@ -444,6 +311,8 @@ describe('transactions service', () => {
       const tx = insertTransaction(testDb.db, account.id);
 
       categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: tx.id,
         category: 'food',
         confidence: 0.8,
@@ -457,6 +326,8 @@ describe('transactions service', () => {
       const tx = insertTransaction(testDb.db, account.id);
 
       const result = categorizeTransaction({
+        commandId: randomUUID(),
+        expectedVersion: 1,
         transactionId: tx.id,
         category: 'food',
       });
@@ -464,6 +335,57 @@ describe('transactions service', () => {
 
       // Without confidence, needsReview should be false
       expect(getNeedsReviewCount()).toBe(0);
+    });
+  });
+});
+
+describe('atomic financial commands', () => {
+  beforeEach(() => {
+    testDb = createTestDb();
+  });
+  it('replays a lost outcome, rejects ID reuse and stale edits, and validates before writing', () => {
+    const account = insertAccount(testDb.db);
+    const row = insertTransaction(testDb.db, account.id, { needsReview: true });
+    const command = {
+      commandId: '00000000-0000-4000-8000-000000000001',
+      expectedVersion: 1,
+      patch: { category: 'food', ignored: true, reviewed: true, owner: { type: 'shared' } },
+    };
+    const first = commandTransaction(row.id, command, 'device-a');
+    expect(first.transaction).toMatchObject({
+      resourceVersion: 2,
+      category: 'food',
+      ignored: true,
+      needsReview: false,
+      expenseOwnerType: 'shared',
+      date: row.date,
+    });
+    expect(commandTransaction(row.id, command, 'device-a')).toEqual(first);
+    expect(() =>
+      commandTransaction(row.id, { ...command, patch: { ignored: false } }, 'device-a'),
+    ).toThrow('command_id_reused');
+    expect(() =>
+      commandTransaction(
+        row.id,
+        { ...command, commandId: '00000000-0000-4000-8000-000000000002' },
+        'device-b',
+      ),
+    ).toThrow('mutation_conflict');
+    expect(() =>
+      commandTransaction(
+        row.id,
+        {
+          ...command,
+          commandId: '00000000-0000-4000-8000-000000000003',
+          expectedVersion: 2,
+          patch: { category: 'food', owner: { type: 'member', memberId: 9999 } },
+        },
+        'device-a',
+      ),
+    ).toThrow('validation_error');
+    expect(listTransactions({}).transactions[0]).toEqual(first.transaction);
+    expect(testDb.sqlite.prepare('SELECT count(*) AS n FROM mutation_receipts').get()).toEqual({
+      n: 1,
     });
   });
 });

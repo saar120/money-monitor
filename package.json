@@ -6,37 +6,44 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "dev:all": "concurrently \"npm run dev\" \"npm run dashboard:dev\"",
-    "build": "tsc && shx rm -rf dist/db/migrations && shx cp -r src/db/migrations dist/db/migrations && npm run dashboard:build",
+    "dev:all": "concurrently \"npm run dev\" \"npm run ui:dev\"",
+    "build": "shx rm -rf dist && tsc && shx cp -r src/db/migrations dist/db/migrations && npm run ui:build",
     "start": "node dist/index.js",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
-    "dashboard:dev": "cd dashboard && npm run dev",
-    "dashboard:build": "cd dashboard && npm run build",
+    "ui:dev": "npm run dev --workspace desktop-ui",
+    "ui:build": "npm run build --workspace desktop-ui",
     "mcp": "tsx src/mcp-server.ts",
-    "postinstall": "npx patch-package",
-    "electron:prebuild": "npm run build && tsc -p electron/tsconfig.json && npm run electron:rebuild",
+    "electron:prebuild": "npm run build && tsc -p electron/tsconfig.json",
     "electron:dev": "npm run electron:prebuild && electron .",
     "electron:build": "npm run electron:prebuild && electron-builder --mac",
     "electron:build:win": "npm run electron:prebuild && electron-builder --win",
     "electron:build:linux": "npm run electron:prebuild && electron-builder --linux",
     "electron:build:all": "npm run electron:prebuild && electron-builder --mac --win --linux",
-    "electron:rebuild": "node scripts/electron-rebuild.cjs",
-    "test": "vitest run",
+    "test": "vitest run && npm run test --workspace desktop-ui",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test -c e2e",
+    "perf": "node --disable-warning=ExperimentalWarning e2e/perf/run.ts",
+    "mobile:bootstrap-schema:generate": "node --import tsx scripts/mobile-bootstrap-schema.ts --write",
+    "mobile:bootstrap-schema:check": "node --import tsx scripts/mobile-bootstrap-schema.ts --check",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "postinstall": "patch-package",
+    "typecheck": "tsc --emitDeclarationOnly && tsc --noEmit -p electron/tsconfig.json && npm run typecheck --workspace desktop-ui && tsc -p e2e && tsc -p electron/testing",
+    "test:electron": "vitest run --config electron/mobile-access/vitest.config.ts",
+    "test:shell": "install-electron && playwright test -c electron/testing",
+    "check": "node scripts/check.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "security:audit": "node scripts/security-audit.mjs"
   },
   "lint-staged": {
-    "*.{js,ts}": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.vue": [
+    "*.{js,ts,tsx}": [
       "eslint --fix",
       "prettier --write"
     ],
@@ -49,7 +56,7 @@
     "url": "http://local_proxy@127.0.0.1:36222/git/saar120/money-monitor"
   },
   "workspaces": [
-    "dashboard"
+    "desktop-ui"
   ],
   "keywords": [],
   "author": "",
@@ -58,34 +65,74 @@
     "appId": "com.money-monitor.app",
     "productName": "Money Monitor",
     "icon": "electron/icons/icon",
+    "directories": {
+      "output": "release"
+    },
     "mac": {
       "target": "zip",
       "icon": "electron/icons/icon.icns",
       "category": "public.app-category.finance",
-      "artifactName": "Money-Monitor-${version}-${arch}-mac.${ext}"
+      "artifactName": "Money-Monitor-${version}-${arch}-mac.${ext}",
+      "hardenedRuntime": true,
+      "extraResources": [
+        {
+          "from": "scripts/money-monitor-mcp",
+          "to": "money-monitor-mcp"
+        }
+      ],
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node"
+      ]
     },
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "electron/icons/icon.ico",
-      "artifactName": "Money-Monitor-Setup-${version}.${ext}"
+      "artifactName": "Money-Monitor-Setup-${version}.${ext}",
+      "extraResources": [
+        {
+          "from": "scripts/money-monitor-mcp.cmd",
+          "to": "money-monitor-mcp.cmd"
+        }
+      ],
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
+      ]
     },
     "linux": {
       "target": "AppImage",
-      "icon": "electron/icons/icon-256.png"
+      "icon": "electron/icons/icon-256.png",
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linuxmusl,win32}-*.node"
+      ]
     },
     "files": [
-      "dist/**/*",
-      "dashboard/dist/**/*",
+      "dist/**/*.js",
+      "dist/ai/categorization/merchants.json",
+      "dist/db/migrations/**/*",
+      "desktop-ui/dist/**/*",
       "electron/**/*.js",
       "electron/**/*.mjs",
       "electron/icons/**/*",
-      "node_modules/**/*"
+      "electron/**/*.cjs",
+      "!node_modules/better-sqlite3/{build,deps,src}/**",
+      "!node_modules/better-sqlite3/prebuilds/!(*-${arch}).node"
     ],
     "asar": true,
     "asarUnpack": [
       "node_modules/better-sqlite3/**",
       "node_modules/puppeteer-core/**"
     ],
+    "npmRebuild": false,
     "publish": {
       "provider": "github",
       "owner": "saar120",
@@ -93,49 +140,64 @@
     }
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "0.80.6",
-    "@earendil-works/pi-ai": "0.80.6",
+    "@earendil-works/pi-agent-core": "0.87.1",
+    "@earendil-works/pi-ai": "0.87.1",
     "@fastify/cors": "^11.2.0",
-    "@fastify/static": "^9.0.0",
-    "@modelcontextprotocol/sdk": "^1.27.1",
-    "@puppeteer/browsers": "^2.3.0",
-    "better-sqlite3": "^12.6.2",
+    "@fastify/static": "^10.1.4",
+    "@modelcontextprotocol/server": "^2.3.0",
+    "@puppeteer/browsers": "^3.2.3",
+    "better-sqlite3": "^13.0.3",
     "cron-parser": "^5.5.0",
     "dotenv": "^17.3.1",
     "drizzle-orm": "^0.45.1",
-    "electron-updater": "^6.8.3",
+    "electron-updater": "^6.8.9",
     "fastify": "^5.7.4",
     "grammy": "^1.41.1",
-    "israeli-bank-scrapers-core": "^6.7.1",
+    "israeli-bank-scrapers-core": "6.13.0",
     "node-cron": "^4.2.1",
+    "patch-package": "^8.0.1",
     "pino-pretty": "^13.1.3",
-    "tar": "^7.5.11",
-    "xlsx": "^0.18.5",
-    "zod": "^4.3.6"
+    "puppeteer-core": "25.16.0",
+    "tar": "^8.2.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.4.3",
     "@commitlint/config-conventional": "^20.4.3",
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.3.0",
+    "@playwright/test": "^1.66.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^25.3.0",
-    "@types/node-cron": "^3.0.11",
     "@vitest/coverage-v8": "^4.0.18",
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.9",
-    "electron": "^40.8.0",
-    "electron-builder": "^26.8.1",
+    "electron": "^44.9.1",
+    "electron-builder": "^26.15.3",
     "eslint": "^10.0.3",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-vue": "^10.8.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.3.3",
     "prettier": "^3.8.1",
+    "sharp": "^0.35.4",
     "shx": "^0.4.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.57.0",
-    "vitest": "^4.0.18",
-    "vue-eslint-parser": "^10.4.0"
+    "vitest": "^4.0.18"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "overrides": {
+    "puppeteer-core": "$puppeteer-core",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    },
+    "minimatch@>=7 <11.0.1": "^11.0.1",
+    "semver@>=7 <7.8.6": "^7.8.6",
+    "node-gyp": "^13.2.0",
+    "tar": "$tar"
   }
 }

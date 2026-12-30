@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { vi } from 'vitest';
 
 vi.mock('../config.js', () => ({
@@ -16,6 +18,8 @@ vi.mock('../config.js', () => ({
     AI_BATCH_PROVIDER: '',
     AI_BATCH_MODEL_ID: '',
     AI_BATCH_THINKING_LEVEL: 'inherit',
+    CATEGORIZATION_PROVIDER: 'llm',
+    TYPESAFE_API_KEY: '',
     OPENAI_API_KEY: '',
     OPENCODE_API_KEY: '',
     GEMINI_API_KEY: '',
@@ -26,20 +30,27 @@ vi.mock('../config.js', () => ({
     TELEGRAM_ALLOWED_USERS: undefined,
     SCRAPE_TIMEOUT: 120000,
     SCRAPE_SHOW_BROWSER: false,
+    MOBILE_ACCESS_ENABLED: false,
+    MOBILE_ACCESS_HTTPS_PORT: 8443,
+    MOBILE_SERVER_ID: '00000000-0000-4000-8000-000000000001',
   },
   isElectronMode: false,
   loadConfigFile: () => null,
   saveConfigFile: vi.fn(),
 }));
 
-vi.mock('../paths.js', () => ({
-  dataDir: '/tmp/test-money-monitor',
-  dbPath: ':memory:',
-  credentialsPath: '/tmp/test-money-monitor/credentials.enc',
-  chatDir: '/tmp/test-money-monitor/chat',
-  sessionsDir: '/tmp/test-money-monitor/chat/sessions',
-  configPath: '/tmp/test-money-monitor/config.json',
-}));
+vi.mock('../paths.js', () => {
+  const testDataDir = join(tmpdir(), 'test-money-monitor');
+  return {
+    usesElectronUserData: false,
+    dataDir: testDataDir,
+    dbPath: ':memory:',
+    credentialsPath: join(testDataDir, 'credentials.enc'),
+    chatDir: join(testDataDir, 'chat'),
+    sessionsDir: join(testDataDir, 'chat', 'sessions'),
+    configPath: join(testDataDir, 'config.json'),
+  };
+});
 
 vi.mock('../scraper/scheduler.js', () => ({
   startScheduler: vi.fn(),

@@ -48,10 +48,7 @@ export function validateBody<T extends z.ZodTypeAny>(
  * Forward a service-layer error result as an HTTP response.
  * Use: `if (!result.ok) return sendServiceError(reply, result);`
  */
-export function sendServiceError(
-  reply: FastifyReply,
-  result: { error: string; status: number },
-) {
+export function sendServiceError(reply: FastifyReply, result: { error: string; status: number }) {
   return reply.status(result.status).send({ error: result.error });
 }
 

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { categories, members, transactions } from '../db/schema.js';
 import type { OwnerType } from '../shared/types.js';
@@ -17,16 +17,6 @@ type ExistingCategoryOwner = {
 
 export function listCategories() {
   return db.select().from(categories).all();
-}
-
-export function isCategoryIgnored(categoryName: string | null): boolean {
-  if (!categoryName) return false;
-  const cat = db
-    .select({ ignoredFromStats: categories.ignoredFromStats })
-    .from(categories)
-    .where(eq(categories.name, categoryName))
-    .get();
-  return cat?.ignoredFromStats ?? false;
 }
 
 // ── Writes ──
@@ -179,7 +169,9 @@ export function updateCategory(
   if (data.ignoredFromStats !== undefined) {
     db.update(transactions)
       .set({ ignored: data.ignoredFromStats })
-      .where(eq(transactions.category, existing.name))
+      .where(
+        and(eq(transactions.category, existing.name), eq(transactions.inclusionSource, 'category')),
+      )
       .run();
   }
 

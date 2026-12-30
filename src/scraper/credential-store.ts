@@ -1,7 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { config } from '../config.js';
 import { credentialsPath } from '../paths.js';
+import { hardenOwnerOnlyFile } from '../user-data-permissions.js';
 
 const CREDENTIALS_FILE = credentialsPath;
 const ALGORITHM = 'aes-256-gcm';
@@ -50,8 +52,8 @@ function loadAll(): CredentialMap {
 }
 
 function saveAll(credentials: CredentialMap): void {
-  writeFileSync(CREDENTIALS_FILE, encrypt(JSON.stringify(credentials)), { mode: 0o600 });
-  chmodSync(CREDENTIALS_FILE, 0o600);
+  writeFileAtomicSync(CREDENTIALS_FILE, encrypt(JSON.stringify(credentials)));
+  hardenOwnerOnlyFile(CREDENTIALS_FILE);
 }
 
 export function getCredentials(ref: string): Record<string, string> | null {

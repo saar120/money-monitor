@@ -1,0 +1,61 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Hebrew chart scrub matches chronological bars
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- tapOn:
+    id: tab-home
+- tapOn:
+    id: open-settings
+- tapOn: 'Settings|הגדרות'
+- tapOn:
+    id: language-he
+- stopApp
+- launchApp:
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- tapOn:
+    id: tab-explore
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-monthly
+- swipe:
+    start: 85%, 50%
+    end: 15%, 50%
+    duration: 800
+- assertVisible: 'הוצאות באפריל'
+- assertVisible:
+    id: monthly-bar-2026-04
+    selected: true
+- swipe:
+    start: 15%, 50%
+    end: 92%, 50%
+    duration: 800
+- assertVisible: 'הוצאות בספטמבר'
+- assertVisible:
+    id: monthly-bar-2026-09
+    selected: true
+- tapOn:
+    id: monthly-range-3
+- tapOn:
+    id: monthly-range-12
+- tapOn:
+    id: monthly-range-6
+- tapOn:
+    id: tab-home
+- tapOn:
+    id: open-settings
+- tapOn: 'Settings|הגדרות'
+- tapOn:
+    id: language-en
+- stopApp
+- launchApp:
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- assertVisible: Home

@@ -1,0 +1,45 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Advisor chats, starters, past chats and a Hebrew preview
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-advisor
+- assertVisible:
+    id: advisor-chart
+- tapOn:
+    id: advisor-history
+- tapOn:
+    id: advisor-history-search
+- inputText: rent
+- assertVisible: 'No matching chats'
+- eraseText
+- inputText: september
+- tapOn:
+    id: advisor-session-fixture
+- assertVisible:
+    id: advisor-chart
+- tapOn:
+    id: advisor-new-chat
+- assertVisible: 'What would you like to understand?'
+- tapOn:
+    id: advisor-askRecurring
+- assertVisible:
+    id: advisor-input
+    text: 'Which recurring payments have gone up recently[?]'
+- assertNotVisible:
+    id: advisor-askSavings
+- stopApp
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+      MM_ADVISOR_HEBREW_PREVIEW: '1'
+- tapOn:
+    id: tab-advisor
+- assertVisible:
+    id: advisor-table
+- assertVisible:
+    id: advisor-chart

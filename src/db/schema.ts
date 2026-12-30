@@ -1,5 +1,6 @@
 import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import type { OwnerSource, OwnerType } from '../shared/types.js';
 
 export const accounts = sqliteTable('accounts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -39,22 +40,32 @@ export const transactions = sqliteTable(
     originalAmount: real('original_amount').notNull(),
     originalCurrency: text('original_currency').notNull().default('ILS'),
     chargedAmount: real('charged_amount').notNull(),
+    chargedCurrency: text('charged_currency').notNull().default('ILS'),
     description: text('description').notNull(),
     memo: text('memo'),
+    note: text('note'),
     type: text('type').notNull().default('normal'),
     status: text('status').notNull().default('completed'),
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
     category: text('category'),
-    expenseOwnerType: text('expense_owner_type').notNull().default('unassigned'),
+    categorySuggestions: text('category_suggestions', { mode: 'json' }).$type<string[]>(),
+    categorySource: text('category_source', { enum: ['legacy', 'manual', 'local', 'provider'] })
+      .notNull()
+      .default('legacy'),
+    expenseOwnerType: text('expense_owner_type').$type<OwnerType>().notNull().default('unassigned'),
     expenseOwnerMemberId: integer('expense_owner_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
-    ownerSource: text('owner_source').notNull().default('unassigned'),
+    ownerSource: text('owner_source').$type<OwnerSource>().notNull().default('unassigned'),
     ownerConfidence: real('owner_confidence'),
     ownerReviewReason: text('owner_review_reason'),
     meta: text('meta'),
     ignored: integer('ignored', { mode: 'boolean' }).notNull().default(false),
+    inclusionSource: text('inclusion_source', { enum: ['category', 'manual', 'legacy'] })
+      .notNull()
+      .default('category'),
+    resourceVersion: integer('resource_version').notNull().default(1),
     needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
     reviewReason: text('review_reason'),
     confidence: real('confidence'),
@@ -80,6 +91,26 @@ export const transactions = sqliteTable(
       table.date,
     ),
     index('idx_transactions_scrape_session_id').on(table.scrapeSessionId),
+  ],
+);
+
+export const recurringPaymentDecisions = sqliteTable(
+  'recurring_payment_decisions',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    currencyCode: text('currency_code').notNull(),
+    merchantKey: text('merchant_key').notNull(),
+    decision: text('decision', { enum: ['include', 'exclude', 'auto'] }).notNull(),
+    resourceVersion: integer('resource_version').notNull().default(1),
+  },
+  (table) => [
+    uniqueIndex('idx_recurring_payment_decisions_key').on(
+      table.accountId,
+      table.currencyCode,
+      table.merchantKey,
+    ),
   ],
 );
 
@@ -127,7 +158,7 @@ export const categories = sqliteTable('categories', {
   label: text('label').notNull(),
   color: text('color'),
   rules: text('rules'),
-  defaultOwnerType: text('default_owner_type').notNull().default('unassigned'),
+  defaultOwnerType: text('default_owner_type').$type<OwnerType>().notNull().default('unassigned'),
   defaultOwnerMemberId: integer('default_owner_member_id').references(() => members.id, {
     onDelete: 'set null',
   }),
@@ -152,7 +183,7 @@ export const ownershipRules = sqliteTable(
     descriptionContains: text('description_contains'),
     minAmount: real('min_amount'),
     maxAmount: real('max_amount'),
-    targetOwnerType: text('target_owner_type').notNull(),
+    targetOwnerType: text('target_owner_type').$type<OwnerType>().notNull(),
     targetOwnerMemberId: integer('target_owner_member_id').references(() => members.id, {
       onDelete: 'set null',
     }),
@@ -192,6 +223,7 @@ export const holdings = sqliteTable(
     assetId: integer('asset_id')
       .notNull()
       .references(() => assets.id, { onDelete: 'cascade' }),
+    resourceVersion: integer('resource_version').notNull().default(1),
     name: text('name').notNull(),
     type: text('type').notNull(),
     currency: text('currency').notNull(),
@@ -220,6 +252,8 @@ export const assetMovements = sqliteTable('asset_movements', {
   pricePerUnit: real('price_per_unit'),
   sourceAmount: real('source_amount'),
   sourceCurrency: text('source_currency'),
+  /** The cost a sale or withdrawal took off its holding, for undo. Null in rows from before this column. */
+  removedCostBasis: real('removed_cost_basis'),
   notes: text('notes'),
   createdAt: text('created_at')
     .notNull()
@@ -290,4 +324,80 @@ export const liabilities = sqliteTable('liabilities', {
   createdAt: text('created_at')
     .notNull()
     .default(sql`(datetime('now'))`),
+});
+
+/**
+ * Individually revocable credentials for approved mobile devices.
+ * `tokenDigest` is a one-way digest; the raw bearer token is never persisted
+ * by the Mac application.
+ */
+export const mobileDevices = sqliteTable(
+  'mobile_devices',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    tokenDigest: text('token_digest').notNull(),
+    capabilities: text('capabilities').notNull().default('["mobile.read"]'),
+    protocolVersion: integer('protocol_version').notNull().default(1),
+    tokenVersion: integer('token_version').notNull().default(1),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    lastUsedAt: text('last_used_at'),
+    expiresAt: text('expires_at'),
+    rotatedAt: text('rotated_at'),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('idx_mobile_devices_token_digest').on(table.tokenDigest),
+    index('idx_mobile_devices_revoked_at').on(table.revokedAt),
+  ],
+);
+
+export const mutationReceipts = sqliteTable(
+  'mutation_receipts',
+  {
+    clientId: text('client_id').notNull(),
+    commandId: text('command_id').notNull(),
+    payloadDigest: text('payload_digest').notNull(),
+    outcome: text('outcome').notNull(),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [uniqueIndex('idx_mutation_receipts_command').on(table.clientId, table.commandId)],
+);
+
+export const postImportJobs = sqliteTable('post_import_jobs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  source: text('source').notNull(),
+  transactionIds: text('transaction_ids').notNull(),
+  results: text('results').notNull().default('[]'),
+  phase: text('phase', {
+    enum: [
+      'committed',
+      'classifying',
+      'ownership',
+      'alerts',
+      'finished',
+      'attention-needed',
+      'delivery-unknown',
+    ],
+  })
+    .notNull()
+    .default('committed'),
+  updatedAt: text('updated_at')
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const telegramDeliveries = sqliteTable('telegram_deliveries', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  key: text('key').notNull().unique(),
+  payload: text('payload').notNull(),
+});
+export const alertEvaluations = sqliteTable('alert_evaluations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  key: text('key').notNull().unique(),
+  payload: text('payload').notNull(),
 });

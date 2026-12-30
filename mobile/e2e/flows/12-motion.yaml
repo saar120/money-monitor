@@ -1,0 +1,89 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Charts, month gestures, detail navigation, and filtered row continuity
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: category-shift
+- tapOn: 'Explore, tab, 3 of 4'
+- scrollUntilVisible:
+    element:
+      id: explore-card-monthly
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: explore-card-monthly
+- tapOn:
+    id: monthly-range-12
+- tapOn:
+    id: monthly-range-3
+- tapOn:
+    id: monthly-range-6
+- tapOn:
+    id: monthly-bar-2026-04
+- assertVisible: 'Spent in April'
+- swipe:
+    start: 18%, 50%
+    end: 90%, 50%
+    duration: 4500
+- assertVisible: 'Spent in September'
+- assertVisible:
+    id: monthly-bar-2026-09
+    selected: true
+- scrollUntilVisible:
+    element:
+      id: monthly-category-Dining
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: monthly-category-Dining
+- assertVisible:
+    id: category-detail
+# The hero above the chart turns the month.
+- swipe:
+    start: 25%, 30%
+    end: 75%, 30%
+    duration: 600
+- assertVisible: 'August'
+- tapOn:
+    point: 7%, 10%
+- assertVisible:
+    id: monthly-comparison-screen
+- assertVisible:
+    id: monthly-category-Dining
+- tapOn:
+    point: 7%, 10%
+- scrollUntilVisible:
+    element:
+      id: explore-card-net-worth
+    direction: DOWN
+- tapOn:
+    id: explore-card-net-worth
+- tapOn: '3M'
+- tapOn: '1Y'
+- swipe:
+    start: 22%, 45%
+    end: 75%, 45%
+    duration: 4500
+- assertVisible:
+    id: net-worth-live-date
+- assertVisible:
+    id: net-worth-live-amount
+- tapOn:
+    point: 7%, 10%
+- tapOn: 'Activity, tab, 2 of 4'
+- tapOn:
+    id: activity-open-filters
+- tapOn: '.*Category.*'
+- tapOn: 'Dining'
+- tapOn: 'Done'
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: activity-open-filters
+- tapOn: 'Reset all filters'
+- tapOn: 'Done'
+- assertVisible:
+    id: transaction-txn-salary

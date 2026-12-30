@@ -1,6 +1,9 @@
 import XLSX from 'xlsx';
+import type { OneZeroInvalidRow } from '../shared/api/onezero-import.js';
 import { toIsraelDateStr } from '../shared/dates.js';
 import { sanitizeOneZeroDescription } from './transaction-identity.js';
+
+export type { OneZeroInvalidRow };
 
 export const ONE_ZERO_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -23,11 +26,6 @@ export interface OneZeroParsedRow {
   description: string;
   amount: number;
   reference: string;
-}
-
-export interface OneZeroInvalidRow {
-  row: number;
-  reason: string;
 }
 
 export interface OneZeroParseResult {

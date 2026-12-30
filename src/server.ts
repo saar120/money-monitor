@@ -1,11 +1,30 @@
+import {
+  pauseAlertEvaluations,
+  resumeAlertEvaluations,
+  drainAlertEvaluations,
+} from './telegram/alerts.js';
+import {
+  pauseTelegramDeliveries,
+  resumeTelegramDeliveries,
+  drainTelegramDeliveries,
+} from './telegram/delivery.js';
+import { clearReplyImages } from './ai/image-tools.js';
+import { advisorReplies } from './ai/advisor-replies.js';
+import { closeSseClients } from './api/sse.js';
+import {
+  pauseScrapeAdmission,
+  resumeScrapeAdmission,
+  drainScrapeSessions,
+  recoverInterruptedScrapes,
+} from './scraper/session-manager.js';
+import { drainPostImports, recoverPostImports } from './services/post-import.js';
 import Fastify, { type FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { db, closeAll } from './db/connection.js';
+import { db, closeAll, isDemoMode } from './db/connection.js';
 import { scrapeRoutes } from './api/scrape.routes.js';
 import { accountsRoutes } from './api/accounts.routes.js';
 import { transactionsRoutes } from './api/transactions.routes.js';
@@ -27,8 +46,16 @@ import { startScheduler, stopScheduler, checkAndRunMissedScrape } from './scrape
 import { startTelegramBot, stopTelegramBot, restartTelegramBot } from './telegram/bot.js';
 import { closeImageBrowser, setServerPort } from './services/html-to-image.js';
 
-export async function createServer() {
+export interface ServerOptions {
+  /** Built UI to serve. */
+  dashboardDir?: string;
+}
+
+export async function createServer({
+  dashboardDir = fileURLToPath(new URL('../desktop-ui/dist', import.meta.url)),
+}: ServerOptions = {}) {
   const app = Fastify({
+    disableRequestLogging: true,
     logger: {
       level: 'info',
       transport: {
@@ -41,9 +68,20 @@ export async function createServer() {
     },
   });
 
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    );
+    return payload;
+  });
+
   // Global error handler
   app.setErrorHandler((error: FastifyError, request, reply) => {
-    request.log.error(error);
+    request.log.error({ code: error.code, statusCode: error.statusCode }, 'Request failed');
 
     if (error.validation) {
       return reply.status(400).send({
@@ -67,7 +105,7 @@ export async function createServer() {
   app.addHook('onResponse', (request, reply, done) => {
     request.log.info(
       { responseTime: reply.elapsedTime, statusCode: reply.statusCode },
-      `${request.method} ${request.url}`,
+      `${request.method} ${request.routeOptions.url ?? 'unmatched'}`,
     );
     done();
   });
@@ -78,8 +116,8 @@ export async function createServer() {
     : [
         `http://localhost:${config.PORT}`,
         `http://127.0.0.1:${config.PORT}`,
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
       ];
 
   await app.register(cors, {
@@ -99,12 +137,6 @@ export async function createServer() {
     app.addHook('onRequest', async (request, reply) => {
       if (!request.url.startsWith('/api/')) return;
       if (request.url === '/api/health') return;
-      // SSE endpoints can't send Authorization headers; accept token as query param
-      if (request.url.startsWith('/api/scrape/events')) {
-        const token = (request.query as Record<string, string>).token;
-        if (token === config.API_TOKEN) return;
-        return reply.status(401).send({ error: 'Unauthorized' });
-      }
 
       const auth = request.headers.authorization;
       if (auth !== `Bearer ${config.API_TOKEN}`) {
@@ -142,12 +174,9 @@ export async function createServer() {
   await app.register(demoRoutes);
 
   // Serve dashboard static files in production
-  const __dirname = fileURLToPath(new URL('.', import.meta.url));
-  const dashboardDist = join(__dirname, '..', 'dashboard', 'dist');
-
-  if (existsSync(dashboardDist)) {
+  if (existsSync(dashboardDir)) {
     await app.register(fastifyStatic, {
-      root: dashboardDist,
+      root: dashboardDir,
       prefix: '/',
       wildcard: false,
     });
@@ -168,9 +197,18 @@ export async function createServer() {
     });
   }
 
-  async function start(options?: { port?: number; host?: string }): Promise<number> {
+  let lifecycle: 'starting' | 'running' | 'recovering' | 'stopping' | 'stopped' | 'failed' =
+    'starting';
+  let startPromise: Promise<number> | null = null;
+  let stopPromise: Promise<void> | null = null;
+  let recoveryPromise: Promise<void> | null = null;
+
+  async function startRuntime(options?: { port?: number; host?: string }): Promise<number> {
     const port = options?.port ?? config.PORT;
     const host = options?.host ?? config.HOST;
+    if (!config.API_TOKEN && !['127.0.0.1', '::1', 'localhost'].includes(host)) {
+      throw new Error('API_TOKEN is required for a non-loopback listener');
+    }
     await app.listen({ port, host });
     // Add the actual bound port to CORS allowed origins (needed for port: 0)
     const address = app.server.address();
@@ -180,30 +218,93 @@ export async function createServer() {
     }
     app.log.info(`Server running on http://${host}:${boundPort}`);
     setServerPort(boundPort);
-    startScheduler();
-    startTelegramBot();
+    recoverInterruptedScrapes();
+    advisorReplies.recover();
+    if (stopPromise) return boundPort;
+    resumeScrapeAdmission();
+    advisorReplies.resume();
+    resumeAlertEvaluations();
+    resumeTelegramDeliveries();
+    await startTelegramBot();
+    if (stopPromise) return boundPort;
+    recoverPostImports();
+    if (!isDemoMode()) startScheduler();
+    lifecycle = 'running';
     return boundPort;
   }
 
-  async function shutdown() {
-    app.log.info('Shutting down...');
-    stopScheduler();
-    await stopTelegramBot();
-    await closeImageBrowser();
-    await app.close();
-    closeAll();
+  function start(options?: { port?: number; host?: string }): Promise<number> {
+    if (lifecycle === 'stopping' || lifecycle === 'stopped')
+      return Promise.reject(new Error('Server is stopping'));
+    if (!startPromise)
+      startPromise = startRuntime(options).catch(async (error) => {
+        lifecycle = 'failed';
+        stopScheduler();
+        await app.close().catch(() => {});
+        throw error;
+      });
+    return startPromise;
   }
-
-  /** Restart background services after system sleep/wake. */
-  async function onResume() {
-    checkAndRunMissedScrape();
+  function shutdown(): Promise<void> {
+    if (stopPromise) return stopPromise;
+    lifecycle = 'stopping';
+    pauseScrapeAdmission();
+    advisorReplies.pause();
+    pauseAlertEvaluations();
+    pauseTelegramDeliveries();
     stopScheduler();
-    startScheduler();
-    // Restart the Telegram bot to kill any stale polling connections from
-    // before sleep. bot.stop() is properly awaited so the cleanup getUpdates
-    // finishes before the new instance starts — preventing the 409 race
-    // condition that previously caused the first post-wake message to be lost.
-    await restartTelegramBot();
+    closeSseClients();
+    stopPromise = (async () => {
+      await startPromise?.catch(() => {});
+      await recoveryPromise?.catch(() => {});
+      // The process exit owner bounds shutdown; interrupted records remain durable.
+      stopScheduler();
+      const replies = advisorReplies.drain(true);
+      const telegram = Promise.resolve(stopTelegramBot());
+      void telegram.catch(() => {});
+      await drainScrapeSessions();
+      await drainPostImports();
+      await replies;
+      await drainAlertEvaluations();
+      await drainTelegramDeliveries();
+      await telegram;
+      clearReplyImages();
+      const cleanup = await Promise.allSettled([closeImageBrowser()]);
+      // A client that sent only part of its headers can outlive Electron's quit
+      // deadline. Give HTTP requests a grace period after background work drains.
+      const deadline = setTimeout(() => app.server.closeAllConnections(), 5_000);
+      try {
+        await app.close();
+      } finally {
+        clearTimeout(deadline);
+      }
+      closeAll();
+      lifecycle = 'stopped';
+      const failures = cleanup.filter((result) => result.status === 'rejected');
+      if (failures.length)
+        throw new AggregateError(
+          failures.map((result) => result.reason),
+          'Shutdown cleanup failed',
+        );
+    })();
+    return stopPromise;
+  }
+  function onResume(): Promise<void> {
+    if (stopPromise || lifecycle === 'failed' || lifecycle === 'stopped') return Promise.resolve();
+    if (recoveryPromise) return recoveryPromise;
+    lifecycle = 'recovering';
+    recoveryPromise = (async () => {
+      if (!isDemoMode()) {
+        checkAndRunMissedScrape();
+        stopScheduler();
+        startScheduler();
+      }
+      if (!stopPromise) await restartTelegramBot();
+    })().finally(() => {
+      recoveryPromise = null;
+      if (!stopPromise) lifecycle = 'running';
+    });
+    return recoveryPromise;
   }
 
   return { app, start, shutdown, onResume };

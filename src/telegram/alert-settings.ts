@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomicSync } from '../atomic-write.js';
 import { dataDir } from '../paths.js';
 
 const SETTINGS_DIR = join(dataDir, 'chat');
@@ -7,6 +8,7 @@ const SETTINGS_PATH = join(SETTINGS_DIR, 'alert-settings.json');
 
 /** Internal tracking state (not exposed to clients). */
 export interface AlertInternalState {
+  _lastAlertEvaluationId?: number;
   _lastNetWorthTotal?: number;
   _knownRecurring?: string[];
 }
@@ -63,9 +65,9 @@ export function loadAlertSettings(): AlertSettings {
 }
 
 export function saveAlertSettings(settings: AlertSettings): void {
-  cache = settings;
   ensureDir();
-  writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2) + '\n');
+  writeFileAtomicSync(SETTINGS_PATH, JSON.stringify(settings, null, 2) + '\n');
+  cache = settings;
 }
 
 export function updateAlertSettings(partial: Partial<AlertSettings>): AlertSettings {
@@ -84,6 +86,7 @@ export function getPublicSettings(): AlertPublicSettings {
   const copy = { ...loadAlertSettings() };
   delete copy._lastNetWorthTotal;
   delete copy._knownRecurring;
+  delete copy._lastAlertEvaluationId;
   return copy;
 }
 

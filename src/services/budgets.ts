@@ -1,6 +1,9 @@
+import { completedAndIncluded } from './transactions.js';
 import { and, eq, gte, lte, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import { budgets, transactions } from '../db/schema.js';
+import type { Budget, BudgetProgress, TransferBudgetInput } from '../shared/api/budgets.js';
+import { SHEKEL_CURRENCIES } from '../shared/currency.js';
 import { todayInIsrael } from '../shared/dates.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -15,9 +18,10 @@ function parseCategoryNames(raw: string): string[] {
   }
 }
 
-function toBudgetResponse(row: typeof budgets.$inferSelect) {
+function toBudgetResponse(row: typeof budgets.$inferSelect): Budget {
   return {
     ...row,
+    period: row.period === 'yearly' ? 'yearly' : 'monthly',
     categoryNames: parseCategoryNames(row.categoryNames),
   };
 }
@@ -101,6 +105,76 @@ export function deleteBudget(id: number) {
   return { ok: true as const };
 }
 
+type TransferBudgetResult =
+  | { ok: true; from: Budget; to: Budget }
+  | {
+      ok: false;
+      error: string;
+      status: 400 | 404 | 409;
+      current?: { from: Budget; to: Budget };
+    };
+
+export function transferBudget(data: TransferBudgetInput): TransferBudgetResult {
+  if (data.fromId === data.toId) {
+    return { ok: false, error: 'Cannot transfer within the same budget', status: 400 };
+  }
+
+  return db.transaction((tx) => {
+    const fromRow = tx.select().from(budgets).where(eq(budgets.id, data.fromId)).get();
+    const toRow = tx.select().from(budgets).where(eq(budgets.id, data.toId)).get();
+    if (!fromRow || !toRow) {
+      return { ok: false as const, error: 'Budget not found', status: 404 };
+    }
+    if (!fromRow.isActive || !toRow.isActive) {
+      return { ok: false as const, error: 'Both budgets must be active', status: 400 };
+    }
+    if (fromRow.period !== toRow.period) {
+      return { ok: false as const, error: 'Budgets must have the same period', status: 400 };
+    }
+
+    const fromMatches =
+      fromRow.amount === data.fromAmount || round2(fromRow.amount) === data.fromAmount;
+    const toMatches = toRow.amount === data.toAmount || round2(toRow.amount) === data.toAmount;
+    if (!fromMatches || !toMatches) {
+      return {
+        ok: false as const,
+        error: 'Budget limit has changed since it was loaded',
+        status: 409,
+        current: { from: toBudgetResponse(fromRow), to: toBudgetResponse(toRow) },
+      };
+    }
+
+    const nextFromAmount = round2(fromRow.amount - data.amount);
+    if (nextFromAmount <= 0) {
+      return {
+        ok: false as const,
+        error: 'Source budget limit must remain greater than zero',
+        status: 400,
+      };
+    }
+    const nextToAmount = round2(toRow.amount + data.amount);
+
+    const [updatedFrom] = tx
+      .update(budgets)
+      .set({ amount: nextFromAmount })
+      .where(eq(budgets.id, data.fromId))
+      .returning()
+      .all();
+    const [updatedTo] = tx
+      .update(budgets)
+      .set({ amount: nextToAmount })
+      .where(eq(budgets.id, data.toId))
+      .returning()
+      .all();
+
+    return {
+      ok: true as const,
+      from: toBudgetResponse(updatedFrom),
+      to: toBudgetResponse(updatedTo),
+    };
+  });
+}
+
 // ── Progress ──
 
 function getBudgetDateRange(
@@ -112,8 +186,13 @@ function getBudgetDateRange(
   const [y, m] = ref.split('-').map(Number);
 
   if (period === 'yearly') {
-    // If the reference year is the current year, end date is today; otherwise end of that year
-    const endDate = y === parseInt(today.split('-')[0], 10) ? today : `${y}-12-31`;
+    // A selected past month shows year-to-date progress through that month.
+    const selectedMonthEnd = `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+    const endDate = referenceDate
+      ? y > Number(today.slice(0, 4)) || selectedMonthEnd < today
+        ? selectedMonthEnd
+        : today
+      : today;
     return { startDate: `${y}-01-01`, endDate };
   }
   // monthly
@@ -152,7 +231,8 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
         inArray(transactions.category, categoryNames),
         gte(transactions.reportingDate, startDate),
         lte(transactions.reportingDate, endDate),
-        eq(transactions.ignored, false),
+        completedAndIncluded,
+        inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
         sql`${transactions.chargedAmount} < 0`,
       ),
     )
@@ -174,7 +254,8 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
           inArray(transactions.category, categoryNames),
           gte(transactions.reportingDate, startDate),
           lte(transactions.reportingDate, endDate),
-          eq(transactions.ignored, false),
+          completedAndIncluded,
+          inArray(transactions.chargedCurrency, [...SHEKEL_CURRENCIES]),
           sql`${transactions.chargedAmount} < 0`,
         ),
       )
@@ -195,20 +276,20 @@ export function getBudgetProgress(budgetId: number, monthlyView = false, referen
 }
 
 function buildProgressResult(
-  budget: ReturnType<typeof toBudgetResponse>,
+  budget: Budget,
   spent: number,
   monthlyBreakdown: Array<{ month: string; spent: number }>,
   startDate: string,
   endDate: string,
   monthlyView: boolean,
   referenceDate?: string,
-) {
+): BudgetProgress {
   const percentage = budget.amount > 0 ? round2((spent / budget.amount) * 100) : 0;
   const remaining = round2(budget.amount - spent);
   const isOverBudget = spent > budget.amount;
   const isAlertTriggered = budget.alertEnabled && percentage >= budget.alertThreshold;
 
-  const result: Record<string, unknown> = {
+  const result: BudgetProgress = {
     budget,
     spent: round2(spent),
     remaining,
@@ -240,7 +321,12 @@ function buildProgressResult(
   return result;
 }
 
-export function getAllBudgetProgress(monthlyView = false, referenceDate?: string) {
+export function getAllBudgetProgress(
+  monthlyView = false,
+  referenceDate?: string,
+): BudgetProgress[] {
   const allBudgets = listBudgets(false);
-  return allBudgets.map((b) => getBudgetProgress(b.id, monthlyView, referenceDate)).filter(Boolean);
+  return allBudgets
+    .map((b) => getBudgetProgress(b.id, monthlyView, referenceDate))
+    .filter((progress): progress is BudgetProgress => progress !== null);
 }

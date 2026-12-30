@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 describe('exchange-rates service', () => {
-  let getExchangeRates: typeof import('./exchange-rates.js')['getExchangeRates'];
-  let convertToIls: typeof import('./exchange-rates.js')['convertToIls'];
+  let getExchangeRates: (typeof import('./exchange-rates.js'))['getExchangeRates'];
+  let convertToIls: (typeof import('./exchange-rates.js'))['convertToIls'];
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -16,13 +16,14 @@ describe('exchange-rates service', () => {
       if (url.includes('boi.org.il')) {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({
-            exchangeRates: [
-              { key: 'USD', currentExchangeRate: 3.6 },
-              { key: 'EUR', currentExchangeRate: 3.9 },
-              { key: 'GBP', currentExchangeRate: 4.5 },
-            ],
-          }),
+          json: () =>
+            Promise.resolve({
+              exchangeRates: [
+                { key: 'USD', currentExchangeRate: 3.6 },
+                { key: 'EUR', currentExchangeRate: 3.9 },
+                { key: 'GBP', currentExchangeRate: 4.5 },
+              ],
+            }),
         });
       }
       if (url.includes('coingecko')) {
@@ -42,30 +43,20 @@ describe('exchange-rates service', () => {
   // ── convertToIls ──
 
   describe('convertToIls', () => {
-    it('returns amount unchanged for ILS', () => {
-      expect(convertToIls(100, 'ILS', { ILS: 1, USD: 3.6 })).toBe(100);
-    });
-
-    it('converts USD using rate', () => {
-      expect(convertToIls(100, 'USD', { ILS: 1, USD: 3.6 })).toBe(360);
-    });
-
-    it('converts EUR using rate', () => {
-      expect(convertToIls(50, 'EUR', { ILS: 1, EUR: 3.9 })).toBe(195);
-    });
-
-    it('returns 0 for unknown currency', () => {
+    it.each([
+      [100, 'ILS', { ILS: 1, USD: 3.6 }, 100],
+      [100, 'USD', { ILS: 1, USD: 3.6 }, 360],
+      [50, 'EUR', { ILS: 1, EUR: 3.9 }, 195],
+      [0, 'USD', { ILS: 1, USD: 3.6 }, 0],
+      [-100, 'USD', { ILS: 1, USD: 3.6 }, -360],
+      [100, 'XYZ', { ILS: 1 }, 0],
+    ])('converts %d %s -> %d', (amount, currency, rates, expected) => {
       const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      expect(convertToIls(100, 'XYZ', { ILS: 1 })).toBe(0);
-      consoleSpy.mockRestore();
-    });
-
-    it('handles zero amount', () => {
-      expect(convertToIls(0, 'USD', { ILS: 1, USD: 3.6 })).toBe(0);
-    });
-
-    it('handles negative amounts', () => {
-      expect(convertToIls(-100, 'USD', { ILS: 1, USD: 3.6 })).toBe(-360);
+      try {
+        expect(convertToIls(amount, currency, rates)).toBe(expected);
+      } finally {
+        consoleSpy.mockRestore();
+      }
     });
   });
 
@@ -100,7 +91,7 @@ describe('exchange-rates service', () => {
       expect(result2.stale).toBe(false);
     });
 
-    it('returns ILS-only fallback when fiat API fails with no cache', async () => {
+    it('keeps BTC when fiat API fails with no cache', async () => {
       mockFetch.mockImplementation((url: string) => {
         if (url.includes('boi.org.il')) {
           return Promise.resolve({ ok: false, status: 500 });
@@ -115,18 +106,19 @@ describe('exchange-rates service', () => {
       });
 
       const result = await getExchangeRates();
-      expect(result.rates).toEqual({ ILS: 1 });
+      expect(result.rates).toEqual({ ILS: 1, BTC: 250000 });
       expect(result.stale).toBe(true);
     });
 
-    it('returns ILS-only fallback when BTC API returns unexpected format with no cache', async () => {
+    it('keeps fiat when BTC API returns unexpected format with no cache', async () => {
       mockFetch.mockImplementation((url: string) => {
         if (url.includes('boi.org.il')) {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({
-              exchangeRates: [{ key: 'USD', currentExchangeRate: 3.6 }],
-            }),
+            json: () =>
+              Promise.resolve({
+                exchangeRates: [{ key: 'USD', currentExchangeRate: 3.6 }],
+              }),
           });
         }
         if (url.includes('coingecko')) {
@@ -139,8 +131,27 @@ describe('exchange-rates service', () => {
       });
 
       const result = await getExchangeRates();
-      expect(result.rates).toEqual({ ILS: 1 });
+      expect(result.rates).toEqual({ ILS: 1, USD: 3.6 });
       expect(result.stale).toBe(true);
     });
+  });
+  it('cools down a failed first request without claiming a successful fetch time', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    mockFetch.mockRejectedValue(new Error('offline'));
+    try {
+      expect(await getExchangeRates()).toMatchObject({
+        stale: true,
+        fetchedAt: '',
+        status: 'unavailable',
+      });
+      now.mockReturnValue(159_999);
+      await getExchangeRates();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(160_001);
+      await getExchangeRates();
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    } finally {
+      now.mockRestore();
+    }
   });
 });

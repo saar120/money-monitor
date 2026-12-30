@@ -1,4 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import type { AlertSettings, TestAlertResponse } from '../shared/api/alerts.js';
+import type { ErrorBody } from '../shared/api/common.js';
 import {
   updateAlertSettings,
   getDefaultSettings,
@@ -30,31 +32,34 @@ function pickPublicFields(body: Record<string, unknown>): Partial<AlertPublicSet
 
 export async function alertsRoutes(app: FastifyInstance) {
   /** Get current alert settings */
-  app.get('/api/alerts/settings', async (_request, reply) => {
-    return reply.send(getPublicSettings());
+  app.get<{ Reply: AlertSettings }>('/api/alerts/settings', async () => {
+    return getPublicSettings();
   });
 
   /** Update alert settings (partial merge) */
-  app.patch('/api/alerts/settings', async (request, reply) => {
-    const patch = pickPublicFields(request.body as Record<string, unknown>);
+  app.patch<{ Reply: AlertSettings }>('/api/alerts/settings', async (request) => {
+    const patch = pickPublicFields((request.body ?? {}) as Record<string, unknown>);
     updateAlertSettings(patch);
-    return reply.send(getPublicSettings());
+    return getPublicSettings();
   });
 
   /** Reset alert settings to defaults */
-  app.post('/api/alerts/settings/reset', async (_request, reply) => {
+  app.post<{ Reply: AlertSettings }>('/api/alerts/settings/reset', async () => {
     updateAlertSettings(getDefaultSettings());
-    return reply.send(getPublicSettings());
+    return getPublicSettings();
   });
 
   /** Send a test alert to all connected Telegram chats */
-  app.post('/api/alerts/test', async (_request, reply) => {
-    try {
-      await sendTestAlertMessage();
-      return reply.send({ success: true, message: 'Test alert sent' });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return reply.status(500).send({ error: msg });
-    }
-  });
+  app.post<{ Reply: { 200: TestAlertResponse; 500: ErrorBody } }>(
+    '/api/alerts/test',
+    async (_request, reply) => {
+      try {
+        await sendTestAlertMessage();
+        return { success: true, message: 'Test alert sent' };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return reply.status(500).send({ error: msg });
+      }
+    },
+  );
 }

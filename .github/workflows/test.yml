@@ -2,22 +2,149 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, mm_revamped]
   pull_request:
-    branches: [main]
+    branches: [main, mm_revamped]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its previous run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# Every root install skips install scripts and applies the patches itself. npm would otherwise run
+# node-gyp for better-sqlite3, which ships ready binaries, and fail on Windows without Visual Studio.
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Check and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
+      - run: npm ci --ignore-scripts
+
+      - run: npx patch-package
+
+      - run: npm run check
+
+      - run: npm run build
+
+  desktop:
+    name: Desktop E2E (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - run: npx patch-package
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run electron:prebuild
+
+      - name: Journeys in the browser
+        run: npm run e2e
+
+      - name: Real Electron shell
+        if: ${{ !cancelled() }}
+        run: npm run test:shell
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.os }}
+          path: |
+            .e2e/report
+            electron/testing/playwright-report
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Proves on every pull request that the unsigned installer builds and that the packaged app runs.
+  windows-package:
+    name: Windows package
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - run: npx patch-package
+
+      - run: npm run electron:prebuild
+
+      - run: npx electron-builder --win --publish never
+
+      - name: Run the packaged app
+        env:
+          MM_SHELL_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\Money Monitor.exe
+        run: npm run test:shell
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: playwright-windows-package
+          path: electron/testing/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      # The shared Home schema resolves Zod from the root.
+      - run: npm ci --ignore-scripts
+        working-directory: .
+
       - run: npm ci
+
+      - run: npm run typecheck
 
       - run: npm test

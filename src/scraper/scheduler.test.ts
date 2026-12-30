@@ -53,6 +53,27 @@ describe('checkAndRunMissedScrape', () => {
     vi.useRealTimers();
   });
 
+  it.each([{ SCRAPE_TIMEZONE: 'Asia/Jeruslem' }, { SCRAPE_CRON: '' }])(
+    'keeps monthly summaries with %o',
+    async (invalid) => {
+      const { config } = await import('../config.js');
+      const { default: cron } = await import('node-cron');
+      const { startScheduler } = await import('./scheduler.js');
+      const original = { ...config };
+      Object.assign(config, invalid);
+      vi.mocked(cron.schedule).mockClear();
+      if ('SCRAPE_CRON' in invalid) vi.mocked(cron.validate).mockReturnValueOnce(false);
+      try {
+        startScheduler();
+        expect(cron.schedule).toHaveBeenCalledTimes(1);
+        expect(cron.schedule).toHaveBeenCalledWith('0 9 * * *', expect.any(Function), {
+          timezone: 'Asia/Jerusalem',
+        });
+      } finally {
+        Object.assign(config, original);
+      }
+    },
+  );
   it('triggers a scrape when a cron tick was missed during sleep', async () => {
     // 05:00 Jerusalem (03:00 UTC) — before the 06:00 cron
     vi.setSystemTime(new Date('2026-03-15T03:00:00.000Z'));
@@ -83,24 +104,6 @@ describe('checkAndRunMissedScrape', () => {
 
     // Short sleep — wake at 06:30 Jerusalem, no tick missed
     vi.setSystemTime(new Date('2026-03-15T04:30:00.000Z'));
-
-    checkAndRunMissedScrape();
-
-    expect(runScrapeSession).not.toHaveBeenCalled();
-
-    stopScheduler();
-  });
-
-  it('skips when a scrape is already in progress', async () => {
-    vi.setSystemTime(new Date('2026-03-15T03:00:00.000Z'));
-
-    const { startScheduler, stopScheduler, checkAndRunMissedScrape } =
-      await import('./scheduler.js');
-
-    startScheduler();
-
-    vi.mocked(hasActiveSessions).mockReturnValue(true);
-    vi.setSystemTime(new Date('2026-03-15T08:00:00.000Z'));
 
     checkAndRunMissedScrape();
 
@@ -153,11 +156,28 @@ describe('checkAndRunMissedScrape', () => {
     stopScheduler();
   });
 
-  it('does nothing before scheduler has started (lastCronFireTime is null)', async () => {
+  it('does nothing before scheduler has started', async () => {
     const { checkAndRunMissedScrape } = await import('./scheduler.js');
 
     checkAndRunMissedScrape();
 
     expect(runScrapeSession).not.toHaveBeenCalled();
+  });
+  it('does not consume a cron occurrence while another scrape owns admission', async () => {
+    vi.setSystemTime(new Date('2026-03-15T03:00:00.000Z'));
+    const cron = (await import('node-cron')).default;
+    const scheduler = await import('./scheduler.js');
+    scheduler.startScheduler();
+    vi.mocked(hasActiveSessions).mockReturnValue(true);
+    vi.setSystemTime(new Date('2026-03-15T04:00:01.000Z'));
+    const callback = vi.mocked(cron.schedule).mock.calls.at(-2)![1] as () => void;
+    callback();
+    scheduler.checkAndRunMissedScrape();
+    expect(runScrapeSession).not.toHaveBeenCalled();
+    vi.mocked(hasActiveSessions).mockReturnValue(false);
+    scheduler.checkAndRunMissedScrape();
+    scheduler.checkAndRunMissedScrape();
+    expect(runScrapeSession).toHaveBeenCalledTimes(1);
+    scheduler.stopScheduler();
   });
 });

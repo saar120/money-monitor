@@ -1,0 +1,164 @@
+appId: com.saaramrani.moneymonitor.mobile
+name: Activity search filters and detail
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn: 'Activity, tab, 2 of 4'
+- assertVisible:
+    id: activity-screen
+- assertVisible: Today
+- assertVisible: Yesterday
+- assertVisible:
+    id: transaction-txn-wolt
+- assertVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: activity-open-filters
+- tapOn: '.*Category.*'
+- tapOn: 'Dining'
+- tapOn: 'Done'
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: activity-open-filters
+- tapOn: 'Reset all filters'
+- tapOn: 'Done'
+- tapOn: 'Merchant, category, or account'
+- inputText: Apple
+- assertVisible:
+    id: transaction-txn-apple
+- assertNotVisible:
+    id: transaction-txn-wolt
+- eraseText
+- assertVisible:
+    id: transaction-txn-wolt
+- tapOn:
+    id: activity-open-filters
+- tapOn:
+    id: activity-filter-needs-review
+- tapOn: 'Done'
+- assertVisible:
+    id: transaction-txn-superpharm
+- scrollUntilVisible:
+    element:
+      id: transaction-txn-booking
+    direction: DOWN
+- assertNotVisible:
+    id: transaction-txn-apple
+- scrollUntilVisible:
+    element:
+      id: transaction-txn-superpharm
+    direction: UP
+- tapOn:
+    id: transaction-txn-superpharm
+- assertVisible:
+    id: transaction-detail
+- assertVisible: '−₪214.90'
+- assertVisible: 'סופר־פארם'
+- assertVisible: 'Category, Health'
+- assertVisible: 'Owner, Household'
+- assertVisible: 'Isracard · 3098'
+- assertVisible: 'Check the category'
+- tapOn:
+    id: transaction-category
+- assertVisible: 'Change category'
+- tapOn:
+    id: category-option-Groceries
+- assertVisible: 'Category, Groceries'
+- tapOn:
+    id: transaction-effective-date
+- tapOn: 'Monday,? 7 September'
+- assertVisible: 'Reported in, September'
+- tapOn: 'Close'
+- assertVisible: '.*Groceries.*Isracard · 3098.*'
+# Confirming from detail clears the Needs review filter's match.
+- tapOn:
+    id: transaction-txn-superpharm
+- tapOn:
+    id: transaction-looks-right
+- assertNotVisible:
+    id: transaction-looks-right
+- tapOn: 'Close'
+- assertNotVisible:
+    id: transaction-txn-superpharm
+
+# Review with a swipe, then with a selection.
+- swipe:
+    from:
+      id: transaction-txn-bit-noa
+    direction: RIGHT
+- assertNotVisible:
+    id: transaction-txn-bit-noa
+- longPressOn:
+    id: transaction-txn-booking
+- assertVisible: '1 selected'
+- tapOn:
+    id: activity-bulk-reviewed
+- assertVisible: '1 reviewed'
+- assertNotVisible:
+    id: transaction-txn-booking
+
+# Check independent Home filters and editable Advisor suggestions.
+- stopApp
+- launchApp:
+    clearState: true
+    arguments:
+      MM_FIXTURE_SCENARIO: normal
+- tapOn:
+    id: tab-activity
+- tapOn:
+    id: activity-quick-pending
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: tab-home
+- scrollUntilVisible:
+    element:
+      id: home-expenses
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: home-expenses
+- assertVisible:
+    id: activity-remove-dates
+- assertVisible:
+    id: transaction-txn-wolt
+- assertNotVisible:
+    id: transaction-txn-salary
+- tapOn:
+    id: activity-remove-direction
+- assertVisible:
+    id: transaction-txn-salary
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- scrollUntilVisible:
+    element:
+      id: home-credit
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: home-credit
+- assertVisible:
+    id: transaction-txn-salary
+- assertNotVisible:
+    id: transaction-txn-wolt
+- swipe:
+    start: 3%, 50%
+    end: 90%, 50%
+    duration: 500
+- tapOn:
+    id: tab-activity
+- assertVisible:
+    id: activity-remove-status
+- tapOn:
+    id: activity-clear-all
+- assertVisible:
+    id: transaction-txn-salary

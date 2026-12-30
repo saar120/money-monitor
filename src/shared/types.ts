@@ -31,6 +31,7 @@ export interface ScraperTransaction {
   originalAmount: number;
   originalCurrency: string;
   chargedAmount: number;
+  chargedCurrency?: string;
   description: string;
   memo?: string;
   installments?: {
@@ -78,7 +79,12 @@ export const MOVEMENT_TYPES = [
 ] as const;
 
 /** Holding types where current value = quantity × lastPrice */
-const PRICED_HOLDING_TYPES: ReadonlySet<string> = new Set(['stock', 'etf', 'fund_units']);
+const PRICED_HOLDING_TYPES: ReadonlySet<string> = new Set([
+  'stock',
+  'etf',
+  'fund_units',
+  'property',
+]);
 
 export function holdingNeedsPrice(
   type: string,
@@ -177,11 +183,6 @@ export type OwnerSource = (typeof OWNER_SOURCES)[number];
 export interface OwnerTarget {
   type: OwnerType;
   memberId?: number | null;
-}
-
-export function normalizeOwnerTarget(target: OwnerTarget): OwnerTarget {
-  if (target.type === 'member') return { type: 'member', memberId: target.memberId ?? null };
-  return { type: target.type, memberId: null };
 }
 
 export interface TransactionMeta {
